@@ -10,6 +10,7 @@ import androidx.core.app.NotificationCompat
 
 object Notifier {
     const val SERVICE_CHANNEL = "service"
+    private const val SUMMARY = 2
 
     fun createChannels(context: Context) {
         // Silent on purpose: Siren provides sound and vibration.
@@ -44,6 +45,7 @@ object Notifier {
             .setContentTitle(if (alert.count > 1) "${alert.title} (${alert.count}×)" else alert.title)
             .setContentText(alert.message)
             .setSubText(topic?.name)
+            .setGroup(alert.topicId)
             .setStyle(NotificationCompat.BigTextStyle().bigText(alert.message))
             .setContentIntent(open)
             // Swiping the notification away stops the siren; the alert stays open.
@@ -54,11 +56,40 @@ object Notifier {
             .build()
         if (alert.priority == 5) Siren.start(context, alert.key, topic?.tone ?: 0)
         manager(context).notify(alert.key, 1, notification)
+        summarize(context, alert.topicId, channel)
+    }
+
+    /** One collapsible bundle per topic. Only the alerts themselves make sound. */
+    private fun summarize(context: Context, topicId: String, channel: String) {
+        val state = Store.state.value
+        val topic = state.topics.find { it.id == topicId }
+        val open = state.alerts.filter { it.topicId == topicId && it.status == Status.OPEN }
+        val style = NotificationCompat.InboxStyle()
+        open.take(5).forEach { style.addLine(it.title) }
+        val summary = NotificationCompat.Builder(context, channel)
+            .setSmallIcon(icons.pick(topic?.symbol ?: 0))
+            .setColor(palette.pick(topic?.color ?: 0).toInt())
+            .setContentTitle(topic?.name)
+            .setContentText("${open.size} open")
+            .setStyle(style)
+            .setGroup(topicId)
+            .setGroupSummary(true)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setContentIntent(
+                PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE),
+            )
+            .build()
+        manager(context).notify(topicId, SUMMARY, summary)
     }
 
     fun cancel(context: Context, key: String) {
         Siren.stop(key)
         manager(context).cancel(key, 1)
+        // Remove the bundle together with its last alert.
+        val topicId = Store.state.value.alerts.find { it.key == key }?.topicId ?: return
+        if (Store.state.value.alerts.none { it.topicId == topicId && it.status == Status.OPEN }) {
+            manager(context).cancel(topicId, SUMMARY)
+        }
     }
 
     private fun action(context: Context, key: String, name: String): PendingIntent {
