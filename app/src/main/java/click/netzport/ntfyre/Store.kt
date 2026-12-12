@@ -174,7 +174,7 @@ object Store {
     private fun State.normalized(): State {
         val shared = topics.filter { it.ackTopic.isNotEmpty() }.map { it.id }.toSet()
         return copy(alerts = alerts.map {
-            if (it.status == Status.WORKING && it.topicId !in shared && it.topicId != Alerts.OWN_TOPIC) it.copy(status = Status.OPEN, ackBy = "", ackAt = 0, firstAckAt = 0, takenFrom = "")
+            if (it.status == Status.WORKING && it.topicId !in shared && it.topicId != OWN_TOPIC) it.copy(status = Status.OPEN, ackBy = "", ackAt = 0, firstAckAt = 0, takenFrom = "")
             else it
         })
     }

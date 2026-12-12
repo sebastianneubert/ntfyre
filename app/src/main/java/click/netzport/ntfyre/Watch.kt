@@ -59,9 +59,7 @@ object Watch {
         val result = if (topics.isEmpty()) Health() else Health.assess(streams, device(context), now, listeningSince)
         health.value = result
         notify(context, result)
-        val blind = result.reasons.filter { it.cause.level == Level.BLIND }
-        // While a restarted service is still connecting, nothing has recovered yet.
-        if (blind.isNotEmpty()) escalate(context, blind, streams, now) else if (!result.pending) recover(context)
+        follow(context, result, streams, now)
         return result
     }
 
@@ -158,33 +156,33 @@ object Watch {
         prefs(context).edit().putString("notified", now).apply()
     }
 
-    /** Receiving nothing: an alert of its own that gets more urgent until somebody reacts. */
-    private fun escalate(context: Context, blind: List<Reason>, streams: List<Stream>, now: Long) {
+    /** Receiving nothing: an alert of its own that gets more urgent until somebody reacts. See [Outage]. */
+    private fun follow(context: Context, health: Health, streams: List<Stream>, now: Long) {
         val saved = prefs(context)
-        val topics = blind.flatMap { it.topics }.toSet()
-        val start = saved.getLong("outage.start", 0).takeIf { it > 0 }
-            ?: streams.filter { !it.back && it.topic in topics }.minOf { it.lastSeen }
-        val alert = Store.state.value.alerts.find { it.key == Alerts.CONNECTION }
-        val before = Escalation(saved.getInt("outage.stage", 0), saved.getLong("outage.since", start))
-        val after = before.next(alert?.status, alert?.closedAt ?: 0, alert?.rangAt ?: 0, now)
-        saved.edit().putLong("outage.start", start).putInt("outage.stage", after.stage).putLong("outage.since", after.since).apply()
-        if (after.stage > before.stage) {
-            val names = topics.joinToString { id -> Store.state.value.topics.find { it.id == id }?.name ?: id }
-            val refused = if (blind.any { it.cause == Cause.REFUSED }) " The server refuses the login." else ""
-            Alerts.raise(context, after.stage, "Nothing from $names for ${span(now - start)}.$refused")
+        val current = saved.getLong("outage.start", 0).takeIf { it > 0 }?.let { start ->
+            Outage(start, Escalation(saved.getInt("outage.stage", 0), saved.getLong("outage.since", start)))
         }
-        // Only for a step still to come: a time in the past would fire at once, over and over.
-        val next = after.since + Escalation.STEP
-        if (after.stage < Escalation.TOP && next > now) setAlarm(context, "escalate", next)
-    }
+        val alert = Store.state.value.alerts.find { it.key == Alerts.CONNECTION }
+        val next = Outage.next(current, health, streams, alert, now)
+        val outage = next.outage
+        saved.edit().apply {
+            if (outage == null) remove("outage.start").remove("outage.stage").remove("outage.since")
+            else putLong("outage.start", outage.start).putInt("outage.stage", outage.escalation.stage)
+                .putLong("outage.since", outage.escalation.since)
+        }.apply()
 
-    /** Receiving again: the alert is settled and the count starts from zero next time. */
-    private fun recover(context: Context) {
-        if (!prefs(context).contains("outage.start")) return
-        prefs(context).edit().remove("outage.start").remove("outage.stage").remove("outage.since").apply()
-        context.getSystemService(AlarmManager::class.java).cancel(alarm(context, "escalate"))
-        val alert = Store.state.value.alerts.find { it.key == Alerts.CONNECTION } ?: return
-        if (alert.status != Status.DONE) Alerts.done(context, alert.key, by = "Ntfyre")
+        next.raise?.let { priority ->
+            val blind = health.reasons.filter { it.cause.level == Level.BLIND }
+            val names = blind.flatMap { it.topics }.distinct()
+                .joinToString { id -> Store.state.value.topics.find { it.id == id }?.name ?: id }
+            val refused = if (blind.any { it.cause == Cause.REFUSED }) " The server refuses the login." else ""
+            Alerts.raise(context, priority, "Nothing from $names for ${span(now - outage!!.start)}.$refused")
+        }
+        next.wakeAt?.let { setAlarm(context, "escalate", it) }
+        if (next.settle) {
+            context.getSystemService(AlarmManager::class.java).cancel(alarm(context, "escalate"))
+            if (alert != null && alert.status != Status.DONE) Alerts.done(context, alert.key, by = "Ntfyre")
+        }
     }
 
     private fun alarm(context: Context, action: String) = PendingIntent.getBroadcast(

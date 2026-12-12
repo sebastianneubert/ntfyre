@@ -81,7 +81,7 @@ fun Statistics(history: List<Event>, topics: List<Topic>, alerts: List<Alert>) {
             Tile("Last 7 days", history.count { time - it.time < 7 * DAY }, Modifier.weight(1f))
             Tile("Urgent, 7 days", history.count { time - it.time < 7 * DAY && it.priority >= 4 }, Modifier.weight(1f))
         }
-        ResponseTimes(alerts.filter { time - it.openedAt < 7 * DAY && it.topicId != Alerts.OWN_TOPIC }, canAck = topics.any { it.ackTopic.isNotEmpty() })
+        ResponseTimes(alerts.filter { time - it.openedAt < 7 * DAY && it.topicId != OWN_TOPIC }, canAck = topics.any { it.ackTopic.isNotEmpty() })
         Activity(history, time)
         val perTopic = topics.map { topic ->
             topic to history.count { it.topicId == topic.id && time - it.time < 7 * DAY }

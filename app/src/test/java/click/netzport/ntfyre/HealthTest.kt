@@ -28,7 +28,7 @@ class HealthTest {
     }
 
     @Test fun anAlertStreamGoneForFiveMinutesIsBlind() {
-        val health = assess(stream(30_000), stream(Health.GONE + 1, topic = "b"))
+        val health = assess(stream(30_000), stream(Timing().gone + 1, topic = "b"))
         assertEquals(Level.BLIND, health.level)
         assertEquals(listOf(Reason(Cause.OFFLINE, listOf("b"))), health.reasons)
     }
@@ -38,7 +38,7 @@ class HealthTest {
     }
 
     @Test fun aLostBackChannelOnlyDegrades() {
-        assertEquals(Level.DEGRADED, assess(stream(30_000), stream(Health.GONE + 1, back = true)).level)
+        assertEquals(Level.DEGRADED, assess(stream(30_000), stream(Timing().gone + 1, back = true)).level)
     }
 
     @Test fun aFreshlyStartedServiceGetsTimeToConnect() {
@@ -85,7 +85,7 @@ class HealthTest {
     }
 
     @Test fun theWorstReasonDecides() {
-        val health = assess(stream(Health.GONE + 1), device = Device(batteryExempt = false, notifications = false))
+        val health = assess(stream(Timing().gone + 1), device = Device(batteryExempt = false, notifications = false))
         assertEquals(Level.BLIND, health.level)
         assertEquals(3, health.reasons.size)
     }

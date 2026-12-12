@@ -4,7 +4,6 @@ import android.content.Context
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -28,16 +27,8 @@ object BackChannel {
         flush(context)
     }
 
-    /**
-     * How an alert is named on the back channel. It is derived from the title or sequence id,
-     * so when the back channel is on another server than the alerts, only a hash goes there.
-     */
-    private fun incident(topic: Topic, key: String): String {
-        val id = key.removePrefix("${topic.id}#")
-        if (topic.ackHost == topic.server) return id
-        val hash = MessageDigest.getInstance("SHA-256").digest(id.toByteArray())
-        return "sha256:" + hash.take(16).joinToString("") { "%02x".format(it) }
-    }
+    private fun incident(topic: Topic, key: String) =
+        incidentName(topic.server, topic.ackHost, key.removePrefix("${topic.id}#"))
 
     /** Sends what is waiting; what fails stays for the next connection. */
     fun flush(context: Context) {
@@ -88,19 +79,12 @@ object BackChannel {
         val (message, time) = early[waiting] ?: return
         // Each message counts once; keeping it would bring back an ack that was released since.
         early.remove(waiting)
-        // An older acknowledgement belongs to an earlier round of the same incident.
-        if (alert.status == Status.DONE || time * 1000 < alert.openedAt) return
         val by = message.optString("by")
         val at = message.optLong("at", time * 1000)
-        if (message.optString("ntfyre") == "release") {
-            // Only the current holder's release counts.
-            if (alert.status != Status.WORKING || by != alert.ackBy || at <= alert.ackAt) return
-            Alerts.released(context, key, by, at)
-            return
+        when (alert.judge(message.optString("ntfyre") == "release", by, at, time * 1000)) {
+            Verdict.ACK -> Alerts.acknowledged(context, key, by, at)
+            Verdict.RELEASE -> Alerts.released(context, key, by, at)
+            Verdict.IGNORE -> Unit
         }
-        if (at <= alert.releasedAt) return
-        // Someone taking over is newer than the ack we know; echoes and replays are not.
-        if (alert.status == Status.WORKING && (by == alert.ackBy || at <= alert.ackAt)) return
-        Alerts.acknowledged(context, key, by, at)
     }
 }

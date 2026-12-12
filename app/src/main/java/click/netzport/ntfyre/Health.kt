@@ -21,6 +21,18 @@ enum class Cause(val level: Level) {
     OFFLINE(Level.BLIND),
 }
 
+/** How long things take; tests shrink them. */
+data class Timing(
+    /** The server sends something every 45 s. */
+    val stale: Long = 120_000,
+    /** Shorter gaps happen whenever the network changes. */
+    val gone: Long = 5 * 60_000,
+    /** Time to connect before a freshly started service is judged. */
+    val grace: Long = 60_000,
+    /** From one step of the escalation to the next. */
+    val step: Long = 10 * 60_000,
+)
+
 /** One connection: the alerts of a topic, or its back channel. */
 data class Stream(val topic: String, val back: Boolean, val lastSeen: Long, val refused: Boolean = false)
 
@@ -45,16 +57,9 @@ data class Health(val reasons: List<Reason> = emptyList(), val fresh: Boolean = 
     val clear: Boolean get() = level == Level.OK && fresh
 
     companion object {
-        /** The server sends something every 45 s. */
-        const val STALE = 120_000L
-        /** Shorter gaps happen whenever the network changes. */
-        const val GONE = 5 * 60_000L
-        /** Time to connect before a freshly started service is judged. */
-        const val GRACE = 60_000L
-
-        fun assess(streams: List<Stream>, device: Device, now: Long, listeningSince: Long): Health {
-            val starting = now - listeningSince < GRACE
-            val gone = streams.filter { !it.refused && now - it.lastSeen > GONE }
+        fun assess(streams: List<Stream>, device: Device, now: Long, listeningSince: Long, timing: Timing = Timing()): Health {
+            val starting = now - listeningSince < timing.grace
+            val gone = streams.filter { !it.refused && now - it.lastSeen > timing.gone }
             val judged = if (starting) emptyList() else gone
             fun topics(list: List<Stream>) = list.map { it.topic }.distinct()
             fun reason(cause: Cause, list: List<Stream>) = Reason(cause, topics(list)).takeIf { list.isNotEmpty() }
@@ -73,7 +78,7 @@ data class Health(val reasons: List<Reason> = emptyList(), val fresh: Boolean = 
                     reason(Cause.BATTERY, !device.batteryExempt),
                     reason(Cause.BACKGROUND, !device.backgroundFree),
                 ),
-                fresh = streams.none { now - it.lastSeen > STALE },
+                fresh = streams.none { now - it.lastSeen > timing.stale },
                 pending = starting && gone.isNotEmpty(),
             )
         }
@@ -91,19 +96,40 @@ data class Escalation(
      * What the escalation is now, judged by what the user did with its alert: an acknowledged or
      * muted one waits, a closed one starts over. A higher [stage] than before is to be announced.
      */
-    fun next(status: Status?, closedAt: Long, rangAt: Long, now: Long): Escalation = when {
+    fun next(status: Status?, closedAt: Long, rangAt: Long, now: Long, step: Long = Timing().step): Escalation = when {
         status == Status.DONE && closedAt > since -> Escalation(0, closedAt)
         status == Status.WORKING || status == Status.MUTED -> this
         else -> {
             // Back from a mute or handed back: it has just rung, so count from there.
             val from = if (status == Status.OPEN) maxOf(since, rangAt) else since
-            if (stage < TOP && now - from >= STEP) Escalation(stage + 1, now) else Escalation(stage, from)
+            if (stage < TOP && now - from >= step) Escalation(stage + 1, now) else Escalation(stage, from)
         }
     }
 
     companion object {
-        const val STEP = 10 * 60_000L
         /** Priority 5: siren and full screen. */
         const val TOP = 5
+    }
+}
+
+/** An outage in progress, as it is remembered between two looks. */
+data class Outage(val start: Long, val escalation: Escalation) {
+    /** What to do after looking again: keep [outage], announce [raise], [settle] the alert, look again at [wakeAt]. */
+    data class Next(val outage: Outage?, val raise: Int? = null, val settle: Boolean = false, val wakeAt: Long? = null)
+
+    companion object {
+        fun next(current: Outage?, health: Health, streams: List<Stream>, alert: Alert?, now: Long, timing: Timing = Timing()): Next {
+            val blind = health.reasons.filter { it.cause.level == Level.BLIND }.flatMap { it.topics }.toSet()
+            if (blind.isEmpty()) {
+                // While a restarted service is still connecting, nothing has recovered yet.
+                return if (health.pending || current == null) Next(current) else Next(null, settle = true)
+            }
+            val start = current?.start ?: streams.filter { !it.back && it.topic in blind }.minOf { it.lastSeen }
+            val before = current?.escalation ?: Escalation(0, start)
+            val after = before.next(alert?.status, alert?.closedAt ?: 0, alert?.rangAt ?: 0, now, timing.step)
+            // Only for a step still to come: a time in the past would fire at once, over and over.
+            val wakeAt = (after.since + timing.step).takeIf { after.stage < Escalation.TOP && it > now }
+            return Next(Outage(start, after), after.stage.takeIf { it > before.stage }, wakeAt = wakeAt)
+        }
     }
 }
