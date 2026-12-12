@@ -36,7 +36,7 @@ private val Alert.tab
     get() = when {
         status != Status.MUTED -> status
         mutedUntil == FOREVER -> Status.DONE
-        else -> Status.WORKING
+        else -> Status.OPEN
     }
 
 private class Tab(val label: String, val status: Status, val icon: Int)
@@ -64,7 +64,11 @@ fun App() {
         LaunchedEffect(refused) { if (refused.isNotEmpty()) signIn = refused.first() }
         val wanted = tabs[tab].status
         val time = now()
-        val shown = state.alerts.filter { it.tab == wanted }.sortedWith(compareByDescending<Alert> { if (wanted == Status.OPEN) it.priority else 0 }.thenByDescending { it.time })
+        val shown = state.alerts.filter { it.tab == wanted }.sortedWith(
+            compareBy<Alert> { if (wanted == Status.OPEN && it.status == Status.MUTED) it.mutedUntil else 0L }
+                .thenByDescending { if (wanted == Status.OPEN) it.priority else 0 }
+                .thenByDescending { it.time },
+        )
 
         Box(Modifier.fillMaxSize().background(Ink)) {
             Backdrop()
@@ -176,6 +180,7 @@ private fun Dock(selected: Int, alerts: List<Alert>, modifier: Modifier, onSelec
         tabs.forEachIndexed { index, tab ->
             val active = index == selected
             val count = if (tab.status == Status.DONE) 0 else alerts.count { it.tab == tab.status }
+            val unmuted = alerts.count { it.status == Status.OPEN }
             Column(
                 Modifier.weight(1f).clip(CircleShape)
                     .background(if (active) Scheme.primaryContainer else Color.Transparent)
@@ -184,7 +189,7 @@ private fun Dock(selected: Int, alerts: List<Alert>, modifier: Modifier, onSelec
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 BadgedBox(badge = {
-                    if (count > 0 && tab.status == Status.OPEN) Badge { Text("$count") }
+                    if (unmuted > 0 && tab.status == Status.OPEN) Badge { Text("$unmuted") }
                     else if (count > 0) Box(Modifier.size(7.dp).clip(CircleShape).background(Accent))
                 }) {
                     Icon(painterResource(tab.icon), null)
@@ -203,6 +208,8 @@ private fun AlertCard(alert: Alert, topic: Topic?) {
     val color = Color(palette.pick(topic?.color ?: 0))
     val shape = RoundedCornerShape(24.dp)
     val quiet = alert.status == Status.DONE || alert.status == Status.MUTED
+    val snoozed = alert.status == Status.MUTED && alert.mutedUntil != FOREVER
+    val time = if (snoozed) ticking() else 0L
     val strength = if (quiet) 0.22f else 0.6f
     Column(
         Modifier.fillMaxWidth().clip(shape)
@@ -227,7 +234,7 @@ private fun AlertCard(alert: Alert, topic: Topic?) {
                         when {
                         alert.status != Status.MUTED -> null
                         alert.mutedUntil == FOREVER -> "muted forever"
-                        else -> "muted until " + clock(alert.mutedUntil)
+                        else -> "rings in " + countdown(alert.mutedUntil - time)
                     },
                         "urgent".takeIf { alert.priority >= 4 },
                     ).joinToString(" • "),
@@ -250,6 +257,7 @@ private fun AlertCard(alert: Alert, topic: Topic?) {
                     MuteMenu(menu, onDismiss = { menu = false }) { Alerts.mute(context, alert.key, it) }
                 }
             }
+            if (snoozed) Pill("I'm on it") { Alerts.work(context, alert.key) }
             if (alert.status == Status.MUTED) Pill("Unmute") { Alerts.reopen(context, alert.key) }
             Spacer(Modifier.weight(1f))
             if (alert.tab != Status.DONE) Pill("Close", primary = alert.status == Status.WORKING, icon = R.drawable.sym_check) {
@@ -297,10 +305,11 @@ private fun ListHeader(title: String, alerts: List<Alert>, tab: Int) {
         )
         // Nothing to do in bulk for the archive or for a single alert.
         if (tab == 2 || alerts.size < 2) return@Row
-        if (tab == 0) Box {
+        val unmuted = alerts.filter { it.status == Status.OPEN }
+        if (tab == 0 && unmuted.isNotEmpty()) Box {
             Pill("Mute all") { menu = true }
             MuteMenu(menu, onDismiss = { menu = false }) { until ->
-                alerts.forEach { Alerts.mute(context, it.key, until) }
+                unmuted.forEach { Alerts.mute(context, it.key, until) }
             }
         }
         Pill("Close all", icon = R.drawable.sym_check) { confirm = true }

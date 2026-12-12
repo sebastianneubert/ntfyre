@@ -111,12 +111,7 @@ private fun Muted(muted: List<Alert>, topics: List<Topic>) {
     var open by rememberSaveable { mutableStateOf(false) }
     val next = muted.filter { it.mutedUntil != FOREVER }.minByOrNull { it.mutedUntil }
     // Counts down by the second, unlike the rest of the statistics.
-    val time by produceState(System.currentTimeMillis()) {
-        while (true) {
-            value = System.currentTimeMillis()
-            delay(1_000)
-        }
-    }
+    val time = ticking()
     val forever = muted.count { it.mutedUntil == FOREVER }
     Panel(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable { open = !open }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -161,8 +156,20 @@ private fun Muted(muted: List<Alert>, topics: List<Topic>) {
     }
 }
 
+/** The current time, refreshed every second. */
+@Composable
+fun ticking(): Long {
+    val time by produceState(System.currentTimeMillis()) {
+        while (true) {
+            value = System.currentTimeMillis()
+            delay(1_000)
+        }
+    }
+    return time
+}
+
 /** "4:32", or "2:05:00" from an hour on. */
-private fun countdown(millis: Long): String {
+fun countdown(millis: Long): String {
     val seconds = (millis.coerceAtLeast(0) + 999) / 1000
     val rest = "%02d".format(seconds % 60)
     return if (seconds < 3600) "${seconds / 60}:$rest"
