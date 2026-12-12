@@ -107,14 +107,8 @@ fun App() {
                                 textAlign = TextAlign.Center,
                             )
                         } else item {
-                            Text(
-                                "${shown.size} ${tabs[tab].label.lowercase()}",
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(start = 4.dp),
-                            )
+                            ListHeader("${shown.size} ${tabs[tab].label.lowercase()}", shown, tab)
                         }
-                        if (tab != 2 && shown.size > 1) item { BulkActions(shown, canMute = tab == 0) }
                         items(shown, key = { it.key }) { AlertCard(it, state.topics.find { t -> t.id == it.topicId }) }
                         if (tab == 0 && shown.isEmpty() && state.topics.isNotEmpty()) item { Statistics(state.history, state.topics) }
                     }
@@ -271,20 +265,32 @@ private fun MuteMenu(expanded: Boolean, onDismiss: () -> Unit, onMute: (Long) ->
     }
 }
 
-/** Actions on everything in the current list. Closing asks first, as it empties the list. */
+/** Headline of a list with the actions on all of it. Closing asks first, as it empties the list. */
 @Composable
-private fun BulkActions(alerts: List<Alert>, canMute: Boolean) {
+private fun ListHeader(title: String, alerts: List<Alert>, tab: Int) {
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (canMute) Box {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            Modifier.weight(1f).padding(start = 4.dp),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
+        // Nothing to do in bulk for the archive or for a single alert.
+        if (tab == 2 || alerts.size < 2) return@Row
+        if (tab == 0) Box {
             Pill("Mute all") { menu = true }
             MuteMenu(menu, onDismiss = { menu = false }) { until ->
                 alerts.forEach { Alerts.mute(context, it.key, until) }
             }
         }
-        Spacer(Modifier.weight(1f))
         Pill("Close all", icon = R.drawable.sym_check) { confirm = true }
     }
     if (confirm) AlertDialog(
@@ -310,8 +316,8 @@ private fun Pill(label: String, primary: Boolean = false, icon: Int? = null, onC
         ),
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
     ) {
-        if (icon != null) Icon(painterResource(icon), null, Modifier.padding(end = 6.dp).size(18.dp))
         Text(label, fontWeight = FontWeight.SemiBold)
+        if (icon != null) Icon(painterResource(icon), null, Modifier.padding(start = 6.dp).size(18.dp))
     }
 }
 
