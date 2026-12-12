@@ -215,11 +215,23 @@ private fun Dock(selected: Int, alerts: List<Alert>, modifier: Modifier, onSelec
 @Composable
 private fun SwipeableAlert(alert: Alert, topic: Topic?) {
     val context = LocalContext.current
+    val ack = ackLabel(alert, topic)
     Swipeable(
-        right = if (alert.status == Status.WORKING || topic?.ackTopic.isNullOrEmpty()) null
-        else SwipeAction("Ack", R.drawable.sym_front_hand, Color(0xFF2563EB)) { Alerts.work(context, alert.key) },
+        right = ack?.let { SwipeAction(it, R.drawable.sym_front_hand, InProgress) { Alerts.work(context, alert.key) } },
         left = SwipeAction("Close", R.drawable.sym_check, Color(0xFF059669)) { Alerts.done(context, alert.key) },
     ) { AlertCard(alert, topic) }
+}
+
+/** "Ack", "Take over" from someone else, or null where there is nothing to acknowledge. */
+@Composable
+private fun ackLabel(alert: Alert, topic: Topic?): String? {
+    val state by Store.state.collectAsState()
+    return when {
+        topic == null || topic.ackTopic.isEmpty() -> null
+        alert.status != Status.WORKING -> "Ack"
+        alert.ackBy != state.userName(topic.server) -> "Take over"
+        else -> null
+    }
 }
 
 /** What flood protection kept quiet. Tap for the titles, swipe to dismiss. */
@@ -274,18 +286,39 @@ private fun AlertCard(alert: Alert, topic: Topic?) {
     val quiet = alert.status == Status.DONE || alert.status == Status.MUTED
     val snoozed = alert.status == Status.MUTED && alert.mutedUntil != FOREVER
     val working = alert.status == Status.WORKING
+    val ack = ackLabel(alert, topic)
     val time = if (snoozed) ticking() else now()
-    val strength = if (snoozed) 0.08f else if (quiet) 0.22f else 0.6f
+    val strength = if (snoozed) 0.08f else if (quiet) 0.22f else if (working) 0.12f else 0.6f
     val faded = Modifier.alpha(if (snoozed) 0.5f else 1f)
     Column(
         Modifier.fillMaxWidth().clip(shape)
-            .background(Panel)
+            .background(if (working) InProgressPanel else Panel)
             .background(Brush.linearGradient(listOf(color.copy(alpha = strength), Color(0xFF1C2A55).copy(alpha = strength + 0.25f), Color(0xFF123A40).copy(alpha = strength + 0.2f))))
-            .border(if (working) 2.dp else 1.dp, if (working) Accent else if (alert.priority == 5 && !quiet) color else Line, shape)
+            .border(if (working) 2.dp else 1.dp, if (working) InProgress else if (alert.priority == 5 && !quiet) color else Line, shape)
             .clickable { expanded = !expanded }
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (working) Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(InProgress).padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(painterResource(R.drawable.sym_build), null, Modifier.size(20.dp), tint = Color.White)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "IN PROGRESS" + if (alert.ackBy.isNotEmpty()) " · ${alert.ackBy}" else "",
+                    color = Color.White,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                if (alert.takenFrom.isNotEmpty()) Text(
+                    "taken over from ${alert.takenFrom}",
+                    color = Color.White.copy(alpha = 0.85f),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+            if (alert.ackAt > 0) Text(span(time - alert.ackAt), color = Color.White, fontWeight = FontWeight.SemiBold)
+        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(faded.size(if (snoozed) 40.dp else 52.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
                 Icon(painterResource(icons.pick(topic?.symbol ?: 0)), null, Modifier.size(28.dp), tint = lerp(color, Color.Black, 0.25f))
@@ -320,23 +353,11 @@ private fun AlertCard(alert: Alert, topic: Topic?) {
             overflow = TextOverflow.Ellipsis,
             color = Color.White.copy(alpha = 0.9f),
         )
-        if (working) Row(
-            Modifier.clip(CircleShape).background(Accent.copy(alpha = 0.3f)).padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(painterResource(R.drawable.sym_build), null, Modifier.size(16.dp))
-            Text(
-                "In progress" + (if (alert.ackBy.isNotEmpty()) " by ${alert.ackBy}" else "") +
-                    (if (alert.ackAt > 0) " • ${span(time - alert.ackAt)}" else ""),
-                style = MaterialTheme.typography.labelLarge,
-            )
-        }
         if (expanded) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Detail("Alerted", moment(alert.openedAt))
             Detail("Open for", span(time - alert.openedAt))
             if (working && alert.ackAt > 0) {
-                Detail("Time to ack", span(alert.ackAt - alert.openedAt))
+                Detail("Time to ack", span(alert.firstAckAt - alert.openedAt))
                 Detail("Worked on", span(time - alert.ackAt))
             }
         }
@@ -345,7 +366,7 @@ private fun AlertCard(alert: Alert, topic: Topic?) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (!topic?.ackTopic.isNullOrEmpty() && (alert.status == Status.OPEN || snoozed)) Pill("Ack", primary = !snoozed, icon = R.drawable.sym_front_hand) {
+            if (ack != null) Pill(ack, primary = !snoozed && !working, icon = R.drawable.sym_front_hand) {
                 Alerts.work(context, alert.key)
             }
             if (alert.status == Status.OPEN || alert.status == Status.MUTED) Box {
@@ -389,7 +410,8 @@ private fun ClosedRow(alert: Alert, topic: Topic?) {
             Detail("Open for", if (alert.closedAt > 0) span(alert.closedAt - alert.openedAt) else "not recorded")
             if (alert.ackAt > 0) {
                 Detail("Acknowledged", "${moment(alert.ackAt)} by ${alert.ackBy}")
-                Detail("Time to ack", span(alert.ackAt - alert.openedAt))
+                if (alert.takenFrom.isNotEmpty()) Detail("Taken over", "from ${alert.takenFrom}")
+                Detail("Time to ack", span(alert.firstAckAt - alert.openedAt))
                 if (alert.closedAt > alert.ackAt) Detail("Worked on", span(alert.closedAt - alert.ackAt))
             }
             Detail(

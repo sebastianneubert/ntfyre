@@ -47,6 +47,9 @@ data class Alert(
     /** Set when closed or muted forever. */
     val closedAt: Long = 0,
     val closedBy: String = "",
+    /** [ackAt] belongs to whoever works on it now; this one to the first who acknowledged. */
+    val firstAckAt: Long = ackAt,
+    val takenFrom: String = "",
 )
 
 /** One received message, kept for 30 days. */
@@ -103,6 +106,7 @@ object Store {
                     it.getInt("priority"), it.getLong("time"), it.getInt("count"),
                     Status.valueOf(it.getString("status")), it.getLong("mutedUntil"), it.getString("lastId"), it.optLong("rangAt"), it.optBoolean("reopened"), it.optString("ackBy"), it.optLong("openedAt", it.getLong("time")), it.optLong("ackAt"),
                     it.optLong("closedAt"), it.optString("closedBy"),
+                    it.optLong("firstAckAt", it.optLong("ackAt")), it.optString("takenFrom"),
                 )
             },
             json.optJSONObject("logins")?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } }.orEmpty(),
@@ -145,6 +149,7 @@ object Store {
                     .put("count", it.count).put("status", it.status.name).put("mutedUntil", it.mutedUntil)
                     .put("lastId", it.lastId).put("rangAt", it.rangAt).put("reopened", it.reopened).put("ackBy", it.ackBy).put("openedAt", it.openedAt).put("ackAt", it.ackAt)
                     .put("closedAt", it.closedAt).put("closedBy", it.closedBy)
+                    .put("firstAckAt", it.firstAckAt).put("takenFrom", it.takenFrom)
             }))
         prefs(context).edit().putString("state", json.toString()).apply()
     }
@@ -153,7 +158,7 @@ object Store {
     private fun State.normalized(): State {
         val shared = topics.filter { it.ackTopic.isNotEmpty() }.map { it.id }.toSet()
         return copy(alerts = alerts.map {
-            if (it.status == Status.WORKING && it.topicId !in shared) it.copy(status = Status.OPEN, ackBy = "", ackAt = 0)
+            if (it.status == Status.WORKING && it.topicId !in shared) it.copy(status = Status.OPEN, ackBy = "", ackAt = 0, firstAckAt = 0, takenFrom = "")
             else it
         })
     }

@@ -184,7 +184,7 @@ fun countdown(millis: Long): String {
 /** How long alerts of the last 7 days waited and stayed open. */
 @Composable
 private fun ResponseTimes(alerts: List<Alert>, canAck: Boolean) {
-    val acked = alerts.filter { canAck && it.ackAt > 0 }.map { it.ackAt - it.openedAt }
+    val acked = alerts.filter { canAck && it.ackAt > 0 }.map { it.firstAckAt - it.openedAt }
     val closed = alerts.filter { it.status == Status.DONE && it.closedAt > 0 }.map { it.closedAt - it.openedAt }
     if (acked.isEmpty() && closed.isEmpty()) return
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

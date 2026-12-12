@@ -14,6 +14,10 @@ val Line = Color(0x1FFFFFFF)
 val Muted = Color(0xFF9AA1B5)
 val Accent = Color(0xFF5B8CFF)
 
+/** Someone is taking care of it. */
+val InProgress = Color(0xFF7C3AED)
+val InProgressPanel = Color(0xFF221A3D)
+
 val Scheme = darkColorScheme(
     primary = Accent,
     onPrimary = Color.White,

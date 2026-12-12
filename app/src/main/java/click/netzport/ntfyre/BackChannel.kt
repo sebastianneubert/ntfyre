@@ -11,8 +11,8 @@ import java.net.URL
  * clients are not disturbed.
  */
 object BackChannel {
-    fun ack(context: Context, topic: Topic, alert: Alert, by: String) {
-        val body = JSONObject().put("ntfyre", "ack").put("incident", alert.key.removePrefix("${topic.id}#")).put("by", by)
+    fun ack(context: Context, topic: Topic, alert: Alert, by: String, at: Long) {
+        val body = JSONObject().put("ntfyre", "ack").put("incident", alert.key.removePrefix("${topic.id}#")).put("by", by).put("at", at)
         Store.update(context) { it.copy(outbox = it.outbox + Outgoing(topic.server, topic.ackTopic, body.toString())) }
         flush(context)
     }
@@ -55,7 +55,11 @@ object BackChannel {
         val key = "${topic.id}#${message.optString("incident")}"
         val alert = Store.state.value.alerts.find { it.key == key } ?: return
         // An older acknowledgement belongs to an earlier round of the same incident.
-        if (alert.status == Status.DONE || alert.status == Status.WORKING || time * 1000 < alert.openedAt) return
-        Alerts.acknowledged(context, key, message.optString("by"), time * 1000)
+        if (alert.status == Status.DONE || time * 1000 < alert.openedAt) return
+        val by = message.optString("by")
+        val at = message.optLong("at", time * 1000)
+        // Someone taking over is newer than the ack we know; echoes and replays are not.
+        if (alert.status == Status.WORKING && (by == alert.ackBy || at <= alert.ackAt)) return
+        Alerts.acknowledged(context, key, by, at)
     }
 }

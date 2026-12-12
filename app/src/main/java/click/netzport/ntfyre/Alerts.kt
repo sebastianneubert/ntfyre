@@ -62,6 +62,8 @@ object Alerts {
                 // Muted forever stays filed, however often it repeats.
                 if (status == Status.MUTED) old?.closedAt ?: 0 else 0,
                 if (status == Status.MUTED) old?.closedBy.orEmpty() else "",
+                if (status == Status.WORKING) old?.firstAckAt ?: 0 else 0,
+                if (status == Status.WORKING) old?.takenFrom.orEmpty() else "",
             )
             if (status == Status.OPEN) ring = alert
             state.copy(
@@ -79,14 +81,24 @@ object Alerts {
         val alert = state.alerts.find { it.key == key } ?: return
         val topic = state.topics.find { it.id == alert.topicId }?.takeIf { it.ackTopic.isNotEmpty() } ?: return
         val by = state.userName(topic.server)
-        acknowledged(context, key, by, System.currentTimeMillis())
-        BackChannel.ack(context, topic, alert, by)
+        val at = System.currentTimeMillis()
+        acknowledged(context, key, by, at)
+        BackChannel.ack(context, topic, alert, by, at)
     }
 
     /** Marks an alert as being worked on and stops its ringing. */
     fun acknowledged(context: Context, key: String, by: String, at: Long) {
         Store.update(context) { state ->
-            state.copy(alerts = state.alerts.map { if (it.key == key) it.copy(ackBy = by, ackAt = at) else it })
+            state.copy(alerts = state.alerts.map {
+                if (it.key != key) return@map it
+                val takeover = it.status == Status.WORKING && it.ackBy != by
+                it.copy(
+                    ackBy = by,
+                    ackAt = at,
+                    firstAckAt = if (it.status == Status.WORKING) it.firstAckAt else at,
+                    takenFrom = if (takeover) it.ackBy else "",
+                )
+            })
         }
         set(context, key, Status.WORKING, 0)
     }
