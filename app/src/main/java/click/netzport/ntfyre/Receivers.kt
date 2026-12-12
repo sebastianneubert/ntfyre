@@ -34,7 +34,9 @@ class ActionReceiver : BroadcastReceiver() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        Store.load(context)
         Watch.repost(context)
+        Notifier.restore(context)
         ListenService.sync(context)
     }
 }

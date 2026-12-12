@@ -93,12 +93,11 @@ object Siren {
      */
     private fun watchKeys(context: Context, tone: Int) {
         val started = SystemClock.elapsedRealtime()
-        val wasOn = context.getSystemService(PowerManager::class.java).isInteractive
         val audio = context.getSystemService(AudioManager::class.java)
         watched = context
         // A screen timing out is not a key press: going dark only counts if the screen could not have timed out.
         listen(context, Intent.ACTION_SCREEN_OFF) {
-            if (wasOn || SystemClock.elapsedRealtime() < screenHeldUntil) muteRinging(context)
+            if (SystemClock.elapsedRealtime() < screenHeldUntil) muteRinging(context)
         }
         listen(context, Intent.ACTION_SCREEN_ON) {
             // The alarm itself lights up the screen right at the start.

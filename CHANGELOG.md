@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- An alert says so while an acknowledgement or release has not reached the others yet.
+- After a reboot or update the open alerts get their notification back, without sound.
+
+### Changed
+
+- With the screen on when an alarm starts, turning it off no longer mutes the siren: it could not be told
+  from the screen timing out. The volume keys still do.
+
 ### Fixed
 
 - With more than 300 alerts in the list, old open ones were dropped. Closed ones go first now.

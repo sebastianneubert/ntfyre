@@ -29,6 +29,18 @@ class ReviewTest {
         assertNull(state.withdrawn(topic.id, "other"))
     }
 
+    @Test fun anAlertIsUnsentWhileItsMessageWaitsForTheChannelInUse() {
+        val shared = topic.copy(ackTopic = "disk-ack")
+        val waiting = alert("m1", 1)
+        val queued = Outgoing(shared.ackHost, "disk-ack", "{}", waiting.key)
+        val state = State(topics = listOf(shared), alerts = listOf(waiting), outbox = listOf(queued))
+        assertEquals(true, state.unsent(waiting))
+        assertEquals(false, state.unsent(alert("m2", 2)))
+        assertEquals(false, state.copy(topics = listOf(topic)).unsent(waiting))
+        val moved = state.moved(shared.id, shared.server, "disk2", 5)
+        assertEquals(true, moved.unsent(moved.alerts.single()))
+    }
+
     @Test fun aClosedAlertStaysAsItWasClosed() {
         val state = State(topics = listOf(topic), alerts = listOf(alert("m1", 1, Status.DONE)))
         assertNull(state.withdrawn(topic.id, "m1"))

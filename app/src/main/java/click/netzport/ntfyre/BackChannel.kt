@@ -29,7 +29,7 @@ object BackChannel {
     private fun publish(context: Context, type: String, topic: Topic, alert: Alert, by: String, at: Long) {
         val body = JSONObject().put("ntfyre", type).put("incident", incident(topic, alert.key))
             .put("by", by).put("at", at)
-        Store.update(context) { it.copy(outbox = it.outbox + Outgoing(topic.ackHost, topic.ackTopic, body.toString())) }
+        Store.update(context) { it.copy(outbox = it.outbox + Outgoing(topic.ackHost, topic.ackTopic, body.toString(), alert.key)) }
         flush(context)
     }
 
