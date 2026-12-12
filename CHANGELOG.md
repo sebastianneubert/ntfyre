@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The back channel can be put on the server of the topic or on ntfy.sh, and shows where it is.
+- On ntfy.sh it gets a name that cannot be guessed, and only a hash of the alert is sent there.
+- Without write access on your own server, the app shows the command that grants it.
+
 ## [0.1.0] - 2026-12-12
 
 First release.

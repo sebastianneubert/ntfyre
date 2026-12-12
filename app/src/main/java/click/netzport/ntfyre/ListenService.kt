@@ -42,10 +42,10 @@ class ListenService : Service() {
         val state = Store.state.value
         // A job is identified by topic, stream and login, so that a change reconnects at once.
         val wanted = state.topics.flatMap { topic ->
-            val login = state.logins[topic.server].hashCode()
+            val ackJob = "${topic.id} ack:${topic.ackHost}/${topic.ackTopic} ${state.logins[topic.ackHost].hashCode()}"
             listOfNotNull(
-                "${topic.id} alerts $login" to (topic.id to false),
-                ("${topic.id} ack:${topic.ackTopic} $login" to (topic.id to true)).takeIf { topic.ackTopic.isNotEmpty() },
+                "${topic.id} alerts ${state.logins[topic.server].hashCode()}" to (topic.id to false),
+                (ackJob to (topic.id to true)).takeIf { topic.ackTopic.isNotEmpty() },
             )
         }.toMap()
         (jobs.keys - wanted.keys).toList().forEach { job ->
@@ -72,12 +72,13 @@ class ListenService : Service() {
             ensureActive()
             val topic = Store.state.value.topics.find { it.id == id } ?: return
             val name = if (ack) topic.ackTopic else topic.name
+            val server = if (ack) topic.ackHost else topic.server
             try {
-                val url = URL("${topic.server}/$name/json?since=${if (ack) topic.ackSince else topic.since}")
+                val url = URL("$server/$name/json?since=${if (ack) topic.ackSince else topic.since}")
                 val connection = url.openConnection() as HttpURLConnection
                 connection.connectTimeout = 15_000
                 connection.readTimeout = 100_000 // server sends a keepalive every 45 s
-                Store.state.value.logins[topic.server]?.let { connection.setRequestProperty("Authorization", it) }
+                Store.state.value.logins[server]?.let { connection.setRequestProperty("Authorization", it) }
                 connections[job] = connection
                 val code = connection.responseCode
                 if (code != 200) {

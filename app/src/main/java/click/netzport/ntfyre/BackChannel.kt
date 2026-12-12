@@ -4,6 +4,7 @@ import android.content.Context
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -21,10 +22,21 @@ object BackChannel {
         publish(context, "release", topic, alert, by, at)
 
     private fun publish(context: Context, type: String, topic: Topic, alert: Alert, by: String, at: Long) {
-        val body = JSONObject().put("ntfyre", type).put("incident", alert.key.removePrefix("${topic.id}#"))
+        val body = JSONObject().put("ntfyre", type).put("incident", incident(topic, alert.key))
             .put("by", by).put("at", at)
-        Store.update(context) { it.copy(outbox = it.outbox + Outgoing(topic.server, topic.ackTopic, body.toString())) }
+        Store.update(context) { it.copy(outbox = it.outbox + Outgoing(topic.ackHost, topic.ackTopic, body.toString())) }
         flush(context)
+    }
+
+    /**
+     * How an alert is named on the back channel. It is derived from the title or sequence id,
+     * so when the back channel is on another server than the alerts, only a hash goes there.
+     */
+    private fun incident(topic: Topic, key: String): String {
+        val id = key.removePrefix("${topic.id}#")
+        if (topic.ackHost == topic.server) return id
+        val hash = MessageDigest.getInstance("SHA-256").digest(id.toByteArray())
+        return "sha256:" + hash.take(16).joinToString("") { "%02x".format(it) }
     }
 
     /** Sends what is waiting; what fails stays for the next connection. */
@@ -62,17 +74,20 @@ object BackChannel {
             state.copy(topics = state.topics.map { if (it.id == topic.id) it.copy(ackSince = time) else it })
         }
         if (message == null || message.optString("ntfyre") !in listOf("ack", "release")) return
-        val key = "${topic.id}#${message.optString("incident")}"
-        early[key] = message to time
-        apply(context, key)
+        val incident = message.optString("incident")
+        early["${topic.id}#$incident"] = message to time
+        Store.state.value.alerts.find { it.topicId == topic.id && incident(topic, it.key) == incident }
+            ?.let { apply(context, it.key) }
     }
 
     /** Applies a waiting acknowledgement once the alert is there. */
     fun apply(context: Context, key: String) {
-        val (message, time) = early[key] ?: return
         val alert = Store.state.value.alerts.find { it.key == key } ?: return
+        val topic = Store.state.value.topics.find { it.id == alert.topicId } ?: return
+        val waiting = "${topic.id}#${incident(topic, key)}"
+        val (message, time) = early[waiting] ?: return
         // Each message counts once; keeping it would bring back an ack that was released since.
-        early.remove(key)
+        early.remove(waiting)
         // An older acknowledgement belongs to an earlier round of the same incident.
         if (alert.status == Status.DONE || time * 1000 < alert.openedAt) return
         val by = message.optString("by")

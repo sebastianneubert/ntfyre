@@ -1,5 +1,11 @@
 package click.netzport.ntfyre
 
+import java.util.UUID
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.text.selection.SelectionContainer
 import android.util.Base64
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -53,6 +59,8 @@ private val tabs = listOf(
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
+private const val PUBLIC_SERVER = "https://ntfy.sh"
+
 @Composable
 fun App() {
     val context = LocalContext.current
@@ -637,45 +645,84 @@ private fun Badge(topic: Topic?, modifier: Modifier = Modifier) {
 @Composable
 private fun BackChannelSetting(topic: Topic, onChange: (Topic) -> Unit) {
     val scope = rememberCoroutineScope()
-    var name by remember(topic.id) { mutableStateOf(topic.ackTopic.ifEmpty { topic.name.take(60) + "-ack" }) }
-    var problem by remember(topic.id) { mutableStateOf<String?>(null) }
+    val clipboard = LocalClipboardManager.current
+    val state by Store.state.collectAsState()
+    var public by remember(topic.id) { mutableStateOf(topic.ackHost == PUBLIC_SERVER) }
+    val server = if (public) PUBLIC_SERVER else topic.server
+    // On the public server everybody who knows a name can use it, so make it one nobody guesses.
+    var name by remember(topic.id, public) {
+        mutableStateOf(if (public) "ack-${topic.name.take(23)}-${UUID.randomUUID()}" else "${topic.name.take(60)}-ack")
+    }
+    var problem by remember(topic.id, public) { mutableStateOf<Int?>(null) }
+    var failed by remember(topic.id, public) { mutableStateOf(false) }
     var checking by remember(topic.id) { mutableStateOf(false) }
+    fun host(url: String) = url.substringAfter("://")
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Back channel (optional)", style = MaterialTheme.typography.labelLarge)
         Text(
-            "A second topic you may write to. It adds \"Ack\" and shares it with everyone using it.",
+            "A second topic you may write to. It adds \"Ack\" and shares it with everyone using the same one.",
             style = MaterialTheme.typography.bodySmall,
             color = Muted,
         )
-        if (topic.ackTopic.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("On: ${topic.ackTopic}", Modifier.weight(1f))
-            TextButton(onClick = { onChange(topic.copy(ackTopic = "")) }) { Text("Turn off") }
-        } else {
-            OutlinedTextField(
-                name, { name = it.trim(); problem = null }, singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
-                label = { Text("Topic for acknowledgements") },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-            Button(
-                enabled = !checking && name != topic.name && name.matches(Regex("[-_A-Za-z0-9]{1,64}")),
-                onClick = {
-                    checking = true
-                    scope.launch {
-                        // Writing a test message is the only sure way to know that writing is allowed.
-                        val code = withContext(Dispatchers.IO) { BackChannel.post(topic.server, name, "{\"ntfyre\":\"hello\"}") }
-                        checking = false
-                        if (code == 200) onChange(topic.copy(ackTopic = name, ackSince = System.currentTimeMillis() / 1000))
-                        else problem = when (code) {
-                            401, 403 -> "No write access to this topic ($code)."
-                            null -> "Server not reachable."
-                            else -> "Server answered $code."
-                        }
-                    }
-                },
-            ) { Text(if (checking) "Checking …" else "Check write access and enable") }
+        if (topic.ackTopic.isNotEmpty()) {
+            Text("On ${host(topic.ackHost)}", fontWeight = FontWeight.Bold)
+            Text(topic.ackTopic, style = MaterialTheme.typography.bodyMedium)
+            Row {
+                TextButton(onClick = { clipboard.setText(AnnotatedString(topic.ackTopic)) }) { Text("Copy name") }
+                TextButton(onClick = { onChange(topic.copy(ackTopic = "", ackServer = "")) }) { Text("Turn off") }
+            }
+            return@Column
         }
+        if (topic.server != PUBLIC_SERVER) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = !public, onClick = { public = false }, label = { Text(host(topic.server)) })
+            FilterChip(selected = public, onClick = { public = true }, label = { Text(host(PUBLIC_SERVER)) })
+        }
+        Text(
+            "On ${host(server)}. To join others, paste their name here." +
+                if (public) " The server sees who acknowledges." else "",
+            style = MaterialTheme.typography.bodySmall,
+            color = Muted,
+        )
+        OutlinedTextField(
+            name, { name = it.trim(); problem = null; failed = false },
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
+            label = { Text("Topic for acknowledgements") },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (failed) Text(
+            when (problem) {
+                null -> "Server not reachable."
+                401, 403 -> "No write access ($problem)."
+                else -> "Server answered $problem."
+            },
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        // Rights can only be given on the server itself, so hand over the command for it.
+        if (failed && !public && (problem == 401 || problem == 403)) {
+            val command = "ntfy access ${state.account(server) ?: "USER"} $name rw"
+            Text("Run this on your server, then check again. With Docker, put \"docker exec CONTAINER\" in front.", style = MaterialTheme.typography.bodySmall)
+            SelectionContainer { Text(command, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
+            TextButton(onClick = { clipboard.setText(AnnotatedString(command)) }) { Text("Copy command") }
+        }
+        Button(
+            enabled = !checking && !(server == topic.server && name == topic.name) && name.matches(Regex("[-_A-Za-z0-9]{1,64}")),
+            onClick = {
+                checking = true
+                failed = false
+                scope.launch {
+                    // Writing a test message is the only sure way to know that writing is allowed.
+                    val code = withContext(Dispatchers.IO) { BackChannel.post(server, name, "{\"ntfyre\":\"hello\"}") }
+                    checking = false
+                    problem = code
+                    failed = code != 200
+                    if (code == 200) onChange(
+                        topic.copy(ackTopic = name, ackServer = if (server == topic.server) "" else server, ackSince = System.currentTimeMillis() / 1000),
+                    )
+                }
+            },
+        ) { Text(if (checking) "Checking …" else "Check write access and enable") }
     }
 }
 

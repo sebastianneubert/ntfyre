@@ -45,7 +45,9 @@ or use your own server.
 Open the topic under "Topics" and switch on the back channel. Everyone who uses the same one sees who
 has the alert, can take it over, and can see when it is handed back.
 
-On ntfy.sh that just works. On your own server the user needs write access:
+It can live on your own server or on ntfy.sh. On ntfy.sh the app makes up a name nobody will guess;
+copy it to the others. On your own server the user needs write access, and the app shows the command
+if it is missing:
 
     ntfy access <user> <topic>-ack rw
 

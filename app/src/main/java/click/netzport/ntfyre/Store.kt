@@ -22,7 +22,10 @@ data class Topic(
     val ackSince: Long = 0,
     /** How the user is called in this topic; empty means the general name. */
     val myName: String = "",
+    /** Server of the back channel; empty means the same as the alerts. */
+    val ackServer: String = "",
 ) {
+    val ackHost get() = ackServer.ifEmpty { server }
     val id get() = "$server/$name"
 }
 
@@ -105,7 +108,7 @@ object Store {
         val json = JSONObject(raw)
         state.value = State(
             json.getJSONArray("topics").objects().map {
-                Topic(it.getString("server"), it.getString("name"), it.getInt("color"), it.getInt("symbol"), it.getLong("since"), it.optInt("tone"), it.optString("ackTopic"), it.optLong("ackSince"), it.optString("myName"))
+                Topic(it.getString("server"), it.getString("name"), it.getInt("color"), it.getInt("symbol"), it.getLong("since"), it.optInt("tone"), it.optString("ackTopic"), it.optLong("ackSince"), it.optString("myName"), it.optString("ackServer"))
             },
             json.getJSONArray("alerts").objects().map {
                 Alert(
@@ -153,7 +156,7 @@ object Store {
             }))
             .put("topics", JSONArray(next.topics.map {
                 JSONObject().put("server", it.server).put("name", it.name).put("color", it.color)
-                    .put("symbol", it.symbol).put("since", it.since).put("tone", it.tone).put("ackTopic", it.ackTopic).put("ackSince", it.ackSince).put("myName", it.myName)
+                    .put("symbol", it.symbol).put("since", it.since).put("tone", it.tone).put("ackTopic", it.ackTopic).put("ackSince", it.ackSince).put("myName", it.myName).put("ackServer", it.ackServer)
             }))
             .put("alerts", JSONArray(next.alerts.map {
                 JSONObject().put("key", it.key).put("topicId", it.topicId).put("title", it.title)
