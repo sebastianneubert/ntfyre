@@ -79,16 +79,16 @@ fun App() {
                 .thenByDescending { if (wanted == Status.DONE && it.closedAt > 0) it.closedAt else it.time },
         )
 
+        val listState = rememberLazyListState()
+        // Items above the first alert: flood card, login prompts, headline.
+        val above = (if (Flood.silenced(state.history, time, after = state.floodDismissedAt).isNotEmpty()) 1 else 0) +
+            refused.size + 1
+
         Box(Modifier.fillMaxSize().background(Ink)) {
             Backdrop()
             CompositionLocalProvider(LocalContentColor provides Scheme.onBackground) {
                 Column(Modifier.fillMaxSize().statusBarsPadding()) {
                     Header(state.topics.size, connected.size, onStats = { showStats = true }, onTopics = { showTopics = true })
-                    val listState = rememberLazyListState()
-                    // Items above the first alert: flood card, login prompts, headline.
-                    val above = (if (Flood.silenced(state.history, time, after = state.floodDismissedAt).isNotEmpty()) 1 else 0) +
-                        refused.size + 1
-                    if (wanted == Status.OPEN) JumpBar(shown, listState, above)
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
@@ -127,7 +127,10 @@ fun App() {
                         if (tab == 0 && shown.isEmpty() && state.topics.isNotEmpty()) item { Statistics(state.history, state.topics, state.alerts) }
                     }
                 }
-                Dock(tab, state.alerts, Modifier.align(Alignment.BottomCenter)) { tab = it }
+                Column(Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (wanted == Status.OPEN) JumpBar(shown, listState, above)
+                    Dock(tab, state.alerts, Modifier) { tab = it }
+                }
             }
         }
         if (showTopics) Sheet("Topics", onClose = { showTopics = false }) {
@@ -165,8 +168,8 @@ private fun Sheet(title: String, onClose: () -> Unit, content: @Composable () ->
 }
 
 /**
- * Marks to jump to the sections of the open list, with their sizes. It stays put while
- * the list scrolls and highlights where the list is.
+ * Marks to jump to the sections of the open list, with their sizes. Shown only when there
+ * are acknowledged alerts and they do not all fit on the screen.
  */
 @Composable
 private fun JumpBar(shown: List<Alert>, list: LazyListState, above: Int) {
@@ -175,14 +178,24 @@ private fun JumpBar(shown: List<Alert>, list: LazyListState, above: Int) {
         val count = shown.count { it.status == status }
         if (count == 0) null else Triple("$count $label", above + shown.indexOfFirst { it.status == status }, status)
     }
-    // Pointless while everything is one short section.
-    if (sections.size < 2 && shown.size <= 5) return
+    val lastAck = shown.indexOfLast { it.status == Status.WORKING }.let { if (it < 0) -1 else above + it }
+    var needed by remember { mutableStateOf(false) }
+    LaunchedEffect(lastAck) {
+        snapshotFlow { list.layoutInfo }.collect { info ->
+            val item = info.visibleItemsInfo.find { it.index == lastAck }
+            val atTop = list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0
+            // Judged from the top of the list, so that the marks do not vanish on the way down.
+            if (atTop) needed = item == null || item.offset + item.size > info.viewportEndOffset - info.afterContentPadding
+            else if (item == null && lastAck > (info.visibleItemsInfo.lastOrNull()?.index ?: 0)) needed = true
+        }
+    }
+    if (lastAck < 0 || !needed) return
     val scope = rememberCoroutineScope()
     val current by remember(sections) {
         derivedStateOf { sections.lastOrNull { it.second <= list.firstVisibleItemIndex }?.third ?: sections.firstOrNull()?.third }
     }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 4.dp),
+        Modifier.clip(CircleShape).background(Panel).border(1.dp, Line, CircleShape).padding(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         sections.forEach { (label, index, status) ->
@@ -541,42 +554,54 @@ fun MuteMenu(expanded: Boolean, onDismiss: () -> Unit, onMute: (Long) -> Unit) {
     }
 }
 
-/** Headline of a list with the actions on all of it. Closing asks first, as it empties the list. */
+/**
+ * Headline of a list with the actions on all waiting alerts. Acknowledged and muted ones
+ * are somebody's decision already and stay as they are.
+ */
 @Composable
 private fun ListHeader(title: String, alerts: List<Alert>, list: Status) {
     val context = LocalContext.current
+    val state by Store.state.collectAsState()
     var menu by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            title,
-            Modifier.weight(1f).padding(start = 4.dp),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-        )
-        // Nothing to do in bulk for the archive or for a single alert.
-        if (list == Status.DONE || alerts.size < 2) return@Row
-        val unmuted = alerts.filter { it.status == Status.OPEN }
-        if (unmuted.isNotEmpty()) Box {
+    val waiting = if (list == Status.OPEN) alerts.filter { it.status == Status.OPEN } else emptyList()
+    val shared = state.topics.filter { it.ackTopic.isNotEmpty() }.map { it.id }.toSet()
+    val ackable = waiting.filter { it.topicId in shared }
+    val bulk = waiting.size > 1
+    // Three buttons need a row of their own.
+    val wide = bulk && ackable.isNotEmpty()
+
+    @Composable
+    fun Buttons() {
+        if (wide) Pill("Ack all", icon = R.drawable.sym_front_hand) { ackable.forEach { Alerts.work(context, it.key) } }
+        Box {
             Pill("Mute all", icon = R.drawable.sym_notifications_off) { menu = true }
-            MuteMenu(menu, onDismiss = { menu = false }) { until ->
-                unmuted.forEach { Alerts.mute(context, it.key, until) }
-            }
+            MuteMenu(menu, onDismiss = { menu = false }) { until -> waiting.forEach { Alerts.mute(context, it.key, until) } }
         }
         Pill("Close all", icon = R.drawable.sym_check) { confirm = true }
     }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                title,
+                Modifier.weight(1f).padding(start = 4.dp),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+            if (bulk && !wide) Buttons()
+        }
+        if (wide) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Buttons() }
+    }
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false },
-        title = { Text("Close ${alerts.size} alerts?") },
+        title = { Text("Close ${waiting.size} open alerts?") },
+        text = if (waiting.size < alerts.size) ({ Text("Acknowledged and muted alerts stay.") }) else null,
         confirmButton = {
             TextButton(onClick = {
                 confirm = false
-                alerts.forEach { Alerts.done(context, it.key) }
+                waiting.forEach { Alerts.done(context, it.key) }
             }) { Text("Close all") }
         },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
