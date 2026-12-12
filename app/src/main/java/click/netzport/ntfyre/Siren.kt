@@ -4,13 +4,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.media.VolumeProvider
-import android.media.session.MediaSession
-import android.media.session.PlaybackState
-import android.os.Handler
-import android.os.Looper
 import android.os.SystemClock
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.PowerManager
@@ -19,6 +15,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Log
+import androidx.core.content.ContextCompat
 
 /**
  * Rings for priority 5 until every such alert has been handled. It plays on the alarm
@@ -34,7 +31,7 @@ object Siren {
     fun start(context: Context, key: String, tone: Int) {
         ringing += key
         if (player != null) return
-        watchKeys(context.applicationContext)
+        watchKeys(context.applicationContext, tone)
         val app = context.applicationContext
         vibrator = app.getSystemService(VibratorManager::class.java).defaultVibrator
         vibrator?.vibrate(
@@ -76,43 +73,60 @@ object Siren {
     }
 
     private const val KEY_MUTE_MILLIS = 5 * 60_000L
-    private val main = Handler(Looper.getMainLooper())
-    private var session: MediaSession? = null
-    private var screen: Pair<Context, BroadcastReceiver>? = null
+    private var silence: MediaPlayer? = null
+    private val receivers = mutableListOf<BroadcastReceiver>()
+    private var watched: Context? = null
 
     /**
-     * Android gives apps in the background no key events. Volume keys reach a media session
-     * with its own volume; the power button only shows as the screen turning on or off.
+     * Android gives apps in the background no key events, only their effects. The power button
+     * shows as the screen turning on or off. Volume keys show as a volume change, but with a dark
+     * screen Android only acts on them while media plays, so a silent track plays along.
      */
-    private fun watchKeys(context: Context) {
+    private fun watchKeys(context: Context, tone: Int) {
         val started = SystemClock.elapsedRealtime()
         val wasOn = context.getSystemService(PowerManager::class.java).isInteractive
+        val audio = context.getSystemService(AudioManager::class.java)
+        watched = context
         // Only the change the button would cause, so that a screen timing out is not a key press.
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(c: Context, intent: Intent) {
-                // The notification itself may light up the screen right at the start.
-                if (SystemClock.elapsedRealtime() - started > 2_000) keyPressed(context)
+        listen(context, if (wasOn) Intent.ACTION_SCREEN_OFF else Intent.ACTION_SCREEN_ON) {
+            // The notification itself may light up the screen right at the start.
+            if (SystemClock.elapsedRealtime() - started > 2_000) keyPressed(context)
+        }
+        listen(context, "android.media.VOLUME_CHANGED_ACTION") { intent ->
+            val stream = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1)
+            val now = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1)
+            val before = intent.getIntExtra("android.media.EXTRA_PREV_VOLUME_STREAM_VALUE", now)
+            if (stream >= 0 && now != before) {
+                // The press meant "be quiet", not "change the volume": put it back.
+                runCatching { audio.setStreamVolume(stream, before, 0) }
+                keyPressed(context)
             }
         }
-        context.registerReceiver(receiver, IntentFilter(if (wasOn) Intent.ACTION_SCREEN_OFF else Intent.ACTION_SCREEN_ON))
-        screen = context to receiver
+        silence = runCatching {
+            MediaPlayer().apply {
+                setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
+                setDataSource(context, uri(context, tone))
+                setVolume(0f, 0f)
+                isLooping = true
+                prepare()
+                start()
+            }
+        }.getOrNull()
+    }
 
-        session = MediaSession(context, "Ntfyre").apply {
-            setPlaybackState(PlaybackState.Builder().setState(PlaybackState.STATE_PLAYING, 0, 1f).build())
-            setPlaybackToRemote(object : VolumeProvider(VOLUME_CONTROL_RELATIVE, 2, 1) {
-                override fun onAdjustVolume(direction: Int) {
-                    if (direction != 0) main.post { keyPressed(context) }
-                }
-            })
-            isActive = true
+    private fun listen(context: Context, action: String, onReceive: (Intent) -> Unit) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) = onReceive(intent)
         }
+        ContextCompat.registerReceiver(context, receiver, IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED)
+        receivers += receiver
     }
 
     private fun unwatchKeys() {
-        screen?.let { (context, receiver) -> context.unregisterReceiver(receiver) }
-        screen = null
-        session?.release()
-        session = null
+        receivers.forEach { watched?.unregisterReceiver(it) }
+        receivers.clear()
+        silence?.release()
+        silence = null
     }
 
     private fun keyPressed(context: Context) {
