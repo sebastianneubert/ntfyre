@@ -53,7 +53,7 @@ object Notifier {
             .setDeleteIntent(action(context, alert.key, "silence"))
             .addAction(0, "I'm on it", action(context, alert.key, "work"))
             .addAction(0, "Mute 1 h", action(context, alert.key, "mute"))
-            .addAction(0, "Done", action(context, alert.key, "done"))
+            .addAction(0, "Close", action(context, alert.key, "done"))
             .build()
         if (alert.priority == 5) Siren.start(context, alert.key, topic?.tone ?: 0)
         manager(context).notify(alert.key, 1, notification)

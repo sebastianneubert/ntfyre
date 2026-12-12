@@ -36,7 +36,7 @@ private class Tab(val label: String, val status: Status, val icon: Int)
 private val tabs = listOf(
     Tab("Open", Status.OPEN, R.drawable.sym_notifications_active),
     Tab("In progress", Status.WORKING, R.drawable.sym_build),
-    Tab("Done", Status.DONE, R.drawable.sym_check_circle),
+    Tab("Closed", Status.DONE, R.drawable.sym_check_circle),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -101,7 +101,7 @@ fun App() {
                         } else if (shown.isEmpty()) item {
                             if (tab == 0) Quiet(state.history)
                             else Text(
-                                if (tab == 1) "Nothing in progress." else "Nothing done yet.",
+                                if (tab == 1) "Nothing in progress." else "Nothing closed yet.",
                                 Modifier.fillMaxWidth().padding(top = 80.dp),
                                 color = Muted,
                                 textAlign = TextAlign.Center,
@@ -114,6 +114,7 @@ fun App() {
                                 modifier = Modifier.padding(start = 4.dp),
                             )
                         }
+                        if (tab != 2 && shown.size > 1) item { BulkActions(shown, canMute = tab == 0) }
                         items(shown, key = { it.key }) { AlertCard(it, state.topics.find { t -> t.id == it.topicId }) }
                         if (tab == 0 && shown.isEmpty() && state.topics.isNotEmpty()) item { Statistics(state.history, state.topics) }
                     }
@@ -242,27 +243,61 @@ private fun AlertCard(alert: Alert, topic: Topic?) {
                 Pill("I'm on it", primary = true) { Alerts.work(context, alert.key) }
                 Box {
                     Pill("Mute") { menu = true }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        listOf(
-                            "1 hour" to { System.currentTimeMillis() + 3_600_000 },
-                            "Until tomorrow 8:00" to { Alerts.tomorrowMorning() },
-                            "Forever" to { FOREVER },
-                        ).forEach { (label, until) ->
-                            DropdownMenuItem(text = { Text(label) }, onClick = {
-                                menu = false
-                                Alerts.mute(context, alert.key, until())
-                            })
-                        }
-                    }
+                    MuteMenu(menu, onDismiss = { menu = false }) { Alerts.mute(context, alert.key, it) }
                 }
             }
             Spacer(Modifier.weight(1f))
             if (quiet) Pill("Reopen") { Alerts.reopen(context, alert.key) }
-            else Pill("Done", primary = alert.status == Status.WORKING, icon = R.drawable.sym_check) {
+            else Pill("Close", primary = alert.status == Status.WORKING, icon = R.drawable.sym_check) {
                 Alerts.done(context, alert.key)
             }
         }
     }
+}
+
+@Composable
+private fun MuteMenu(expanded: Boolean, onDismiss: () -> Unit, onMute: (Long) -> Unit) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        listOf(
+            "1 hour" to { System.currentTimeMillis() + 3_600_000 },
+            "Until tomorrow 8:00" to { Alerts.tomorrowMorning() },
+            "Forever" to { FOREVER },
+        ).forEach { (label, until) ->
+            DropdownMenuItem(text = { Text(label) }, onClick = {
+                onDismiss()
+                onMute(until())
+            })
+        }
+    }
+}
+
+/** Actions on everything in the current list. Closing asks first, as it empties the list. */
+@Composable
+private fun BulkActions(alerts: List<Alert>, canMute: Boolean) {
+    val context = LocalContext.current
+    var menu by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (canMute) Box {
+            Pill("Mute all") { menu = true }
+            MuteMenu(menu, onDismiss = { menu = false }) { until ->
+                alerts.forEach { Alerts.mute(context, it.key, until) }
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Pill("Close all", icon = R.drawable.sym_check) { confirm = true }
+    }
+    if (confirm) AlertDialog(
+        onDismissRequest = { confirm = false },
+        title = { Text("Close ${alerts.size} alerts?") },
+        confirmButton = {
+            TextButton(onClick = {
+                confirm = false
+                alerts.forEach { Alerts.done(context, it.key) }
+            }) { Text("Close all") }
+        },
+        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
+    )
 }
 
 @Composable
