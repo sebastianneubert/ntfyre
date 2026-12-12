@@ -36,8 +36,7 @@ import androidx.compose.ui.unit.dp
 /** The list an alert is shown in. */
 private val Alert.tab
     get() = when {
-        status != Status.MUTED -> status
-        mutedUntil == FOREVER -> Status.DONE
+        status == Status.DONE || (status == Status.MUTED && mutedUntil == FOREVER) -> Status.DONE
         else -> Status.OPEN
     }
 
@@ -45,7 +44,6 @@ private class Tab(val label: String, val status: Status, val icon: Int)
 
 private val tabs = listOf(
     Tab("Open", Status.OPEN, R.drawable.sym_notifications_active),
-    Tab("In progress", Status.WORKING, R.drawable.sym_build),
     Tab("Closed", Status.DONE, R.drawable.sym_check_circle),
 )
 
@@ -67,7 +65,11 @@ fun App() {
         val wanted = tabs[tab].status
         val time = now()
         val shown = state.alerts.filter { it.tab == wanted }.sortedWith(
-            compareBy<Alert> { if (wanted == Status.OPEN && it.status == Status.MUTED) it.mutedUntil else 0L }
+            // Open: waiting first, then being worked on, then muted in the order they come back.
+            compareBy<Alert> {
+                if (wanted == Status.DONE) 0 else when (it.status) { Status.WORKING -> 1; Status.MUTED -> 2; else -> 0 }
+            }
+                .thenBy { if (wanted == Status.OPEN && it.status == Status.MUTED) it.mutedUntil else 0L }
                 .thenByDescending { if (wanted == Status.OPEN) it.priority else 0 }
                 .thenByDescending { if (wanted == Status.DONE && it.closedAt > 0) it.closedAt else it.time },
         )
@@ -82,22 +84,8 @@ fun App() {
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 130.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        val silenced = Flood.silenced(state.history, time)
-                        if (silenced > 0) item {
-                            Panel(Modifier.fillMaxWidth()) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Icon(painterResource(R.drawable.sym_security), null, tint = Color(0xFFFFB020))
-                                    Column {
-                                        Text("Flood protection active", fontWeight = FontWeight.SemiBold)
-                                        Text(
-                                            "$silenced ${if (silenced == 1) "message" else "messages"} silenced in the last 5 min",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = Muted,
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        val silenced = Flood.silenced(state.history, time, after = state.floodDismissedAt)
+                        if (silenced.isNotEmpty()) item(key = "flood") { FloodCard(silenced, state.topics) }
                         items(refused) { server ->
                             Panel(Modifier.fillMaxWidth()) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -113,17 +101,17 @@ fun App() {
                         } else if (shown.isEmpty()) item {
                             if (tab == 0) Quiet(state.history)
                             else Text(
-                                if (tab == 1) "Nothing in progress." else "Nothing closed yet.",
+                                "Nothing closed yet.",
                                 Modifier.fillMaxWidth().padding(top = 80.dp),
                                 color = Muted,
                                 textAlign = TextAlign.Center,
                             )
                         } else item {
-                            ListHeader("${shown.size} ${tabs[tab].label.lowercase()}", shown, tab)
+                            ListHeader("${shown.size} ${tabs[tab].label.lowercase()}", shown, wanted)
                         }
                         items(shown, key = { it.key }) {
                             val topic = state.topics.find { t -> t.id == it.topicId }
-                            if (tab == 2) ClosedRow(it, topic) else AlertCard(it, topic)
+                            if (wanted == Status.DONE) ClosedRow(it, topic) else SwipeableAlert(it, topic)
                         }
                         if (tab == 0 && shown.isEmpty() && state.topics.isNotEmpty()) item { Statistics(state.history, state.topics, state.alerts) }
                     }
@@ -204,6 +192,59 @@ private fun Dock(selected: Int, alerts: List<Alert>, modifier: Modifier, onSelec
     }
 }
 
+/** Right to acknowledge, left to close. */
+@Composable
+private fun SwipeableAlert(alert: Alert, topic: Topic?) {
+    val context = LocalContext.current
+    Swipeable(
+        right = if (alert.status == Status.WORKING) null
+        else SwipeAction("Ack", R.drawable.sym_front_hand, Color(0xFF2563EB)) { Alerts.work(context, alert.key) },
+        left = SwipeAction("Close", R.drawable.sym_check, Color(0xFF059669)) { Alerts.done(context, alert.key) },
+    ) { AlertCard(alert, topic) }
+}
+
+/** What flood protection kept quiet. Tap for the titles, swipe to dismiss. */
+@Composable
+private fun FloodCard(silenced: List<Event>, topics: List<Topic>) {
+    val context = LocalContext.current
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val dismiss = SwipeAction("Dismiss", R.drawable.sym_check, Color(0xFF475569)) {
+        Store.update(context) { it.copy(floodDismissedAt = System.currentTimeMillis()) }
+    }
+    Swipeable(right = dismiss, left = dismiss) {
+        val shape = RoundedCornerShape(24.dp)
+        // Opaque, so that the swipe background does not show through.
+        Box(Modifier.clip(shape).background(Ink)) {
+            Panel(Modifier.fillMaxWidth().clickable { expanded = !expanded }) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(painterResource(R.drawable.sym_security), null, tint = Color(0xFFFFB020))
+                    Column {
+                        Text("Flood protection active", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "${silenced.size} ${if (silenced.size == 1) "message" else "messages"} silenced in the last 5 min",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Muted,
+                        )
+                    }
+                }
+                if (expanded) silenced.sortedByDescending { it.time }.forEach { event ->
+                    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(event.title.ifEmpty { "(title not recorded)" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                topics.find { it.id == event.topicId }?.name.orEmpty(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Muted,
+                            )
+                        }
+                        Text(clock(event.time), style = MaterialTheme.typography.labelMedium, color = Muted)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun AlertCard(alert: Alert, topic: Topic?) {
     val context = LocalContext.current
@@ -213,14 +254,15 @@ private fun AlertCard(alert: Alert, topic: Topic?) {
     val shape = RoundedCornerShape(24.dp)
     val quiet = alert.status == Status.DONE || alert.status == Status.MUTED
     val snoozed = alert.status == Status.MUTED && alert.mutedUntil != FOREVER
-    val time = if (snoozed) ticking() else 0L
+    val working = alert.status == Status.WORKING
+    val time = if (snoozed) ticking() else now()
     val strength = if (snoozed) 0.08f else if (quiet) 0.22f else 0.6f
     val faded = Modifier.alpha(if (snoozed) 0.5f else 1f)
     Column(
         Modifier.fillMaxWidth().clip(shape)
             .background(Panel)
             .background(Brush.linearGradient(listOf(color.copy(alpha = strength), Color(0xFF1C2A55).copy(alpha = strength + 0.25f), Color(0xFF123A40).copy(alpha = strength + 0.2f))))
-            .border(1.dp, if (alert.priority == 5 && !quiet) color else Line, shape)
+            .border(if (working) 2.dp else 1.dp, if (working) Accent else if (alert.priority == 5 && !quiet) color else Line, shape)
             .clickable { expanded = !expanded }
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -238,7 +280,6 @@ private fun AlertCard(alert: Alert, topic: Topic?) {
                         "reopened".takeIf { alert.reopened && alert.status != Status.DONE },
                         "muted forever".takeIf { alert.status == Status.MUTED && !snoozed },
                     "muted".takeIf { snoozed },
-                        "ack by ${alert.ackBy}".takeIf { alert.ackBy.isNotEmpty() },
                     "urgent".takeIf { alert.priority >= 4 },
                     ).joinToString(" • "),
                     style = MaterialTheme.typography.bodyMedium,
@@ -260,6 +301,26 @@ private fun AlertCard(alert: Alert, topic: Topic?) {
             overflow = TextOverflow.Ellipsis,
             color = Color.White.copy(alpha = 0.9f),
         )
+        if (working) Row(
+            Modifier.clip(CircleShape).background(Accent.copy(alpha = 0.3f)).padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(painterResource(R.drawable.sym_build), null, Modifier.size(16.dp))
+            Text(
+                "In progress" + (if (alert.ackBy.isNotEmpty()) " by ${alert.ackBy}" else "") +
+                    (if (alert.ackAt > 0) " • ${span(time - alert.ackAt)}" else ""),
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
+        if (expanded) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Detail("Alerted", moment(alert.openedAt))
+            Detail("Open for", span(time - alert.openedAt))
+            if (working && alert.ackAt > 0) {
+                Detail("Time to ack", span(alert.ackAt - alert.openedAt))
+                Detail("Worked on", span(time - alert.ackAt))
+            }
+        }
         Row(
             Modifier.alpha(if (snoozed) 0.6f else 1f),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -307,7 +368,11 @@ private fun ClosedRow(alert: Alert, topic: Topic?) {
             Detail("Alerted", moment(alert.openedAt))
             // Alerts closed before this was recorded have no closing time.
             Detail("Open for", if (alert.closedAt > 0) span(alert.closedAt - alert.openedAt) else "not recorded")
-            if (alert.ackAt > 0) Detail("Acknowledged", "${moment(alert.ackAt)} by ${alert.ackBy}")
+            if (alert.ackAt > 0) {
+                Detail("Acknowledged", "${moment(alert.ackAt)} by ${alert.ackBy}")
+                Detail("Time to ack", span(alert.ackAt - alert.openedAt))
+                if (alert.closedAt > alert.ackAt) Detail("Worked on", span(alert.closedAt - alert.ackAt))
+            }
             Detail(
                 if (forever) "Muted forever" else "Closed",
                 if (alert.closedAt > 0) "${moment(alert.closedAt)} by ${alert.closedBy}" else "not recorded",
@@ -350,7 +415,7 @@ fun MuteMenu(expanded: Boolean, onDismiss: () -> Unit, onMute: (Long) -> Unit) {
 
 /** Headline of a list with the actions on all of it. Closing asks first, as it empties the list. */
 @Composable
-private fun ListHeader(title: String, alerts: List<Alert>, tab: Int) {
+private fun ListHeader(title: String, alerts: List<Alert>, list: Status) {
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
@@ -367,9 +432,9 @@ private fun ListHeader(title: String, alerts: List<Alert>, tab: Int) {
             maxLines = 1,
         )
         // Nothing to do in bulk for the archive or for a single alert.
-        if (tab == 2 || alerts.size < 2) return@Row
+        if (list == Status.DONE || alerts.size < 2) return@Row
         val unmuted = alerts.filter { it.status == Status.OPEN }
-        if (tab == 0 && unmuted.isNotEmpty()) Box {
+        if (unmuted.isNotEmpty()) Box {
             Pill("Mute all", icon = R.drawable.sym_notifications_off) { menu = true }
             MuteMenu(menu, onDismiss = { menu = false }) { until ->
                 unmuted.forEach { Alerts.mute(context, it.key, until) }

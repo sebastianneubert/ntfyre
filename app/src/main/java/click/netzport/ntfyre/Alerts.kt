@@ -66,7 +66,7 @@ object Alerts {
             if (status == Status.OPEN) ring = alert
             state.copy(
                 alerts = others + alert,
-                history = state.history + Event(time, priority, topic.id, silent),
+                history = state.history + Event(time, priority, topic.id, silent, title),
                 topics = state.topics.map { if (it.id == topic.id) it.copy(since = json.optLong("time")) else it },
             )
         }

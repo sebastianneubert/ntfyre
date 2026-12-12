@@ -47,7 +47,7 @@ data class Alert(
 )
 
 /** One received message, kept for 30 days. */
-data class Event(val time: Long, val priority: Int, val topicId: String, val silent: Boolean = false)
+data class Event(val time: Long, val priority: Int, val topicId: String, val silent: Boolean = false, val title: String = "")
 
 data class State(
     val topics: List<Topic> = emptyList(),
@@ -59,6 +59,8 @@ data class State(
     val name: String = "",
     /** Server URL -> account name, for logins with an access token. */
     val accounts: Map<String, String> = emptyMap(),
+    /** The flood card was swiped away; only silencing after this brings it back. */
+    val floodDismissedAt: Long = 0,
 ) {
     /** The account signed in on a server, if the login tells or the server has told. */
     fun account(server: String): String? {
@@ -97,11 +99,12 @@ object Store {
                 )
             },
             json.optJSONObject("logins")?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } }.orEmpty(),
-            json.optJSONArray("history")?.objects()?.map { Event(it.getLong("time"), it.getInt("priority"), it.getString("topicId"), it.optBoolean("silent")) }
+            json.optJSONArray("history")?.objects()?.map { Event(it.getLong("time"), it.getInt("priority"), it.getString("topicId"), it.optBoolean("silent"), it.optString("title")) }
                 // Before there was a history, the cards are the best record available.
                 ?: json.getJSONArray("alerts").objects().map { Event(it.getLong("time"), it.getInt("priority"), it.getString("topicId")) },
             json.optString("name"),
             json.optJSONObject("accounts")?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } }.orEmpty(),
+            json.optLong("floodDismissedAt"),
         )
     }
 
@@ -116,9 +119,10 @@ object Store {
         val json = JSONObject()
             .put("logins", JSONObject(next.logins))
             .put("name", next.name)
+            .put("floodDismissedAt", next.floodDismissedAt)
             .put("accounts", JSONObject(next.accounts))
             .put("history", JSONArray(next.history.map {
-                JSONObject().put("time", it.time).put("priority", it.priority).put("topicId", it.topicId).put("silent", it.silent)
+                JSONObject().put("time", it.time).put("priority", it.priority).put("topicId", it.topicId).put("silent", it.silent).put("title", it.title)
             }))
             .put("topics", JSONArray(next.topics.map {
                 JSONObject().put("server", it.server).put("name", it.name).put("color", it.color)

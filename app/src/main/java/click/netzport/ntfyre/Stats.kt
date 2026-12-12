@@ -81,6 +81,7 @@ fun Statistics(history: List<Event>, topics: List<Topic>, alerts: List<Alert>) {
             Tile("Last 7 days", history.count { time - it.time < 7 * DAY }, Modifier.weight(1f))
             Tile("Urgent, 7 days", history.count { time - it.time < 7 * DAY && it.priority >= 4 }, Modifier.weight(1f))
         }
+        ResponseTimes(alerts.filter { time - it.openedAt < 7 * DAY })
         Activity(history, time)
         val perTopic = topics.map { topic ->
             topic to history.count { it.topicId == topic.id && time - it.time < 7 * DAY }
@@ -178,6 +179,22 @@ fun countdown(millis: Long): String {
     val rest = "%02d".format(seconds % 60)
     return if (seconds < 3600) "${seconds / 60}:$rest"
     else "${seconds / 3600}:${"%02d".format(seconds / 60 % 60)}:$rest"
+}
+
+/** How long alerts of the last 7 days waited and stayed open. */
+@Composable
+private fun ResponseTimes(alerts: List<Alert>) {
+    val acked = alerts.filter { it.ackAt > 0 }.map { it.ackAt - it.openedAt }
+    val closed = alerts.filter { it.status == Status.DONE && it.closedAt > 0 }.map { it.closedAt - it.openedAt }
+    if (acked.isEmpty() && closed.isEmpty()) return
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        listOf("Avg. time to ack" to acked, "Avg. time to close" to closed).forEach { (label, times) ->
+            Panel(Modifier.weight(1f)) {
+                Text(if (times.isEmpty()) "—" else duration(times.average().toLong()), fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Text(label, style = MaterialTheme.typography.labelMedium, color = Muted, maxLines = 1)
+            }
+        }
+    }
 }
 
 @Composable

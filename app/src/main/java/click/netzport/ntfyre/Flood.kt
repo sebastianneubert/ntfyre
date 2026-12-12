@@ -14,6 +14,7 @@ object Flood {
     fun silences(priority: Int, lastRang: Long, rangInTopic: List<Long>, now: Long): Boolean =
         priority < 5 && (now - lastRang < REPEAT_MILLIS || rangInTopic.count { now - it < BURST_MILLIS } >= BURST_LIMIT)
 
-    /** Number of messages silenced recently; above zero means protection is active. */
-    fun silenced(history: List<Event>, now: Long): Int = history.count { it.silent && now - it.time < REPEAT_MILLIS }
+    /** Messages silenced recently; any at all means protection is active. */
+    fun silenced(history: List<Event>, now: Long, after: Long = 0): List<Event> =
+        history.filter { it.silent && now - it.time < REPEAT_MILLIS && it.time > after }
 }

@@ -83,7 +83,7 @@ object Notifier {
             .setColor(palette.pick(topic?.color ?: 0).toInt())
             .setContentTitle(topic?.name)
             .setContentText(
-                if (Flood.silenced(state.history.filter { it.topicId == topicId }, System.currentTimeMillis()) > 0)
+                if (Flood.silenced(state.history.filter { it.topicId == topicId }, System.currentTimeMillis()).isNotEmpty())
                     "${open.size} open • flood protection active"
                 else "${open.size} open",
             )
