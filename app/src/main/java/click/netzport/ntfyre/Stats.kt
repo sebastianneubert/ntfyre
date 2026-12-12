@@ -8,11 +8,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -72,7 +75,7 @@ fun Quiet(history: List<Event>) {
 fun Statistics(history: List<Event>, topics: List<Topic>, alerts: List<Alert>) {
     val time = now()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Muted(alerts.filter { it.status == Status.MUTED })
+        Muted(alerts.filter { it.status == Status.MUTED }, topics)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Tile("Last 24 h", history.count { time - it.time < DAY }, Modifier.weight(1f))
             Tile("Last 7 days", history.count { time - it.time < 7 * DAY }, Modifier.weight(1f))
@@ -100,10 +103,12 @@ fun Statistics(history: List<Event>, topics: List<Topic>, alerts: List<Alert>) {
     }
 }
 
-/** How many alerts are muted and when the next one rings again. */
+/** How many alerts are muted and when the next one rings again. Tap for each of them. */
 @Composable
-private fun Muted(muted: List<Alert>) {
+private fun Muted(muted: List<Alert>, topics: List<Topic>) {
     if (muted.isEmpty()) return
+    val context = LocalContext.current
+    var open by rememberSaveable { mutableStateOf(false) }
     val next = muted.filter { it.mutedUntil != FOREVER }.minByOrNull { it.mutedUntil }
     // Counts down by the second, unlike the rest of the statistics.
     val time by produceState(System.currentTimeMillis()) {
@@ -113,7 +118,7 @@ private fun Muted(muted: List<Alert>) {
         }
     }
     val forever = muted.count { it.mutedUntil == FOREVER }
-    Panel(Modifier.fillMaxWidth()) {
+    Panel(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable { open = !open }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("${muted.size} muted", fontSize = 28.sp, fontWeight = FontWeight.Bold)
@@ -128,7 +133,31 @@ private fun Muted(muted: List<Alert>) {
                 Text("until it rings again", style = MaterialTheme.typography.labelMedium, color = Muted)
             }
         }
-        if (next != null) Text(next.title, Modifier.padding(top = 8.dp), maxLines = 1, color = Muted)
+        if (!open) Text(
+            (next?.let { "${it.title} • " } ?: "") + "tap to show all",
+            Modifier.padding(top = 8.dp),
+            maxLines = 1,
+            color = Muted,
+        )
+        // Soonest first; the ones muted forever end up last.
+        else muted.sortedBy { it.mutedUntil }.forEach { alert ->
+            Box(Modifier.padding(vertical = 8.dp).fillMaxWidth().height(1.dp).background(Line))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(alert.title, maxLines = 1, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        listOfNotNull(
+                            topics.find { it.id == alert.topicId }?.name,
+                            if (alert.mutedUntil == FOREVER) "forever" else "rings in " + countdown(alert.mutedUntil - time),
+                        ).joinToString(" • "),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Muted,
+                    )
+                }
+                TextButton(onClick = { Alerts.reopen(context, alert.key) }) { Text("Unmute") }
+                TextButton(onClick = { Alerts.done(context, alert.key) }) { Text("Close") }
+            }
+        }
     }
 }
 
