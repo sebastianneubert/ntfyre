@@ -41,6 +41,12 @@ object Alerts {
             return
         }
         val received = Message(id, sequence, json.optLong("time"), json.optString("title"), message, priority)
+        if (stateTitle(received.title)?.resolved == true) {
+            var close: Alert? = null
+            Store.update(context) { state -> state.resolved(topic.id, received).also { close = it.close }.state }
+            close?.let { done(context, it.key, by = "sender") }
+            return
+        }
         var result: Received? = null
         Store.update(context) { state ->
             state.received(topic.id, received, System.currentTimeMillis()).also { result = it }.state

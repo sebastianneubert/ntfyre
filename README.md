@@ -39,6 +39,10 @@ or use your own server.
 | 3 | notification |
 | 1-2 | nothing to hear |
 
+An alert closes by itself when the sender deletes or clears the message in ntfy, or sends a title starting
+with `[RESOLVED]` that otherwise matches the `[FIRING:1]` one, as Grafana does. An emoji in front is fine.
+Alerts muted forever stay.
+
 ## Working with others
 
 "Ack" tells the others that you are on it. For that the app needs a second topic it can write to.

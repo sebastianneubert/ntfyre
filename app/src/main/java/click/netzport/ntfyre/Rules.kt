@@ -135,9 +135,40 @@ data class Message(
 /** [ring] is the alert to announce, if any; [silent] if flood protection takes its sound. */
 data class Received(val state: State, val ring: Alert? = null, val silent: Boolean = false)
 
-/** Updates share a sequence id; plain repeats are recognised by identical title. */
-fun alertKey(topicId: String, message: Message) =
-    if (message.sequence != message.id) "$topicId#${message.sequence}" else "$topicId#${message.title.ifEmpty { message.text }}"
+/** A title as Grafana and Alertmanager write it: "[FIRING:1] name" or "[RESOLVED] name", maybe after an emoji. */
+data class StateTitle(val resolved: Boolean, val name: String)
+
+private val stateTitle = Regex("""[^\p{L}\p{N}\[]*\[(FIRING|RESOLVED)(?::\d+)?(?:, RESOLVED(?::\d+)?)?]\s+(.+)""")
+
+/** Null for any other title. A group with something still firing is not resolved. */
+fun stateTitle(title: String): StateTitle? =
+    stateTitle.matchEntire(title.trim())?.destructured?.let { (state, name) -> StateTitle(state == "RESOLVED", name) }
+
+/**
+ * Updates share a sequence id; plain repeats are recognised by identical title. Without a
+ * sequence id, what only differs in its firing state is the same alert.
+ */
+fun alertKey(topicId: String, message: Message): String {
+    if (message.sequence != message.id) return "$topicId#${message.sequence}"
+    val name = stateTitle(message.title)?.name ?: message.title.ifEmpty { message.text }
+    return "$topicId#$name"
+}
+
+/** A message that says a problem is over. It is remembered, so that it cannot close a later round. */
+data class Resolved(val state: State, val close: Alert? = null)
+
+/**
+ * What a "resolved" message does: nothing is raised, and the alert it names is to be closed.
+ * One that was muted forever stays, or its next round would ring again.
+ */
+fun State.resolved(topicId: String, message: Message): Resolved {
+    val topic = topics.find { it.id == topicId } ?: return Resolved(this)
+    if (message.id in topic.seen) return Resolved(this)
+    val key = alertKey(topicId, message)
+    val alert = alerts.find { it.key == key }
+        ?.takeIf { it.status != Status.DONE && it.mutedUntil != FOREVER }
+    return Resolved(copy(topics = topics.map { if (it.id == topicId) it.heard(message.id, message.time) else it }), alert)
+}
 
 /** What a message does to the alerts. */
 fun State.received(topicId: String, message: Message, now: Long): Received {
