@@ -169,7 +169,9 @@ object Watch {
         val after = before.next(alert?.status, alert?.closedAt ?: 0, alert?.rangAt ?: 0, now)
         saved.edit().putLong("outage.start", start).putInt("outage.stage", after.stage).putLong("outage.since", after.since).apply()
         if (after.stage > before.stage) {
-            Alerts.raise(context, after.stage, "For ${span(now - start)}. " + blind.joinToString(". ", transform = ::text))
+            val names = topics.joinToString { id -> Store.state.value.topics.find { it.id == id }?.name ?: id }
+            val refused = if (blind.any { it.cause == Cause.REFUSED }) " The server refuses the login." else ""
+            Alerts.raise(context, after.stage, "Nothing from $names for ${span(now - start)}.$refused")
         }
         // Only for a step still to come: a time in the past would fire at once, over and over.
         val next = after.since + Escalation.STEP
