@@ -22,3 +22,4 @@ First release.
 - Statistics: time without alerts, activity, response times, muted alerts with countdown.
 - Color, icon and alarm tone per topic.
 - Logins are encrypted with a key from the Android Keystore.
+- About screen with version, privacy and license information.

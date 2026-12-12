@@ -62,6 +62,7 @@ fun App() {
         var tab by remember { mutableIntStateOf(0) }
         var showTopics by remember { mutableStateOf(false) }
         var showStats by remember { mutableStateOf(false) }
+        var showAbout by rememberSaveable { mutableStateOf(false) }
         var signIn by remember { mutableStateOf<String?>(null) }
         val errors by ListenService.errors.collectAsState()
         val refused = state.topics.filter { errors[it.id] in listOf(401, 403) }.map { it.server }.distinct()
@@ -134,8 +135,9 @@ fun App() {
             }
         }
         if (showTopics) Sheet("Topics", onClose = { showTopics = false }) {
-            Topics(state.topics, connected) { signIn = it }
+            Topics(state.topics, connected, onAbout = { showTopics = false; showAbout = true }) { signIn = it }
         }
+        if (showAbout) Sheet("About", onClose = { showAbout = false }) { About() }
         if (showStats) Sheet("Statistics", onClose = { showStats = false }) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp)) {
                 Statistics(state.history, state.topics, state.alerts)
@@ -739,7 +741,7 @@ private fun TopicEditor(topic: Topic, onChange: (Topic) -> Unit, onClose: () -> 
 }
 
 @Composable
-private fun Topics(topics: List<Topic>, connected: Set<String>, onSignIn: (String) -> Unit) {
+private fun Topics(topics: List<Topic>, connected: Set<String>, onAbout: () -> Unit, onSignIn: (String) -> Unit) {
     val context = LocalContext.current
     var input by remember { mutableStateOf("") }
     val errors by ListenService.errors.collectAsState()
@@ -807,6 +809,7 @@ private fun Topics(topics: List<Topic>, connected: Set<String>, onSignIn: (Strin
                 input = ""
             },
         ) { Text("Subscribe") }
+        TextButton(onClick = onAbout, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("About Ntfyre") }
     }
 }
 
