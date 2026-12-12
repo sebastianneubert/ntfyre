@@ -116,7 +116,9 @@ object Store {
                     it.optLong("firstAckAt", it.optLong("ackAt")), it.optString("takenFrom"), it.optLong("releasedAt"), it.optString("releasedBy"), it.optBoolean("mine"),
                 )
             },
-            json.optJSONObject("logins")?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } }.orEmpty(),
+            json.optJSONObject("logins")?.let { o ->
+                o.keys().asSequence().mapNotNull { server -> Secret.decrypt(o.getString(server))?.let { server to it } }.toMap()
+            }.orEmpty(),
             json.optJSONArray("history")?.objects()?.map { Event(it.getLong("time"), it.getInt("priority"), it.getString("topicId"), it.optBoolean("silent"), it.optString("title")) }
                 // Before there was a history, the cards are the best record available.
                 ?: json.getJSONArray("alerts").objects().map { Event(it.getLong("time"), it.getInt("priority"), it.getString("topicId")) },
@@ -125,6 +127,9 @@ object Store {
             json.optLong("floodDismissedAt"),
             json.optJSONArray("outbox")?.objects()?.map { Outgoing(it.getString("server"), it.getString("topic"), it.getString("body")) }.orEmpty(),
         ).normalized()
+        // Logins saved by earlier versions were not encrypted yet: write them again.
+        val stored = json.optJSONObject("logins")
+        if (stored != null && stored.keys().asSequence().any { !Secret.isEncrypted(stored.getString(it)) }) update(context) { it }
     }
 
     @Synchronized
@@ -136,7 +141,7 @@ object Store {
         ) }
         state.value = next
         val json = JSONObject()
-            .put("logins", JSONObject(next.logins))
+            .put("logins", JSONObject(next.logins.mapValues { Secret.encrypt(it.value) }))
             .put("name", next.name)
             .put("floodDismissedAt", next.floodDismissedAt)
             .put("outbox", JSONArray(next.outbox.map {

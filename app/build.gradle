@@ -3,6 +3,21 @@ plugins {
     id "org.jetbrains.kotlin.plugin.compose"
 }
 
+// Semantic version from the latest git tag, e.g. 0.2.0, or 0.2.0-3-g1a2b3c4 between releases.
+def describedVersion = providers.exec {
+    commandLine "git", "describe", "--tags", "--match", "[0-9]*.[0-9]*.[0-9]*", "--dirty"
+    ignoreExitValue true
+}.standardOutput.asText.get().trim()
+def appVersion = findProperty("appVersion") ?: describedVersion ?: "0.0.0-dev"
+def (major, minor, patch) = (appVersion =~ /^(\d+)\.(\d+)\.(\d+)/).with { it.find() ? [1, 2, 3].collect { i -> it.group(i) as int } : [0, 0, 0] }
+
+// The signing key never lives in the repository: environment (CI) or ~/.config/ntfyre.
+def signing = new Properties()
+def signingFile = new File(System.getProperty("user.home"), ".config/ntfyre/signing.properties")
+if (signingFile.exists()) signingFile.withInputStream { signing.load(it) }
+def keystore = System.getenv("NTFYRE_KEYSTORE") ?: signing.getProperty("storeFile")
+def keystorePassword = System.getenv("NTFYRE_KEYSTORE_PASSWORD") ?: signing.getProperty("password")
+
 android {
     namespace "click.netzport.ntfyre"
     compileSdk 36
@@ -10,8 +25,28 @@ android {
         applicationId "click.netzport.ntfyre"
         minSdk 31
         targetSdk 36
-        versionCode 1
-        versionName "0.1"
+        versionCode Math.max(1, major * 1_000_000 + minor * 1_000 + patch)
+        versionName appVersion
+    }
+    signingConfigs {
+        if (keystore && keystorePassword) {
+            release {
+                storeFile file(keystore)
+                storePassword keystorePassword
+                keyAlias "ntfyre"
+                keyPassword keystorePassword
+            }
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig signingConfigs.findByName("release")
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")
+            // For trying a release build next to an installed one: -PidSuffix=.rc
+            applicationIdSuffix findProperty("idSuffix")
+        }
     }
     buildFeatures { compose true }
     compileOptions {

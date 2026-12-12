@@ -1,0 +1,52 @@
+name: Build and Release
+
+on:
+  push:
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build and Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build signed APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.NTFYRE_KEYSTORE_BASE64 }}
+          NTFYRE_KEYSTORE_PASSWORD: ${{ secrets.NTFYRE_KEYSTORE_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_BASE64" && test -n "$NTFYRE_KEYSTORE_PASSWORD"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          NTFYRE_KEYSTORE="$RUNNER_TEMP/release.jks" ./gradlew :app:assembleRelease -PappVersion="$GITHUB_REF_NAME"
+          mkdir dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/ntfyre-$GITHUB_REF_NAME.apk"
+          (cd dist && sha256sum *.apk > checksums.txt)
+
+      - name: Release notes from the changelog
+        run: |
+          awk -v v="$GITHUB_REF_NAME" 'index($0, "## [" v "]") == 1 {on=1; next} /^## \[/{on=0} on' CHANGELOG.md > notes.md
+          test -s notes.md
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.apk
+            dist/checksums.txt
+          body_path: notes.md
+          prerelease: ${{ contains(github.ref_name, '-') }}
