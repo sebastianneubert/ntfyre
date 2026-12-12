@@ -87,21 +87,16 @@ object Siren {
     private var watched: Context? = null
 
     /**
-     * Android gives apps in the background no key events, only their effects. The power button
-     * shows as the screen turning on or off. Volume keys show as a volume change, but with a dark
-     * screen Android only acts on them while media plays, so a silent track plays along.
+     * Android gives apps in the background no key events, only their effects. Volume keys show as a
+     * volume change, but with a dark screen Android only acts on them while media plays, so a silent
+     * track plays along. The power button only counts while the alarm screen holds the display on:
+     * otherwise a timeout or another app waking the screen would look just like it.
      */
     private fun watchKeys(context: Context, tone: Int) {
-        val started = SystemClock.elapsedRealtime()
         val audio = context.getSystemService(AudioManager::class.java)
         watched = context
-        // A screen timing out is not a key press: going dark only counts if the screen could not have timed out.
         listen(context, Intent.ACTION_SCREEN_OFF) {
             if (SystemClock.elapsedRealtime() < screenHeldUntil) muteRinging(context)
-        }
-        listen(context, Intent.ACTION_SCREEN_ON) {
-            // The alarm itself lights up the screen right at the start.
-            if (SystemClock.elapsedRealtime() - started > 2_000) muteRinging(context)
         }
         listen(context, "android.media.VOLUME_CHANGED_ACTION") { intent ->
             val stream = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1)

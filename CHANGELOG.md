@@ -13,8 +13,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- With the screen on when an alarm starts, turning it off no longer mutes the siren: it could not be told
-  from the screen timing out. The volume keys still do.
+- The power button mutes the siren only while the alarm screen holds the display on. A screen timing out
+  or another app waking it no longer counts as a key press. The volume keys mute at any time.
 
 ### Fixed
 
