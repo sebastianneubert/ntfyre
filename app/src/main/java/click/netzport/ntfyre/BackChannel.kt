@@ -17,6 +17,12 @@ object BackChannel {
 
     fun ack(context: Context, topic: Topic, alert: Alert, by: String, at: Long) = publish(context, "ack", topic, alert, by, at)
 
+    /** Offers the back channel to everybody reading the alerts. Returns like [post]. */
+    fun share(topic: Topic): Int? = post(
+        topic.server, topic.name, inviteText(topic.ackHost, topic.ackTopic),
+        mapOf("Tags" to INVITE_TAG, "Title" to "Ntfyre back channel"),
+    )
+
     fun release(context: Context, topic: Topic, alert: Alert, by: String, at: Long) =
         publish(context, "release", topic, alert, by, at)
 
@@ -42,6 +48,9 @@ object BackChannel {
             if (code == 200) Store.update(context) { it.copy(outbox = it.outbox - message) }
         }
     }
+
+    /** Writing a test message is the only sure way to know that writing is allowed. */
+    fun check(server: String, topic: String): Int? = post(server, topic, "{\"ntfyre\":\"hello\"}")
 
     /** HTTP status of publishing to a topic, or null if the server cannot be reached. */
     fun post(server: String, topic: String, body: String, headers: Map<String, String> = emptyMap()): Int? = runCatching {

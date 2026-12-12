@@ -5,6 +5,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
@@ -39,6 +41,10 @@ fun BackChannelSetting(topic: Topic, onChange: (Topic) -> Unit) {
     var problem by remember(topic.id, public) { mutableStateOf<Int?>(null) }
     var failed by remember(topic.id, public) { mutableStateOf(false) }
     var checking by remember(topic.id) { mutableStateOf(false) }
+    var sharing by remember(topic.id) { mutableStateOf(false) }
+    var sending by remember(topic.id) { mutableStateOf(false) }
+    // Empty until shared; then the status of publishing, null if the server was not reached.
+    var shared by remember(topic.id, topic.ackTopic) { mutableStateOf(emptyList<Int?>()) }
     // The check takes a moment, and messages keep changing the topic meanwhile.
     val latest by rememberUpdatedState(topic)
     val subscribed = state.topics.any { it.id == topicId(server, name) }
@@ -65,6 +71,37 @@ fun BackChannelSetting(topic: Topic, onChange: (Topic) -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = if (ping?.lost == true) MaterialTheme.colorScheme.error else Muted,
             )
+            Button(enabled = !sending, onClick = { sharing = true }) {
+                Text(if (sending) "Sharing …" else "Share with this topic")
+            }
+            shared.forEach { code ->
+                Text(
+                    when (code) {
+                        200 -> "Shared. Ntfyre on the other phones asks whether to join."
+                        null -> "Server not reachable."
+                        401, 403 -> "No write access to ${topic.name} ($code)."
+                        else -> "Server answered $code."
+                    },
+                    color = if (code == 200) Muted else MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (needsLogin(code) && !isPublic(topic.server)) AccessCommand(state.account(topic.server), topic.name)
+            }
+            if (sharing) Confirm(
+                "Share the back channel?",
+                "Everyone who can read ${topic.name} learns its name. With it they can acknowledge alerts, " +
+                    "also falsely, which silences them on your phones.",
+                action = "Share",
+                onDismiss = { sharing = false },
+            ) {
+                sending = true
+                shared = emptyList()
+                scope.launch {
+                    val code = withContext(Dispatchers.IO) { BackChannel.share(latest) }
+                    sending = false
+                    shared = listOf(code)
+                }
+            }
             Row {
                 TextButton(
                     enabled = topic.id in listening && ping?.waiting != true,
@@ -101,30 +138,88 @@ fun BackChannelSetting(topic: Topic, onChange: (Topic) -> Unit) {
             style = MaterialTheme.typography.bodySmall,
         )
         // Rights can only be given on the server itself, so hand over the command for it.
-        if (failed && !public && (problem == 401 || problem == 403)) {
-            val command = accessCommand(state.account(server), name)
-            Text("Run this on your server, then check again. With Docker, put \"docker exec CONTAINER\" in front.", style = MaterialTheme.typography.bodySmall)
-            SelectionContainer { Text(command, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
-            TextButton(onClick = { clipboard.setText(AnnotatedString(command)) }) { Text("Copy command") }
-        }
+        if (failed && !public && needsLogin(problem)) AccessCommand(state.account(server), name)
         Button(
             enabled = !checking && !subscribed && isTopicName(name),
             onClick = {
                 checking = true
                 failed = false
                 scope.launch {
-                    // Writing a test message is the only sure way to know that writing is allowed.
-                    val code = withContext(Dispatchers.IO) { BackChannel.post(server, name, "{\"ntfyre\":\"hello\"}") }
+                    val code = withContext(Dispatchers.IO) { BackChannel.check(server, name) }
                     checking = false
                     problem = code
                     failed = code != 200
-                    if (code == 200) onChange(
-                        latest.copy(ackTopic = name, ackServer = if (server == latest.server) "" else server, ackSince = System.currentTimeMillis() / 1000),
-                    )
+                    if (code == 200) onChange(latest.joined(server, name, System.currentTimeMillis() / 1000))
                 }
             },
         ) { Text(if (checking) "Checking …" else "Check write access and enable") }
     }
+}
+
+/** The command that grants write access, to copy: rights can only be given on the server. */
+@Composable
+fun AccessCommand(account: String?, topic: String) {
+    val clipboard = LocalClipboardManager.current
+    val command = accessCommand(account, topic)
+    Text("Run this on your server, then try again. With Docker, put \"docker exec CONTAINER\" in front.", style = MaterialTheme.typography.bodySmall)
+    SelectionContainer { Text(command, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
+    TextButton(onClick = { clipboard.setText(AnnotatedString(command)) }) { Text("Copy command") }
+}
+
+/** Asks about the back channel somebody offered; nothing changes without a yes. */
+@Composable
+fun Invitation(state: State) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    // One at a time, and only what may still be joined: the topics may have changed since.
+    val (topic, offer) = state.topics.firstNotNullOfOrNull { topic ->
+        state.offered(topic, topic.invite)?.let { topic to it }
+    } ?: return
+    val (server, name) = offer
+    var checking by remember(topic.id, topic.invite) { mutableStateOf(false) }
+    var failed by remember(topic.id, topic.invite) { mutableStateOf(false) }
+    var problem by remember(topic.id, topic.invite) { mutableStateOf<Int?>(null) }
+    fun change(change: (Topic) -> Topic) {
+        Store.update(context) { it.copy(topics = it.topics.map { t -> if (t.id == topic.id) change(t) else t }) }
+        ListenService.sync(context)
+    }
+    AlertDialog(
+        // Only an answer closes it: a tap beside it must not lose the invitation.
+        onDismissRequest = {},
+        title = { Text("Join back channel?") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Somebody writing to ${topic.shownName} offers to share who takes its alerts.")
+                Text("$name on ${hostOf(server)}", fontWeight = FontWeight.Bold)
+                if (topic.ackTopic.isNotEmpty()) Text(
+                    "This replaces the back channel ${topic.ackTopic} on ${hostOf(topic.ackHost)}.",
+                )
+                if (failed) Text(
+                    when (problem) {
+                        null -> "Server not reachable."
+                        401, 403 -> "No write access ($problem)."
+                        else -> "Server answered $problem."
+                    },
+                    color = MaterialTheme.colorScheme.error,
+                )
+                if (failed && !isPublic(server) && needsLogin(problem)) AccessCommand(state.account(server), name)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !checking, onClick = {
+                checking = true
+                failed = false
+                scope.launch {
+                    val code = withContext(Dispatchers.IO) { BackChannel.check(server, name) }
+                    checking = false
+                    problem = code
+                    failed = code != 200
+                    if (code == 200) change { it.joined(server, name, System.currentTimeMillis() / 1000) }
+                }
+            }) { Text(if (checking) "Checking …" else "Join") }
+        },
+        dismissButton = { TextButton(onClick = { change { it.copy(invite = "") } }) { Text("No") } },
+    )
 }
 
 /** For a server that only exists at home: elsewhere, not reaching it is nothing to warn about. */
