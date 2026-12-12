@@ -240,6 +240,9 @@ object Watch {
         else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(context, action))
     }
 
+    /** After a reboot or update no notification is left, whatever was posted before. */
+    fun repost(context: Context) = prefs(context).edit().remove("notified").apply()
+
     /** The watchdog: looks again in a quarter of an hour, even if the app is asleep or gone by then. */
     fun schedule(context: Context) = setAlarm(context, "health", System.currentTimeMillis() + Timing.current.watchdog)
 

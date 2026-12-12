@@ -79,7 +79,7 @@ data class Alert(
 data class Event(val time: Long, val priority: Int, val topicId: String, val silent: Boolean = false, val title: String = "")
 
 /** A message still to be sent over a back channel. */
-data class Outgoing(val server: String, val topic: String, val body: String)
+data class Outgoing(val server: String, val topic: String, val body: String, val key: String = "")
 
 data class State(
     val topics: List<Topic> = emptyList(),
@@ -149,7 +149,7 @@ object Store {
             json.optString("name"),
             json.optJSONObject("accounts")?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } }.orEmpty(),
             json.optLong("floodDismissedAt"),
-            json.optJSONArray("outbox")?.objects()?.map { Outgoing(it.getString("server"), it.getString("topic"), it.getString("body")) }.orEmpty(),
+            json.optJSONArray("outbox")?.objects()?.map { Outgoing(it.getString("server"), it.getString("topic"), it.getString("body"), it.optString("key")) }.orEmpty(),
             json.optJSONObject("homeWifi")?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } }.orEmpty(),
             json.optString("defaultServer"),
         ).normalized()
@@ -162,7 +162,7 @@ object Store {
     fun update(context: Context, change: (State) -> State) {
         load(context)
         val next = change(state.value).normalized().let { s -> s.copy(
-            alerts = s.alerts.sortedByDescending { it.time }.take(300),
+            alerts = s.alerts.limited(),
             history = s.history.filter { it.time > System.currentTimeMillis() - 30L * 86_400_000 }.takeLast(3000),
         ) }
         state.value = next
@@ -174,7 +174,7 @@ object Store {
             .put("floodDismissedAt", next.floodDismissedAt)
             .put("defaultServer", next.defaultServer)
             .put("outbox", JSONArray(next.outbox.map {
-                JSONObject().put("server", it.server).put("topic", it.topic).put("body", it.body)
+                JSONObject().put("server", it.server).put("topic", it.topic).put("body", it.body).put("key", it.key)
             }))
             .put("accounts", JSONObject(next.accounts))
             .put("history", JSONArray(next.history.map {

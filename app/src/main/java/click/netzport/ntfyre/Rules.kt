@@ -67,6 +67,7 @@ fun State.moved(id: String, server: String, name: String, now: Long): State {
         topics = topics.map { if (it.id == id) next else it },
         alerts = alerts.map { if (it.topicId == id) it.copy(topicId = next.id, key = next.id + it.key.removePrefix(id)) else it },
         history = history.map { if (it.topicId == id) it.copy(topicId = next.id) else it },
+        outbox = outbox.map { if (it.key.startsWith("$id#")) it.copy(key = next.id + it.key.removePrefix(id)) else it },
     )
 }
 
@@ -97,6 +98,29 @@ fun State.withoutClosed(): State {
  * of comparing times, as theirs come from the server's clock.
  */
 fun State.withStatsReset() = copy(history = emptyList(), alerts = alerts.map { it.copy(uncounted = true) })
+
+const val ALERT_LIMIT = 300
+
+/** The newest first. Beyond [limit] closed alerts go before any that still wait for somebody. */
+fun List<Alert>.limited(limit: Int = ALERT_LIMIT): List<Alert> {
+    val newest = sortedByDescending { it.time }
+    if (newest.size <= limit) return newest
+    return newest.sortedBy { it.status == Status.DONE }.take(limit).sortedByDescending { it.time }
+}
+
+/**
+ * The alert a sender takes back by deleting or clearing [sequence], if it is still to be closed.
+ * A message without a sequence id of its own is known by its message id.
+ */
+fun State.withdrawn(topicId: String, sequence: String): Alert? =
+    alerts.find { it.topicId == topicId && (it.key == "$topicId#$sequence" || it.lastId == sequence) }
+        ?.takeIf { it.status != Status.DONE }
+
+/** Whether an ack or release of [alert] still waits to reach the back channel of its topic. */
+fun State.unsent(alert: Alert): Boolean {
+    val topic = topics.find { it.id == alert.topicId } ?: return false
+    return outbox.any { it.key == alert.key && it.server == topic.ackHost && it.topic == topic.ackTopic }
+}
 
 /** A message as it came from the server; [time] is in its seconds. */
 data class Message(

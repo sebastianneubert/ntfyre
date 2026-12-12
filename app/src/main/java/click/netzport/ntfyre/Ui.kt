@@ -330,6 +330,7 @@ private fun SwipeableAlert(alert: Alert, topic: Topic?) {
 @Composable
 private fun CompactRow(alert: Alert, topic: Topic?, onExpand: () -> Unit) {
     val working = alert.status == Status.WORKING
+    val state by Store.state.collectAsState()
     val time = if (working) now() else ticking()
     val color = Color(palette.pick(topic?.color ?: 0))
     val shape = RoundedCornerShape(24.dp)
@@ -345,7 +346,7 @@ private fun CompactRow(alert: Alert, topic: Topic?, onExpand: () -> Unit) {
         val faded = Modifier.alpha(if (working) 1f else 0.5f)
         Icon(painterResource(icons.pick(topic?.symbol ?: 0)), null, faded.size(20.dp), tint = color)
         Text(alert.title, faded.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (working) Chip(R.drawable.sym_build, listOfNotNull(
+        if (working) Chip(if (state.unsent(alert)) R.drawable.sym_warning else R.drawable.sym_build, listOfNotNull(
             alert.ackBy.takeIf { it.isNotEmpty() }?.let { if (it.length > 12) it.take(11) + "…" else it },
             if (alert.ackAt > 0) span(time - alert.ackAt) else null,
         ).joinToString(" · "), InProgress.copy(alpha = 0.45f))
@@ -441,6 +442,7 @@ private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = n
     val snoozed = alert.status == Status.MUTED && alert.mutedUntil != FOREVER
     val working = alert.status == Status.WORKING
     val ack = ackLabel(alert, topic)
+    val state by Store.state.collectAsState()
     val time = if (snoozed) ticking() else now()
     val strength = if (snoozed) 0.08f else if (quiet) 0.22f else if (working) 0.35f else 0.6f
     val faded = Modifier.alpha(if (snoozed) 0.5f else 1f)
@@ -489,6 +491,13 @@ private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = n
                 Icon(painterResource(R.drawable.sym_schedule), "Rings again in", Modifier.size(16.dp), tint = Color.White.copy(alpha = 0.8f))
                 Text(countdown(alert.mutedUntil - time), fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.8f))
             }
+        }
+        if (state.unsent(alert)) Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(painterResource(R.drawable.sym_warning), null, Modifier.size(18.dp), tint = Color(0xFFFFB020))
+            Text("The others do not know yet. Still trying to send.", style = MaterialTheme.typography.bodyMedium)
         }
         if (alert.message.isNotEmpty() && (!snoozed || expanded)) Text(
             alert.message,

@@ -72,6 +72,19 @@ object Notifier {
         summarize(context, alert.topicId, channel)
     }
 
+    /**
+     * Shows the open alerts again, without sound or siren: a reboot takes all notifications.
+     * Not all of them, as Android drops new ones from an app that already shows too many.
+     */
+    fun restore(context: Context) {
+        createChannels(context)
+        Store.state.value.alerts.filter { it.status == Status.OPEN }
+            .sortedByDescending { it.priority }.take(RESTORE_LIMIT)
+            .forEach { show(context, it, silent = true, alarm = false) }
+    }
+
+    private const val RESTORE_LIMIT = 20
+
     /** One collapsible bundle per topic. Only the alerts themselves make sound. */
     private fun summarize(context: Context, topicId: String, channel: String) {
         val state = Store.state.value

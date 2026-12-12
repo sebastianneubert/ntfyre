@@ -6,6 +6,29 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- An alert says so while an acknowledgement or release has not reached the others yet.
+- After a reboot or update the open alerts get their notification back, without sound.
+
+### Changed
+
+- The power button mutes the siren only while the alarm screen holds the display on. A screen timing out
+  or another app waking it no longer counts as a key press. The volume keys mute at any time.
+
+### Fixed
+
+- With more than 300 alerts in the list, old open ones were dropped. Closed ones go first now.
+- After a change of network a topic could still count as connected.
+- An acknowledgement that could not be sent waited for the next reconnect. It is tried again every 30
+  seconds.
+- Editing the name of a back channel while it was being checked enabled the unchecked name.
+- The notification about alerts that would be silent did not come back after a reboot.
+- A message deleted by its sender now closes its alert also without a sequence id, and no longer
+  changes who closed an alert.
+- The average time to acknowledge left out alerts that were handed back.
+- An alarm whose sound failed set itself up a second time with the next one.
+
 ## [0.2.0] - 2026-12-12
 
 ### Changed
