@@ -37,6 +37,10 @@ object Alerts {
             Watch.evaluate(context)
             return
         }
+        if (isInvite(priority, tags)) {
+            Store.update(context) { it.invited(topic.id, id, json.optLong("time"), message) }
+            return
+        }
         val received = Message(id, sequence, json.optLong("time"), json.optString("title"), message, priority)
         var result: Received? = null
         Store.update(context) { state ->

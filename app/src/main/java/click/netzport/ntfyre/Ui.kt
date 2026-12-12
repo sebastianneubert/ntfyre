@@ -148,6 +148,8 @@ fun App() {
                 Statistics(state.history, state.topics, state.alerts)
             }
         }
+        // A login asked for comes first: joining may well need it.
+        if (signIn == null) Invitation(state)
         signIn?.let { server ->
             SignIn(server, onDismiss = { signIn = null }) { header ->
                 Store.update(context) { it.copy(logins = it.logins + (server to header)) }

@@ -32,6 +32,8 @@ data class Topic(
     val seen: Map<String, Long> = emptyMap(),
     /** A name of the user's own choosing; empty shows [name]. */
     val label: String = "",
+    /** URL of a back channel somebody offered over the alerts; empty once answered. */
+    val invite: String = "",
 ) {
     val shownName get() = label.ifEmpty { name }
     val ackHost get() = ackServer.ifEmpty { server }
@@ -127,7 +129,7 @@ object Store {
                 Topic(it.getString("server"), it.getString("name"), it.getInt("color"), it.getInt("symbol"), it.getLong("since"), it.optInt("tone"), it.optString("ackTopic"), it.optLong("ackSince"), it.optString("myName"), it.optString("ackServer"), it.optInt("beatEvery"), it.optLong("lastBeat"),
                     it.optJSONObject("seen")?.let { o -> o.keys().asSequence().associateWith { id -> o.getLong(id) } }.orEmpty())
                     .let { topic -> if (json.has("plainLooks")) topic else topic.withPlainLook() }
-                    .copy(label = it.optString("label"))
+                    .copy(label = it.optString("label"), invite = it.optString("invite"))
             },
             json.getJSONArray("alerts").objects().map {
                 Alert(
@@ -181,7 +183,7 @@ object Store {
             .put("topics", JSONArray(next.topics.map {
                 JSONObject().put("server", it.server).put("name", it.name).put("color", it.color)
                     .put("symbol", it.symbol).put("since", it.since).put("tone", it.tone).put("ackTopic", it.ackTopic).put("ackSince", it.ackSince).put("myName", it.myName).put("ackServer", it.ackServer).put("beatEvery", it.beatEvery).put("lastBeat", it.lastBeat)
-                    .put("seen", JSONObject(it.seen)).put("label", it.label)
+                    .put("seen", JSONObject(it.seen)).put("label", it.label).put("invite", it.invite)
             }))
             .put("alerts", JSONArray(next.alerts.map {
                 JSONObject().put("key", it.key).put("topicId", it.topicId).put("title", it.title)

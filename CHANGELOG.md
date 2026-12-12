@@ -18,6 +18,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- "Share with this topic" on the "Back channel" page sends the channel to everyone reading the alerts.
+  Ntfyre raises no alert for it and asks whether to join.
 - The name made up for a back channel on ntfy.sh ends in 12 random characters instead of a UUID.
 - A display name per topic, and server and topic can be changed afterwards. Alerts and history come
   along.

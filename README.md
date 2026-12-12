@@ -46,10 +46,16 @@ Open the topic under "Settings", "Topics" and switch on "Back channel". Everyone
 has the alert, can take it over, and can see when it is handed back.
 
 It can live on your own server or on ntfy.sh. On ntfy.sh the app makes up a name nobody will guess;
-copy it to the others. On your own server the user needs write access, and the app shows the command
+send it to the others with "Share with this topic",
+or copy it. On your own server the user needs write access, and the app shows the command
 if it is missing:
 
     ntfy access <user> <topic>-ack rw
+
+Sharing sends a quiet message to the alert topic, so it needs write access there. Ntfyre raises no alert
+for it and asks whether to join; only the server of the topic or ntfy.sh is accepted. Whoever can read the
+alert topic learns the back channel and could acknowledge alerts falsely, which silences them. ntfy.sh
+keeps messages for 12 hours, and a phone only sees invitations sent after it added the topic.
 
 ## State of things
 

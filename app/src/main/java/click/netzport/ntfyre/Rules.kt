@@ -57,7 +57,7 @@ fun State.moved(id: String, server: String, name: String, now: Long): State {
     val old = topics.find { it.id == id } ?: return this
     val keepsBack = !old.losesBackChannel(server)
     val next = old.copy(
-        server = server, name = name, since = now, seen = emptyMap(), lastBeat = 0,
+        server = server, name = name, since = now, seen = emptyMap(), lastBeat = 0, invite = "",
         ackTopic = if (keepsBack) old.ackTopic else "",
         ackServer = if (keepsBack && old.ackServer != server) old.ackServer else "",
         ackSince = if (keepsBack) old.ackSince else 0,
@@ -227,6 +227,49 @@ fun outageAlert(old: Alert?, priority: Int, message: String, now: Long, title: S
  * nowhere. Anything more urgent with that tag is a real message.
  */
 fun isHeartbeat(priority: Int, tags: List<String>) = priority == 1 && "heartbeat" in tags
+
+/** Marks a message that offers a back channel to the others reading the alerts. */
+const val INVITE_TAG = "ntfyre-invite"
+
+/** Like a sign of life: anything more urgent with that tag is a real message. */
+fun isInvite(priority: Int, tags: List<String>) = priority == 1 && INVITE_TAG in tags
+
+/** The text of an invitation, readable in any ntfy client. The channel comes last. */
+fun inviteText(server: String, name: String) =
+    "Ntfyre: to see who takes these alerts, join the back channel ${topicId(server, name)}"
+
+/**
+ * The back channel an invitation offers to [topic], or null if it must not be asked about.
+ * Anyone who may write alerts can send one, so only the server of the alerts and ntfy.sh count.
+ */
+fun State.offered(topic: Topic, url: String): Pair<String, String>? {
+    if (!url.startsWith("https://")) return null
+    val name = url.substringAfterLast('/')
+    val named = serverUrl(url.substringBeforeLast('/')) ?: return null
+    val server = when (named) {
+        serverUrl(topic.server) -> topic.server
+        PUBLIC_SERVER -> PUBLIC_SERVER
+        else -> return null
+    }
+    // A subscribed topic cannot be a back channel, and the one in use needs no joining.
+    if (!isTopicName(name) || topics.any { it.id == topicId(server, name) }) return null
+    if (topic.ackHost == server && topic.ackTopic == name) return null
+    return server to name
+}
+
+/** An invitation arrived. It raises no alert and counts nowhere; a usable one waits for an answer. */
+fun State.invited(topicId: String, id: String, time: Long, text: String): State {
+    val topic = topics.find { it.id == topicId } ?: return this
+    // Answered before: a new connection brings the last second again.
+    if (id in topic.seen) return this
+    val offer = offered(topic, text.trim().substringAfterLast(' '))
+    val next = topic.heard(id, time).let { if (offer == null) it else it.copy(invite = topicId(offer.first, offer.second)) }
+    return copy(topics = topics.map { if (it.id == topicId) next else it })
+}
+
+/** Uses [name] on [server] for acknowledgements from [now], in seconds. */
+fun Topic.joined(server: String, name: String, now: Long) =
+    copy(ackTopic = name, ackServer = if (server == this.server) "" else server, ackSince = now, invite = "")
 
 private val topicName = Regex("[-_A-Za-z0-9]{1,64}")
 
