@@ -181,7 +181,6 @@ private fun Dock(selected: Int, alerts: List<Alert>, modifier: Modifier, onSelec
         tabs.forEachIndexed { index, tab ->
             val active = index == selected
             val count = if (tab.status == Status.DONE) 0 else alerts.count { it.tab == tab.status }
-            val unmuted = alerts.count { it.status == Status.OPEN }
             Column(
                 Modifier.weight(1f).clip(CircleShape)
                     .background(if (active) Scheme.primaryContainer else Color.Transparent)
@@ -190,7 +189,7 @@ private fun Dock(selected: Int, alerts: List<Alert>, modifier: Modifier, onSelec
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 BadgedBox(badge = {
-                    if (unmuted > 0 && tab.status == Status.OPEN) Badge { Text("$unmuted") }
+                    if (count > 0 && tab.status == Status.OPEN) Badge { Text("$count") }
                     else if (count > 0) Box(Modifier.size(7.dp).clip(CircleShape).background(Accent))
                 }) {
                     Icon(painterResource(tab.icon), null)
