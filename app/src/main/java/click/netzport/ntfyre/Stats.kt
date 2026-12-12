@@ -69,9 +69,10 @@ fun Quiet(history: List<Event>) {
 }
 
 @Composable
-fun Statistics(history: List<Event>, topics: List<Topic>) {
+fun Statistics(history: List<Event>, topics: List<Topic>, alerts: List<Alert>) {
     val time = now()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Muted(alerts.filter { it.status == Status.MUTED })
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Tile("Last 24 h", history.count { time - it.time < DAY }, Modifier.weight(1f))
             Tile("Last 7 days", history.count { time - it.time < 7 * DAY }, Modifier.weight(1f))
@@ -97,6 +98,46 @@ fun Statistics(history: List<Event>, topics: List<Topic>) {
             }
         }
     }
+}
+
+/** How many alerts are muted and when the next one rings again. */
+@Composable
+private fun Muted(muted: List<Alert>) {
+    if (muted.isEmpty()) return
+    val next = muted.filter { it.mutedUntil != FOREVER }.minByOrNull { it.mutedUntil }
+    // Counts down by the second, unlike the rest of the statistics.
+    val time by produceState(System.currentTimeMillis()) {
+        while (true) {
+            value = System.currentTimeMillis()
+            delay(1_000)
+        }
+    }
+    val forever = muted.count { it.mutedUntil == FOREVER }
+    Panel(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("${muted.size} muted", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (forever == 0) "all come back" else "$forever forever",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Muted,
+                )
+            }
+            if (next != null) Column(horizontalAlignment = Alignment.End) {
+                Text(countdown(next.mutedUntil - time), fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Text("until it rings again", style = MaterialTheme.typography.labelMedium, color = Muted)
+            }
+        }
+        if (next != null) Text(next.title, Modifier.padding(top = 8.dp), maxLines = 1, color = Muted)
+    }
+}
+
+/** "4:32", or "2:05:00" from an hour on. */
+private fun countdown(millis: Long): String {
+    val seconds = (millis.coerceAtLeast(0) + 999) / 1000
+    val rest = "%02d".format(seconds % 60)
+    return if (seconds < 3600) "${seconds / 60}:$rest"
+    else "${seconds / 3600}:${"%02d".format(seconds / 60 % 60)}:$rest"
 }
 
 @Composable

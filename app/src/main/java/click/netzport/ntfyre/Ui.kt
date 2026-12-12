@@ -116,7 +116,7 @@ fun App() {
                             ListHeader("${shown.size} ${tabs[tab].label.lowercase()}", shown, tab)
                         }
                         items(shown, key = { it.key }) { AlertCard(it, state.topics.find { t -> t.id == it.topicId }) }
-                        if (tab == 0 && shown.isEmpty() && state.topics.isNotEmpty()) item { Statistics(state.history, state.topics) }
+                        if (tab == 0 && shown.isEmpty() && state.topics.isNotEmpty()) item { Statistics(state.history, state.topics, state.alerts) }
                     }
                 }
                 Dock(tab, state.alerts, Modifier.align(Alignment.BottomCenter)) { tab = it }
@@ -127,7 +127,7 @@ fun App() {
         }
         if (showStats) ModalBottomSheet(onDismissRequest = { showStats = false }) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp)) {
-                Statistics(state.history, state.topics)
+                Statistics(state.history, state.topics, state.alerts)
             }
         }
         signIn?.let { server ->
