@@ -62,8 +62,10 @@ object Alerts {
                 // Muted forever stays filed, however often it repeats.
                 if (status == Status.MUTED) old?.closedAt ?: 0 else 0,
                 if (status == Status.MUTED) old?.closedBy.orEmpty() else "",
-                if (status == Status.WORKING) old?.firstAckAt ?: 0 else 0,
+                if (reopened) 0 else old?.firstAckAt ?: 0,
                 if (status == Status.WORKING) old?.takenFrom.orEmpty() else "",
+                if (reopened) 0 else old?.releasedAt ?: 0,
+                if (reopened || status == Status.WORKING) "" else old?.releasedBy.orEmpty(),
             )
             if (status == Status.OPEN) ring = alert
             state.copy(
@@ -96,12 +98,38 @@ object Alerts {
                 it.copy(
                     ackBy = by,
                     ackAt = at,
-                    firstAckAt = if (it.status == Status.WORKING) it.firstAckAt else at,
+                    firstAckAt = if (it.firstAckAt > 0) it.firstAckAt else at,
+                    releasedBy = "",
                     takenFrom = if (takeover) it.ackBy else "",
                 )
             })
         }
         set(context, key, Status.WORKING, 0)
+    }
+
+    /** Hand an acknowledged alert back and tell the others. */
+    fun release(context: Context, key: String) {
+        val state = Store.state.value
+        val alert = state.alerts.find { it.key == key && it.status == Status.WORKING } ?: return
+        val topic = state.topics.find { it.id == alert.topicId }?.takeIf { it.ackTopic.isNotEmpty() } ?: return
+        val by = state.userName(topic.server)
+        val at = System.currentTimeMillis()
+        released(context, key, by, at)
+        BackChannel.release(context, topic, alert, by, at)
+    }
+
+    /** Puts an alert back among the open ones. Nobody is on it any more, so it rings again. */
+    fun released(context: Context, key: String, by: String, at: Long) {
+        Store.update(context) { state ->
+            state.copy(alerts = state.alerts.map {
+                if (it.key != key) it
+                else it.copy(
+                    status = Status.OPEN, ackBy = "", ackAt = 0, takenFrom = "", releasedAt = at, releasedBy = by,
+                    rangAt = System.currentTimeMillis(),
+                )
+            })
+        }
+        Store.state.value.alerts.find { it.key == key }?.let { Notifier.show(context, it) }
     }
 
     fun done(context: Context, key: String, by: String? = null) = set(context, key, Status.DONE, 0, by)

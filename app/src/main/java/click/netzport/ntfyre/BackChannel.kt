@@ -15,8 +15,14 @@ object BackChannel {
     /** Acknowledgements that arrived before their alert: the two streams are independent. */
     private val early = ConcurrentHashMap<String, Pair<JSONObject, Long>>()
 
-    fun ack(context: Context, topic: Topic, alert: Alert, by: String, at: Long) {
-        val body = JSONObject().put("ntfyre", "ack").put("incident", alert.key.removePrefix("${topic.id}#")).put("by", by).put("at", at)
+    fun ack(context: Context, topic: Topic, alert: Alert, by: String, at: Long) = publish(context, "ack", topic, alert, by, at)
+
+    fun release(context: Context, topic: Topic, alert: Alert, by: String, at: Long) =
+        publish(context, "release", topic, alert, by, at)
+
+    private fun publish(context: Context, type: String, topic: Topic, alert: Alert, by: String, at: Long) {
+        val body = JSONObject().put("ntfyre", type).put("incident", alert.key.removePrefix("${topic.id}#"))
+            .put("by", by).put("at", at)
         Store.update(context) { it.copy(outbox = it.outbox + Outgoing(topic.server, topic.ackTopic, body.toString())) }
         flush(context)
     }
@@ -55,7 +61,7 @@ object BackChannel {
         Store.update(context) { state ->
             state.copy(topics = state.topics.map { if (it.id == topic.id) it.copy(ackSince = time) else it })
         }
-        if (message?.optString("ntfyre") != "ack") return
+        if (message == null || message.optString("ntfyre") !in listOf("ack", "release")) return
         val key = "${topic.id}#${message.optString("incident")}"
         early[key] = message to time
         apply(context, key)
@@ -65,10 +71,19 @@ object BackChannel {
     fun apply(context: Context, key: String) {
         val (message, time) = early[key] ?: return
         val alert = Store.state.value.alerts.find { it.key == key } ?: return
+        // Each message counts once; keeping it would bring back an ack that was released since.
+        early.remove(key)
         // An older acknowledgement belongs to an earlier round of the same incident.
         if (alert.status == Status.DONE || time * 1000 < alert.openedAt) return
         val by = message.optString("by")
         val at = message.optLong("at", time * 1000)
+        if (message.optString("ntfyre") == "release") {
+            // Only the current holder's release counts.
+            if (alert.status != Status.WORKING || by != alert.ackBy || at <= alert.ackAt) return
+            Alerts.released(context, key, by, at)
+            return
+        }
+        if (at <= alert.releasedAt) return
         // Someone taking over is newer than the ack we know; echoes and replays are not.
         if (alert.status == Status.WORKING && (by == alert.ackBy || at <= alert.ackAt)) return
         Alerts.acknowledged(context, key, by, at)

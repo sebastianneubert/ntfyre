@@ -50,6 +50,9 @@ data class Alert(
     /** [ackAt] belongs to whoever works on it now; this one to the first who acknowledged. */
     val firstAckAt: Long = ackAt,
     val takenFrom: String = "",
+    /** Set when someone handed it back; older acknowledgements no longer count. */
+    val releasedAt: Long = 0,
+    val releasedBy: String = "",
 )
 
 /** One received message, kept for 30 days. */
@@ -106,7 +109,7 @@ object Store {
                     it.getInt("priority"), it.getLong("time"), it.getInt("count"),
                     Status.valueOf(it.getString("status")), it.getLong("mutedUntil"), it.getString("lastId"), it.optLong("rangAt"), it.optBoolean("reopened"), it.optString("ackBy"), it.optLong("openedAt", it.getLong("time")), it.optLong("ackAt"),
                     it.optLong("closedAt"), it.optString("closedBy"),
-                    it.optLong("firstAckAt", it.optLong("ackAt")), it.optString("takenFrom"),
+                    it.optLong("firstAckAt", it.optLong("ackAt")), it.optString("takenFrom"), it.optLong("releasedAt"), it.optString("releasedBy"),
                 )
             },
             json.optJSONObject("logins")?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } }.orEmpty(),
@@ -150,6 +153,7 @@ object Store {
                     .put("lastId", it.lastId).put("rangAt", it.rangAt).put("reopened", it.reopened).put("ackBy", it.ackBy).put("openedAt", it.openedAt).put("ackAt", it.ackAt)
                     .put("closedAt", it.closedAt).put("closedBy", it.closedBy)
                     .put("firstAckAt", it.firstAckAt).put("takenFrom", it.takenFrom)
+                    .put("releasedAt", it.releasedAt).put("releasedBy", it.releasedBy)
             }))
         prefs(context).edit().putString("state", json.toString()).apply()
     }

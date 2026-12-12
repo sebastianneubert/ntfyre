@@ -216,10 +216,23 @@ private fun Dock(selected: Int, alerts: List<Alert>, modifier: Modifier, onSelec
 private fun SwipeableAlert(alert: Alert, topic: Topic?) {
     val context = LocalContext.current
     val ack = ackLabel(alert, topic)
+    val mine = canRelease(alert, topic)
     Swipeable(
-        right = ack?.let { SwipeAction(it, R.drawable.sym_front_hand, InProgress) { Alerts.work(context, alert.key) } },
+        right = when {
+            ack != null -> SwipeAction(ack, R.drawable.sym_front_hand, InProgress) { Alerts.work(context, alert.key) }
+            mine -> SwipeAction("Release", R.drawable.sym_undo, Color(0xFF475569)) { Alerts.release(context, alert.key) }
+            else -> null
+        },
         left = SwipeAction("Close", R.drawable.sym_check, Color(0xFF059669)) { Alerts.done(context, alert.key) },
     ) { AlertCard(alert, topic) }
+}
+
+/** Whether this alert is being worked on by the user, who can hand it back. */
+@Composable
+private fun canRelease(alert: Alert, topic: Topic?): Boolean {
+    val state by Store.state.collectAsState()
+    return alert.status == Status.WORKING && topic != null && topic.ackTopic.isNotEmpty() &&
+        alert.ackBy == state.userName(topic.server)
 }
 
 /** "Ack", "Take over" from someone else, or null where there is nothing to acknowledge. */
@@ -332,6 +345,7 @@ private fun AlertCard(alert: Alert, topic: Topic?) {
                         "reopened".takeIf { alert.reopened && alert.status != Status.DONE },
                         "muted forever".takeIf { alert.status == Status.MUTED && !snoozed },
                     "muted".takeIf { snoozed },
+                    "released by ${alert.releasedBy}".takeIf { alert.releasedBy.isNotEmpty() && alert.status == Status.OPEN },
                     "urgent".takeIf { alert.priority >= 4 },
                     ).joinToString(" • "),
                     style = MaterialTheme.typography.bodyMedium,
@@ -369,6 +383,7 @@ private fun AlertCard(alert: Alert, topic: Topic?) {
             if (ack != null) Pill(ack, primary = !snoozed && !working, icon = R.drawable.sym_front_hand) {
                 Alerts.work(context, alert.key)
             }
+            if (canRelease(alert, topic)) Pill("Release", icon = R.drawable.sym_undo) { Alerts.release(context, alert.key) }
             if (alert.status == Status.OPEN || alert.status == Status.MUTED) Box {
                 Pill("Mute", icon = R.drawable.sym_notifications_off) { menu = true }
                 MuteMenu(menu, onDismiss = { menu = false }) { Alerts.mute(context, alert.key, it) }
