@@ -26,6 +26,7 @@ All notable changes to this project are documented here. The format follows
   is typed.
 - The command for write access names no account that a shell could read as more than a name.
 - A topic cannot be subscribed or moved onto a back channel.
+- "Send test messages" sends three messages of priority 2 to 4 to a topic of your choice.
 - "Reset stats" empties the history and starts the response times again.
 - "Clean closed messages" deletes the closed alerts, without them coming back on the next reconnect.
   Alerts muted forever stay.

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -26,6 +27,11 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 
 enum class Screen(val title: String) {
     MENU("Settings"),
@@ -194,7 +200,7 @@ private fun Menu(state: State, onOpen: (Page) -> Unit) {
             "Topics", if (count == 0) "None yet" else "$count subscribed",
             R.drawable.sym_notifications_active, Color(0xFF3B82F6),
         ) { onOpen(Page(Screen.TOPICS)) }
-        Entry("Maintenance", "Statistics and closed messages", R.drawable.sym_build, Color(0xFF14B8A6)) {
+        Entry("Maintenance", "Statistics, closed messages, test", R.drawable.sym_build, Color(0xFF14B8A6)) {
             onOpen(Page(Screen.MAINTENANCE))
         }
     }
@@ -239,12 +245,77 @@ private fun General(state: State) {
     }
 }
 
+/** Sends [testMessages] to one topic, the way any sender would. */
+@Composable
+private fun SendTest(topics: List<Topic>, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var chosen by rememberSaveable { mutableStateOf(topics.firstOrNull()?.id.orEmpty()) }
+    var sending by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<String?>(null) }
+    val topic = topics.find { it.id == chosen }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Send test messages") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Everyone subscribed to the topic gets them.", style = MaterialTheme.typography.bodyMedium)
+                topics.forEach {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .selectable(it.id == chosen, enabled = !sending, role = Role.RadioButton) {
+                                chosen = it.id
+                                result = null
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        RadioButton(selected = it.id == chosen, onClick = null)
+                        Text(it.shownName)
+                    }
+                }
+                result?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Muted) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = topic != null && !sending,
+                onClick = {
+                    val to = topic ?: return@TextButton
+                    sending = true
+                    result = null
+                    scope.launch {
+                        // Stop at the first refusal: the others would fare no better.
+                        val failed = withContext(Dispatchers.IO) {
+                            testMessages.firstNotNullOfOrNull { message ->
+                                val code = BackChannel.post(
+                                    to.server, to.name, message.text,
+                                    mapOf("Title" to message.title, "Priority" to "${message.priority}"),
+                                )
+                                if (code == 200) null else code ?: 0
+                            }
+                        }
+                        sending = false
+                        result = when {
+                            failed == null -> "Sent."
+                            failed == 0 -> "Server not reachable."
+                            needsLogin(failed) -> "No write access ($failed)."
+                            else -> "Server answered $failed."
+                        }
+                    }
+                },
+            ) { Text(if (sending) "Sending …" else "Send") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
 /** Clearing out what has piled up. Both ask first. */
 @Composable
 private fun Maintenance(state: State) {
     val context = LocalContext.current
     var reset by rememberSaveable { mutableStateOf(false) }
     var clean by rememberSaveable { mutableStateOf(false) }
+    var testing by rememberSaveable { mutableStateOf(false) }
     val closed = state.alerts.count { it.status == Status.DONE }
     Group {
         Entry("Reset stats", "History and response times start again", R.drawable.sym_bar_chart) { reset = true }
@@ -256,6 +327,17 @@ private fun Maintenance(state: State) {
             onClick = if (closed == 0) null else ({ clean = true }),
         )
     }
+    Group {
+        val none = state.topics.isEmpty()
+        Entry(
+            "Send test messages",
+            if (none) "Add a topic first" else "Three messages, priority 2 to 4",
+            R.drawable.sym_bolt,
+            modifier = Modifier.alpha(if (none) 0.5f else 1f),
+            onClick = if (none) null else ({ testing = true }),
+        )
+    }
+    if (testing) SendTest(state.topics) { testing = false }
     if (reset) Confirm(
         "Reset stats?",
         "History and response times start again. Alerts and topics stay.",

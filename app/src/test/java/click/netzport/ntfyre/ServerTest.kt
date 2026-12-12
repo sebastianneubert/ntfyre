@@ -55,4 +55,8 @@ class ServerTest {
             assertEquals("ntfy access USER disk-ack rw", accessCommand(account, "disk-ack"))
         }
     }
+
+    @Test fun testMessagesRaiseNoSiren() {
+        assertEquals(listOf(2, 3, 4), testMessages.map { it.priority })
+    }
 }

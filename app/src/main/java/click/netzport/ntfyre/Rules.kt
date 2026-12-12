@@ -283,3 +283,12 @@ private val userName = Regex("[_.+@A-Za-z0-9][-_.+@A-Za-z0-9]*")
  */
 fun accessCommand(account: String?, topic: String) =
     "ntfy access ${account?.takeIf(userName::matches) ?: "USER"} $topic rw"
+
+data class TestMessage(val title: String, val priority: Int, val text: String)
+
+/** Quiet, normal and urgent. Never priority 5: a button must not set off sirens on other phones. */
+val testMessages = listOf(
+    TestMessage("Test: quiet", 2, "Priority 2, nothing to hear."),
+    TestMessage("Test: normal", 3, "Priority 3, a notification."),
+    TestMessage("Test: urgent", 4, "Priority 4, a notification with sound."),
+)
