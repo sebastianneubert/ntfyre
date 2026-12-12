@@ -39,7 +39,13 @@ android {
         }
     }
     buildTypes {
+        debug {
+            // For tests on a device: -PfastTiming shrinks the waiting, -PidSuffix=.demo installs a second app.
+            resValue "bool", "fast_timing", "${findProperty("fastTiming") != null}"
+            applicationIdSuffix findProperty("idSuffix")
+        }
         release {
+            resValue "bool", "fast_timing", "false"
             signingConfig signingConfigs.findByName("release")
             minifyEnabled true
             shrinkResources true
@@ -48,7 +54,10 @@ android {
             applicationIdSuffix findProperty("idSuffix")
         }
     }
-    buildFeatures { compose true }
+    buildFeatures {
+        compose true
+        resValues true
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

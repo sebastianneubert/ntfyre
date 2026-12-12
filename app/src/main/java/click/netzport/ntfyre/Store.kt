@@ -24,6 +24,10 @@ data class Topic(
     val myName: String = "",
     /** Server of the back channel; empty means the same as the alerts. */
     val ackServer: String = "",
+    /** Minutes between signs of life the sender promises; 0 expects none. */
+    val beatEvery: Int = 0,
+    /** When the last one was sent. */
+    val lastBeat: Long = 0,
 ) {
     val ackHost get() = ackServer.ifEmpty { server }
     val id get() = "$server/$name"
@@ -106,11 +110,12 @@ object Store {
     fun load(context: Context) {
         if (loaded) return
         loaded = true
+        if (context.resources.getBoolean(R.bool.fast_timing)) Timing.current = Timing.FAST
         val raw = prefs(context).getString("state", null) ?: return
         val json = JSONObject(raw)
         state.value = State(
             json.getJSONArray("topics").objects().map {
-                Topic(it.getString("server"), it.getString("name"), it.getInt("color"), it.getInt("symbol"), it.getLong("since"), it.optInt("tone"), it.optString("ackTopic"), it.optLong("ackSince"), it.optString("myName"), it.optString("ackServer"))
+                Topic(it.getString("server"), it.getString("name"), it.getInt("color"), it.getInt("symbol"), it.getLong("since"), it.optInt("tone"), it.optString("ackTopic"), it.optLong("ackSince"), it.optString("myName"), it.optString("ackServer"), it.optInt("beatEvery"), it.optLong("lastBeat"))
             },
             json.getJSONArray("alerts").objects().map {
                 Alert(
@@ -160,7 +165,7 @@ object Store {
             }))
             .put("topics", JSONArray(next.topics.map {
                 JSONObject().put("server", it.server).put("name", it.name).put("color", it.color)
-                    .put("symbol", it.symbol).put("since", it.since).put("tone", it.tone).put("ackTopic", it.ackTopic).put("ackSince", it.ackSince).put("myName", it.myName).put("ackServer", it.ackServer)
+                    .put("symbol", it.symbol).put("since", it.since).put("tone", it.tone).put("ackTopic", it.ackTopic).put("ackSince", it.ackSince).put("myName", it.myName).put("ackServer", it.ackServer).put("beatEvery", it.beatEvery).put("lastBeat", it.lastBeat)
             }))
             .put("alerts", JSONArray(next.alerts.map {
                 JSONObject().put("key", it.key).put("topicId", it.topicId).put("title", it.title)

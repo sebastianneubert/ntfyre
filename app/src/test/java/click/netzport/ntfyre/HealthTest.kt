@@ -100,6 +100,18 @@ class HealthTest {
         assertFalse(isAway("", onWifi = true, ssid = "cafe"))
     }
 
+    @Test fun aQuietSenderIsBlind() {
+        val health = assess(Stream("a", false, now, senderQuiet = true))
+        assertEquals(listOf(Reason(Cause.SENDER_QUIET, listOf("a"))), health.reasons)
+        assertEquals(Level.BLIND, health.level)
+    }
+
+    @Test fun onlyTheLowestPriorityIsASignOfLife() {
+        assertTrue(isHeartbeat(1, listOf("heartbeat")))
+        assertFalse(isHeartbeat(4, listOf("heartbeat")))
+        assertFalse(isHeartbeat(1, listOf("other")))
+    }
+
     @Test fun theWorstReasonDecides() {
         val health = assess(stream(Timing().gone + 1), device = Device(batteryExempt = false, notifications = false))
         assertEquals(Level.BLIND, health.level)

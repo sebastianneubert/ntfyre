@@ -14,10 +14,12 @@ enum class Cause(val level: Level) {
     BACKGROUND(Level.DEGRADED),
     BACK_CHANNEL(Level.DEGRADED),
     WIFI_NAME(Level.DEGRADED),
+    PING(Level.DEGRADED),
     NOTIFICATIONS_OFF(Level.SILENT),
     CHANNEL_BLOCKED(Level.SILENT),
     ALARM_VOLUME(Level.SILENT),
     TOTAL_SILENCE(Level.SILENT),
+    SENDER_QUIET(Level.BLIND),
     REFUSED(Level.BLIND),
     OFFLINE(Level.BLIND),
 }
@@ -32,7 +34,32 @@ data class Timing(
     val grace: Long = 60_000,
     /** From one step of the escalation to the next. */
     val step: Long = 10 * 60_000,
-)
+    /** How often a test message goes over a back channel; ntfy.sh allows 250 messages a day. */
+    val pingEvery: Long = 60 * 60_000,
+    /** How long it may take to come back. */
+    val pingTimeout: Long = 30_000,
+    /** What a minute of the sender's heartbeat period lasts. */
+    val minute: Long = 60_000,
+    /** How often the running service looks. */
+    val check: Long = 30_000,
+    /** How often the watchdog looks, even if nothing else does. */
+    val watchdog: Long = 15 * 60_000,
+) {
+    companion object {
+        /**
+         * For device tests. [stale] and [gone] stay above the 45 s between two keepalives of a
+         * server, or every healthy stream would count as lost.
+         */
+        val FAST = Timing(
+            stale = 50_000, gone = 60_000, grace = 10_000, step = 20_000, pingEvery = 120_000,
+            pingTimeout = 10_000, minute = 3_000, check = 5_000, watchdog = 60_000,
+        )
+
+        /** What the app runs with. */
+        @Volatile
+        var current = Timing()
+    }
+}
 
 /** One connection: the alerts of a topic, or its back channel. */
 data class Stream(
@@ -42,6 +69,10 @@ data class Stream(
     val refused: Boolean = false,
     /** Its server is only reachable on a Wi-Fi the phone is not on, so silence is expected. */
     val away: Boolean = false,
+    /** The last test message over this back channel did not come back. */
+    val echoLost: Boolean = false,
+    /** The sender promised a sign of life on this topic and has not given one. */
+    val senderQuiet: Boolean = false,
 )
 
 /** [ssid] is null if the name of the current Wi-Fi cannot be read; then assume the worst: at home. */
@@ -76,11 +107,12 @@ data class Health(
     val clear: Boolean get() = level == Level.OK && fresh && away.isEmpty()
 
     companion object {
-        fun assess(streams: List<Stream>, device: Device, now: Long, listeningSince: Long, timing: Timing = Timing()): Health {
+        fun assess(streams: List<Stream>, device: Device, now: Long, listeningSince: Long, timing: Timing = Timing.current): Health {
             val starting = now - listeningSince < timing.grace
             val here = streams.filter { !it.away }
             val gone = here.filter { !it.refused && now - it.lastSeen > timing.gone }
             val judged = if (starting) emptyList() else gone
+            val quiet = here.filter { !it.back && it.senderQuiet && !it.refused && it !in gone }
             fun topics(list: List<Stream>) = list.map { it.topic }.distinct()
             fun reason(cause: Cause, list: List<Stream>) = Reason(cause, topics(list)).takeIf { list.isNotEmpty() }
             fun reason(cause: Cause, applies: Boolean) = Reason(cause).takeIf { applies }
@@ -89,18 +121,20 @@ data class Health(
                 reasons = listOfNotNull(
                     reason(Cause.REFUSED, here.filter { it.refused && !it.back }),
                     reason(Cause.OFFLINE, judged.filter { !it.back }),
+                    reason(Cause.SENDER_QUIET, if (starting) emptyList() else quiet),
                     reason(Cause.NOTIFICATIONS_OFF, !device.notifications),
                     reason(Cause.CHANNEL_BLOCKED, !device.channels),
                     reason(Cause.ALARM_VOLUME, !device.alarmVolume),
                     reason(Cause.TOTAL_SILENCE, device.totalSilence),
                     reason(Cause.BACK_CHANNEL, judged.filter { it.back }),
+                    reason(Cause.PING, here.filter { it.back && it.echoLost && it !in judged }),
                     reason(Cause.WIFI_NAME, !device.wifiName),
                     reason(Cause.FULL_SCREEN, !device.fullScreen),
                     reason(Cause.BATTERY, !device.batteryExempt),
                     reason(Cause.BACKGROUND, !device.backgroundFree),
                 ),
                 fresh = here.none { now - it.lastSeen > timing.stale },
-                pending = starting && gone.isNotEmpty(),
+                pending = starting && (gone.isNotEmpty() || quiet.isNotEmpty()),
                 away = topics(streams.filter { it.away }),
             )
         }
@@ -118,7 +152,7 @@ data class Escalation(
      * What the escalation is now, judged by what the user did with its alert: an acknowledged or
      * muted one waits, a closed one starts over. A higher [stage] than before is to be announced.
      */
-    fun next(status: Status?, closedAt: Long, rangAt: Long, now: Long, step: Long = Timing().step): Escalation = when {
+    fun next(status: Status?, closedAt: Long, rangAt: Long, now: Long, step: Long = Timing.current.step): Escalation = when {
         status == Status.DONE && closedAt > since -> Escalation(0, closedAt)
         status == Status.WORKING || status == Status.MUTED -> this
         else -> {
@@ -135,23 +169,84 @@ data class Escalation(
 }
 
 /** An outage in progress, as it is remembered between two looks. */
-data class Outage(val start: Long, val escalation: Escalation) {
+data class Outage(
+    val start: Long,
+    val escalation: Escalation,
+    /** Every failure seen during this outage, as "cause:topic". */
+    val covers: Set<String> = emptySet(),
+) {
     /** What to do after looking again: keep [outage], announce [raise], [settle] the alert, look again at [wakeAt]. */
     data class Next(val outage: Outage?, val raise: Int? = null, val settle: Boolean = false, val wakeAt: Long? = null)
 
     companion object {
-        fun next(current: Outage?, health: Health, streams: List<Stream>, alert: Alert?, now: Long, timing: Timing = Timing()): Next {
-            val blind = health.reasons.filter { it.cause.level == Level.BLIND }.flatMap { it.topics }.toSet()
+        fun next(current: Outage?, health: Health, streams: List<Stream>, alert: Alert?, now: Long, timing: Timing = Timing.current): Next {
+            val failures = health.reasons.filter { it.cause.level == Level.BLIND }
+            val blind = failures.flatMap { it.topics }.toSet()
+            val covers = failures.flatMap { reason -> reason.topics.map { "${reason.cause}:$it" } }.toSet()
             if (blind.isEmpty()) {
                 // While a restarted service is still connecting, nothing has recovered yet.
                 return if (health.pending || current == null) Next(current) else Next(null, settle = true)
+            }
+            // An ack or mute was for what failed then. Something else failing is news of its own.
+            val silenced = alert?.status == Status.WORKING || alert?.status == Status.MUTED
+            if (current != null && silenced && !current.covers.containsAll(covers)) {
+                val renewed = Outage(now, Escalation(0, now), current.covers + covers)
+                return Next(renewed, settle = true, wakeAt = now + timing.step)
             }
             val start = current?.start ?: streams.filter { !it.back && it.topic in blind }.minOf { it.lastSeen }
             val before = current?.escalation ?: Escalation(0, start)
             val after = before.next(alert?.status, alert?.closedAt ?: 0, alert?.rangAt ?: 0, now, timing.step)
             // Only for a step still to come: a time in the past would fire at once, over and over.
             val wakeAt = (after.since + timing.step).takeIf { after.stage < Escalation.TOP && it > now }
-            return Next(Outage(start, after), after.stage.takeIf { it > before.stage }, wakeAt = wakeAt)
+            return Next(Outage(start, after, current?.covers.orEmpty() + covers), after.stage.takeIf { it > before.stage }, wakeAt = wakeAt)
         }
     }
 }
+
+/**
+ * The silent test message of one back channel: it goes out and has to come back, with a
+ * second try. [clock] runs while the phone sleeps and spaces the rounds; [awake] does not,
+ * so a sleeping phone does not count as a lost message.
+ */
+data class Ping(
+    val nonce: String = "",
+    /** 0 while no round is running. */
+    val attempt: Int = 0,
+    val sentAwake: Long = 0,
+    val startedAt: Long? = null,
+    val lost: Boolean = false,
+    /** How long the last message that came back took. */
+    val roundTrip: Long? = null,
+) {
+    val waiting: Boolean get() = attempt > 0
+
+    /** A new round, right now. */
+    fun start(clock: Long, awake: Long, fresh: String) = copy(nonce = fresh, attempt = 1, sentAwake = awake, startedAt = clock)
+
+    /** Without a working connection there is nothing to test: give up the round without a verdict. */
+    fun abandon() = if (waiting) copy(attempt = 0, startedAt = null) else this
+
+    /** What is due now. Whenever [attempt] rises or a new round starts, [nonce] is to be sent. */
+    fun tick(clock: Long, awake: Long, fresh: () -> String, timing: Timing = Timing.current): Ping = when {
+        waiting && awake - sentAwake < timing.pingTimeout -> this
+        waiting && attempt == 1 -> copy(attempt = 2, sentAwake = awake)
+        waiting -> copy(attempt = 0, lost = true)
+        startedAt == null || clock - startedAt >= timing.pingEvery -> start(clock, awake, fresh())
+        else -> this
+    }
+
+    /** A test message arrived. Those of other phones are none of our business. */
+    fun returned(arrived: String, awake: Long): Ping =
+        if (nonce.isEmpty() || arrived != nonce) this
+        else copy(nonce = "", attempt = 0, lost = false, roundTrip = awake - sentAwake)
+}
+
+/**
+ * From when on a sender has to be heard. While the topic is out of reach or has no connection,
+ * nothing can arrive, so the sender gets its full time again afterwards.
+ */
+fun beatBase(before: Long?, away: Boolean, lastSeen: Long, now: Long, timing: Timing = Timing.current): Long =
+    if (before == null || away || now - lastSeen > timing.gone) now else before
+
+/** A sender that signs in every [period] counts as quiet after twice that. */
+fun senderQuiet(period: Long, lastBeat: Long, base: Long, now: Long) = period > 0 && now - maxOf(lastBeat, base) > 2 * period

@@ -4,6 +4,7 @@ import androidx.compose.material3.Switch
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import android.Manifest
+import java.util.Locale
 import java.util.UUID
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.AnnotatedString
@@ -273,7 +274,7 @@ private fun HealthCard(reasons: List<Reason>, onTopics: () -> Unit) {
     val context = LocalContext.current
     Panel(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(Watch.title(reasons.maxOf { it.cause.level }), fontWeight = FontWeight.Bold)
+            Text(Watch.title(reasons), fontWeight = FontWeight.Bold)
             reasons.forEach { reason ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(Watch.text(reason), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Muted)
@@ -688,6 +689,7 @@ private fun Badge(topic: Topic?, modifier: Modifier = Modifier) {
 /** Optional topic with write access; only with it can alerts be acknowledged. */
 @Composable
 private fun BackChannelSetting(topic: Topic, onChange: (Topic) -> Unit) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     val state by Store.state.collectAsState()
@@ -712,7 +714,25 @@ private fun BackChannelSetting(topic: Topic, onChange: (Topic) -> Unit) {
         if (topic.ackTopic.isNotEmpty()) {
             Text("On ${host(topic.ackHost)}", fontWeight = FontWeight.Bold)
             Text(topic.ackTopic, style = MaterialTheme.typography.bodyMedium)
+            val pings by Pinger.pings.collectAsState()
+            val listening by ListenService.backConnected.collectAsState()
+            val ping = pings[Pinger.key(topic)]
+            Text(
+                when {
+                    topic.id !in listening -> "Not connected, nothing to test."
+                    ping?.waiting == true -> "Test message sent, waiting …"
+                    ping?.lost == true -> "Test message did not come back."
+                    ping?.roundTrip != null -> "Test message came back after %.1f s.".format(Locale.US, ping.roundTrip / 1000.0)
+                    else -> "A silent test message goes out every hour."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (ping?.lost == true) MaterialTheme.colorScheme.error else Muted,
+            )
             Row {
+                TextButton(
+                    enabled = topic.id in listening && ping?.waiting != true,
+                    onClick = { Pinger.test(context, topic) },
+                ) { Text("Test now") }
                 TextButton(onClick = { clipboard.setText(AnnotatedString(topic.ackTopic)) }) { Text("Copy name") }
                 TextButton(onClick = { onChange(topic.copy(ackTopic = "", ackServer = "")) }) { Text("Turn off") }
             }
@@ -828,6 +848,41 @@ private fun HomeWifiSetting(server: String) {
     }
 }
 
+/** For senders that sign in regularly: their silence is then worth an alarm. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HeartbeatSetting(topic: Topic, onChange: (Topic) -> Unit) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Expect a sign of life", style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(0 to "Off", 5 to "5 min", 15 to "15 min", 60 to "1 h", 1440 to "24 h").forEach { (minutes, label) ->
+                FilterChip(
+                    selected = topic.beatEvery == minutes,
+                    onClick = {
+                        onChange(topic.copy(beatEvery = minutes))
+                        Watch.evaluate(context)
+                    },
+                    label = { Text(label) },
+                )
+            }
+        }
+        if (topic.beatEvery > 0) {
+            val login = if (Store.state.value.logins[topic.server] != null) "-u USER:PASSWORD " else ""
+            val command = "curl $login-H \"Tags: heartbeat\" -H \"Priority: 1\" -d alive ${topic.server}/${topic.name}"
+            Text(
+                (if (topic.lastBeat > 0) "Last one ${ago(topic.lastBeat)}. " else "None received yet. ") +
+                    "Missing for twice that long, it counts as a failure. Your monitoring sends it like this:",
+                style = MaterialTheme.typography.bodySmall,
+                color = Muted,
+            )
+            SelectionContainer { Text(command, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
+            TextButton(onClick = { clipboard.setText(AnnotatedString(command)) }) { Text("Copy command") }
+        }
+    }
+}
+
 /** Color, icon and alarm tone of one topic. Changes apply immediately. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -874,6 +929,7 @@ private fun TopicEditor(topic: Topic, onChange: (Topic) -> Unit, onClose: () -> 
         )
         BackChannelSetting(topic, onChange)
         HomeWifiSetting(topic.server)
+        HeartbeatSetting(topic, onChange)
         Text("Alarm tone (priority 5)", style = MaterialTheme.typography.labelLarge)
         Column {
             tones.forEachIndexed { index, (name, _) ->

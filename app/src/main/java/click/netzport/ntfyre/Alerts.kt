@@ -25,6 +25,19 @@ object Alerts {
         val title = json.optString("title").ifEmpty { topic.name }
         val message = json.optString("message")
         val priority = json.optInt("priority", 3)
+        val tags = json.optJSONArray("tags")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty()
+        if (isHeartbeat(priority, tags)) {
+            Store.update(context) { state ->
+                state.copy(topics = state.topics.map {
+                    if (it.id != topic.id) it
+                    // A server clock running ahead must not buy the sender extra time.
+                    else it.copy(since = json.optLong("time"), lastBeat = maxOf(it.lastBeat, minOf(time, System.currentTimeMillis())))
+                })
+            }
+            // Ends a "quiet sender" right away.
+            Watch.evaluate(context)
+            return
+        }
         // Updates share a sequence id; plain repeats are recognised by identical title.
         val key = if (sequence != id) "${topic.id}#$sequence"
         else "${topic.id}#${json.optString("title").ifEmpty { message }}"
@@ -87,10 +100,10 @@ object Alerts {
         state.topics.any { it.id == alert.topicId && it.ackTopic.isNotEmpty() }
 
     /** Raises the app's own alert, or moves it up to [priority]. */
-    fun raise(context: Context, priority: Int, message: String) {
+    fun raise(context: Context, priority: Int, title: String, message: String) {
         val now = System.currentTimeMillis()
         Store.update(context) { state ->
-            val alert = outageAlert(state.alerts.find { it.key == CONNECTION }, priority, message, now)
+            val alert = outageAlert(state.alerts.find { it.key == CONNECTION }, priority, message, now, title)
             state.copy(alerts = state.alerts.filter { it.key != CONNECTION } + alert)
         }
         Store.state.value.alerts.find { it.key == CONNECTION }?.let { Notifier.show(context, it) }

@@ -17,6 +17,11 @@ class HeartbeatSimulationTest {
         var backChannelUp = true
         var refused = false
         var away = false
+        /** How often the sender signs in; 0 expects nothing. */
+        var period = 0L
+        var sending = true
+        private var lastBeat = 0L
+        private var base: Long? = null
         var listeningSince = now - 60_000
         private var lastSeen = now
         private var lastSeenBack = now
@@ -31,7 +36,13 @@ class HeartbeatSimulationTest {
             if (away || (network && !refused)) lastSeen = now
             if (away || (network && backChannelUp)) lastSeenBack = now
             alert?.let { if (it.status == Status.MUTED && it.mutedUntil <= now) { alert = it.woken(now); note("rings again ${it.priority}") } }
-            val streams = listOf(Stream("t", false, lastSeen, refused, away), Stream("t", true, lastSeenBack, away = away))
+            if (period > 0 && sending && network && !away && (now - lastBeat) >= period) lastBeat = now
+            base = beatBase(base, away, lastSeen, now, timing)
+            val quiet = senderQuiet(period, lastBeat, base!!, now)
+            val streams = listOf(
+                Stream("t", false, lastSeen, refused, away, senderQuiet = quiet),
+                Stream("t", true, lastSeenBack, away = away),
+            )
             health = Health.assess(streams, Device(), now, listeningSince, timing)
             val next = Outage.next(outage, health, streams, alert, now, timing)
             outage = next.outage
@@ -88,6 +99,23 @@ class HeartbeatSimulationTest {
         // Home again at 21.5 with the server still down: the first step comes a second later, not at once.
         simulate { network = false; run(1.4); away = true; run(20.0); away = false; run(1.2) },
     )
+
+    @Test fun aSenderThatKeepsSigningInRaisesNothing() = assertEquals(
+        emptyList<String>(),
+        simulate { period = 2_000; run(20.0) },
+    )
+
+    @Test fun aQuietSenderEscalatesAndItsReturnSettlesIt() = assertEquals(
+        // Last sign of life at 4.1, quiet two periods later, first step one second after that.
+        listOf("9.2 priority 1", "10.2 priority 2", "10.6 closed by itself"),
+        simulate { period = 2_000; run(5.0); sending = false; run(5.5); sending = true; run(1.0) },
+    )
+
+    @Test fun aSenderGetsItsFullTimeAfterTheConnectionWasGone() {
+        val log = simulate { period = 2_000; run(1.0); sending = false; network = false; run(2.8); network = true; run(3.9) }
+        // Only the outage itself was reported, and nothing more once the line was back.
+        assertEquals(listOf("2.0 priority 1", "3.0 priority 2", "3.9 closed by itself"), log)
+    }
 
     @Test fun aShortGapGoesUnnoticed() = assertEquals(
         emptyList<String>(),
