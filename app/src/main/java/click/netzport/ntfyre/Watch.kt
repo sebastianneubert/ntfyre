@@ -59,6 +59,9 @@ object Watch {
         val result = if (topics.isEmpty()) Health() else Health.assess(streams, device(context), now, listeningSince)
         health.value = result
         notify(context, result)
+        val blind = result.reasons.filter { it.cause.level == Level.BLIND }
+        // While a restarted service is still connecting, nothing has recovered yet.
+        if (blind.isNotEmpty()) escalate(context, blind, streams, now) else if (!result.pending) recover(context)
         return result
     }
 
@@ -124,20 +127,19 @@ object Watch {
         }
     }
 
-    /** One notification per disruption; it goes away by itself on recovery. */
+    /** One silent notification while alerts would not be heard; it goes away by itself. */
     private fun notify(context: Context, health: Health) {
         val manager = context.getSystemService(NotificationManager::class.java)
-        val bad = health.reasons.filter { it.cause.level >= Level.SILENT }
+        val bad = health.reasons.filter { it.cause.level == Level.SILENT }
         val before = prefs(context).getString("notified", null)
         if (bad.isEmpty()) {
-            // While a restarted service is still connecting, nothing has recovered yet.
-            if (!health.pending && before != null) {
+            if (before != null) {
                 manager.cancel(TAG, 1)
                 prefs(context).edit().remove("notified").apply()
             }
             return
         }
-        val now = "${health.level}|${bad.joinToString { "${it.cause}${it.topics}" }}"
+        val now = bad.joinToString { it.cause.name }
         if (now == before) return
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Connection problems", NotificationManager.IMPORTANCE_HIGH))
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
@@ -146,32 +148,58 @@ object Watch {
             TAG, 1,
             NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.sym_warning)
-                .setContentTitle(title(health.level))
+                .setContentTitle(title(Level.SILENT))
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setContentIntent(open)
-                // Only going blind makes a sound, and only once.
-                .setSilent(health.level < Level.BLIND)
-                .setOnlyAlertOnce(before?.startsWith(Level.BLIND.name) == true)
+                .setSilent(true)
                 .build(),
         )
         prefs(context).edit().putString("notified", now).apply()
     }
 
-    private fun alarm(context: Context) = PendingIntent.getBroadcast(
-        context, 0, Intent(context, ActionReceiver::class.java).setAction("health"), PendingIntent.FLAG_IMMUTABLE,
-    )
-
-    /** The watchdog: looks again in a quarter of an hour, even if the app is asleep or gone by then. */
-    fun schedule(context: Context) {
-        val alarms = context.getSystemService(AlarmManager::class.java)
-        val at = System.currentTimeMillis() + INTERVAL
-        if (alarms.canScheduleExactAlarms()) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(context))
-        else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(context))
+    /** Receiving nothing: an alert of its own that gets more urgent until somebody reacts. */
+    private fun escalate(context: Context, blind: List<Reason>, streams: List<Stream>, now: Long) {
+        val saved = prefs(context)
+        val topics = blind.flatMap { it.topics }.toSet()
+        val start = saved.getLong("outage.start", 0).takeIf { it > 0 }
+            ?: streams.filter { !it.back && it.topic in topics }.minOf { it.lastSeen }
+        val alert = Store.state.value.alerts.find { it.key == Alerts.CONNECTION }
+        val before = Escalation(saved.getInt("outage.stage", 0), saved.getLong("outage.since", start))
+        val after = before.next(alert?.status, alert?.closedAt ?: 0, alert?.rangAt ?: 0, now)
+        saved.edit().putLong("outage.start", start).putInt("outage.stage", after.stage).putLong("outage.since", after.since).apply()
+        if (after.stage > before.stage) {
+            Alerts.raise(context, after.stage, "For ${span(now - start)}. " + blind.joinToString(". ", transform = ::text))
+        }
+        // Only for a step still to come: a time in the past would fire at once, over and over.
+        val next = after.since + Escalation.STEP
+        if (after.stage < Escalation.TOP && next > now) setAlarm(context, "escalate", next)
     }
 
+    /** Receiving again: the alert is settled and the count starts from zero next time. */
+    private fun recover(context: Context) {
+        if (!prefs(context).contains("outage.start")) return
+        prefs(context).edit().remove("outage.start").remove("outage.stage").remove("outage.since").apply()
+        context.getSystemService(AlarmManager::class.java).cancel(alarm(context, "escalate"))
+        val alert = Store.state.value.alerts.find { it.key == Alerts.CONNECTION } ?: return
+        if (alert.status != Status.DONE) Alerts.done(context, alert.key, by = "Ntfyre")
+    }
+
+    private fun alarm(context: Context, action: String) = PendingIntent.getBroadcast(
+        context, 0, Intent(context, ActionReceiver::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    private fun setAlarm(context: Context, action: String, at: Long) {
+        val alarms = context.getSystemService(AlarmManager::class.java)
+        if (alarms.canScheduleExactAlarms()) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(context, action))
+        else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(context, action))
+    }
+
+    /** The watchdog: looks again in a quarter of an hour, even if the app is asleep or gone by then. */
+    fun schedule(context: Context) = setAlarm(context, "health", System.currentTimeMillis() + INTERVAL)
+
     fun stop(context: Context) {
-        context.getSystemService(AlarmManager::class.java).cancel(alarm(context))
+        context.getSystemService(AlarmManager::class.java).cancel(alarm(context, "health"))
         evaluate(context)
     }
 }

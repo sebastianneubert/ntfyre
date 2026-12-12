@@ -79,10 +79,36 @@ object Alerts {
         BackChannel.apply(context, key)
     }
 
+    /** The app's own alert about receiving nothing, and the pseudo topic it lives in. */
+    const val OWN_TOPIC = "ntfyre"
+    const val CONNECTION = "$OWN_TOPIC#connection"
+
+    /** Whether there is anybody to tell, or it is the app's own alert. */
+    fun ackable(state: State, alert: Alert) = alert.topicId == OWN_TOPIC ||
+        state.topics.any { it.id == alert.topicId && it.ackTopic.isNotEmpty() }
+
+    /** Raises the app's own alert, or moves it up to [priority]. */
+    fun raise(context: Context, priority: Int, message: String) {
+        val now = System.currentTimeMillis()
+        Store.update(context) { state ->
+            val old = state.alerts.find { it.key == CONNECTION }
+            val alert = if (old == null || old.status == Status.DONE) Alert(
+                key = CONNECTION, topicId = OWN_TOPIC, title = "Not receiving alerts", message = message, priority = priority,
+                time = now, count = 1, status = Status.OPEN, mutedUntil = 0, lastId = "", rangAt = now, openedAt = now,
+            ) else old.copy(priority = priority, message = message, time = now, rangAt = now)
+            state.copy(alerts = state.alerts.filter { it.key != CONNECTION } + alert)
+        }
+        Store.state.value.alerts.find { it.key == CONNECTION }?.let { Notifier.show(context, it) }
+    }
+
     /** Acknowledge: tell the others over the back channel. */
     fun work(context: Context, key: String) {
         val state = Store.state.value
         val alert = state.alerts.find { it.key == key } ?: return
+        if (alert.topicId == OWN_TOPIC) {
+            acknowledged(context, key, state.userName(), System.currentTimeMillis(), mine = true)
+            return
+        }
         val topic = state.topics.find { it.id == alert.topicId }?.takeIf { it.ackTopic.isNotEmpty() } ?: return
         val by = state.userName(topic)
         val at = System.currentTimeMillis()
@@ -113,6 +139,10 @@ object Alerts {
     fun release(context: Context, key: String) {
         val state = Store.state.value
         val alert = state.alerts.find { it.key == key && it.status == Status.WORKING } ?: return
+        if (alert.topicId == OWN_TOPIC) {
+            released(context, key, alert.ackBy, System.currentTimeMillis())
+            return
+        }
         val topic = state.topics.find { it.id == alert.topicId }?.takeIf { it.ackTopic.isNotEmpty() } ?: return
         val by = alert.ackBy
         val at = System.currentTimeMillis()

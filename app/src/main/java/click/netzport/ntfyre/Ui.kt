@@ -375,6 +375,7 @@ private fun Chip(icon: Int, label: String, color: Color) {
 @Composable
 private fun canRelease(alert: Alert, topic: Topic?): Boolean {
     val state by Store.state.collectAsState()
+    if (alert.topicId == Alerts.OWN_TOPIC) return alert.status == Status.WORKING
     return alert.status == Status.WORKING && topic != null && topic.ackTopic.isNotEmpty() &&
         (alert.mine || alert.ackBy == state.userName(topic))
 }
@@ -384,6 +385,7 @@ private fun canRelease(alert: Alert, topic: Topic?): Boolean {
 private fun ackLabel(alert: Alert, topic: Topic?): String? {
     val state by Store.state.collectAsState()
     return when {
+        alert.topicId == Alerts.OWN_TOPIC -> if (alert.status == Status.WORKING) null else "Ack"
         topic == null || topic.ackTopic.isEmpty() -> null
         alert.status != Status.WORKING -> "Ack"
         !alert.mine && alert.ackBy != state.userName(topic) -> "Take over"
@@ -612,7 +614,7 @@ private fun ListHeader(title: String, alerts: List<Alert>, list: Status) {
     var menu by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     val waiting = if (list == Status.OPEN) alerts.filter { it.status == Status.OPEN } else emptyList()
-    val shared = state.topics.filter { it.ackTopic.isNotEmpty() }.map { it.id }.toSet()
+    val shared = state.topics.filter { it.ackTopic.isNotEmpty() }.map { it.id }.toSet() + Alerts.OWN_TOPIC
     val ackable = waiting.filter { it.topicId in shared }
     val bulk = waiting.size > 1
     // Three buttons need a row of their own.

@@ -79,3 +79,31 @@ data class Health(val reasons: List<Reason> = emptyList(), val fresh: Boolean = 
         }
     }
 }
+
+/** The alarm the app raises about itself, one level up every ten minutes while it receives nothing. */
+data class Escalation(
+    /** Priority reached so far; 0 before the first notification. */
+    val stage: Int,
+    /** Since when the next step is being counted. */
+    val since: Long,
+) {
+    /**
+     * What the escalation is now, judged by what the user did with its alert: an acknowledged or
+     * muted one waits, a closed one starts over. A higher [stage] than before is to be announced.
+     */
+    fun next(status: Status?, closedAt: Long, rangAt: Long, now: Long): Escalation = when {
+        status == Status.DONE && closedAt > since -> Escalation(0, closedAt)
+        status == Status.WORKING || status == Status.MUTED -> this
+        else -> {
+            // Back from a mute or handed back: it has just rung, so count from there.
+            val from = if (status == Status.OPEN) maxOf(since, rangAt) else since
+            if (stage < TOP && now - from >= STEP) Escalation(stage + 1, now) else Escalation(stage, from)
+        }
+    }
+
+    companion object {
+        const val STEP = 10 * 60_000L
+        /** Priority 5: siren and full screen. */
+        const val TOP = 5
+    }
+}

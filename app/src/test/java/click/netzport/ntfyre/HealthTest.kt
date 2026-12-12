@@ -52,6 +52,38 @@ class HealthTest {
         assertEquals(Level.SILENT, assess(stream(0), device = Device(alarmVolume = false)).level)
     }
 
+    private fun minutes(n: Int) = now + n * 60_000L
+
+    @Test fun oneStepEveryTenMinutesUpToTheAlarm() {
+        var escalation = Escalation(0, now)
+        var status: Status? = null
+        val stages = (1..70).mapNotNull { minute ->
+            val before = escalation.stage
+            escalation = escalation.next(status, 0, 0, minutes(minute))
+            if (escalation.stage == before) null else (minute to escalation.stage).also { status = Status.OPEN }
+        }
+        assertEquals(listOf(10 to 1, 20 to 2, 30 to 3, 40 to 4, 50 to 5), stages)
+    }
+
+    @Test fun acknowledgedAndMutedDoNotEscalate() {
+        val escalation = Escalation(2, now)
+        assertEquals(escalation, escalation.next(Status.WORKING, 0, 0, minutes(60)))
+        assertEquals(escalation, escalation.next(Status.MUTED, 0, 0, minutes(60)))
+    }
+
+    @Test fun afterAMuteTheNextStepIsTenMinutesAway() {
+        val woken = Escalation(2, now)
+        assertEquals(2, woken.next(Status.OPEN, 0, minutes(60), minutes(65)).stage)
+        assertEquals(3, woken.next(Status.OPEN, 0, minutes(60), minutes(70)).stage)
+    }
+
+    @Test fun closingStartsOver() {
+        val closed = Escalation(3, now).next(Status.DONE, minutes(5), 0, minutes(6))
+        assertEquals(Escalation(0, minutes(5)), closed)
+        assertEquals(0, closed.next(Status.DONE, minutes(5), 0, minutes(14)).stage)
+        assertEquals(1, closed.next(Status.DONE, minutes(5), 0, minutes(15)).stage)
+    }
+
     @Test fun theWorstReasonDecides() {
         val health = assess(stream(Health.GONE + 1), device = Device(batteryExempt = false, notifications = false))
         assertEquals(Level.BLIND, health.level)

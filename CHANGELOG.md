@@ -10,6 +10,8 @@ All notable changes to this project are documented here. The format follows
 
 - Ntfyre says when alerts would not get through: connection lost or refused, notifications off, alarm
   volume at zero and the like. A card with a fix button, a dot in the header and a notification.
+- While nothing is received, Ntfyre raises an alert of its own that goes up one priority every
+  10 minutes, up to the siren after 50. Ack or mute stops it, close starts the count again.
 - A watchdog checks every 15 minutes and restarts the service if it has died.
 - A new network reconnects at once.
 - The back channel can be put on the server of the topic or on ntfy.sh, and shows where it is.

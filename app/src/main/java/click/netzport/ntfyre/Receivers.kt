@@ -12,7 +12,7 @@ class ActionReceiver : BroadcastReceiver() {
             Alerts.wake(context)
             return
         }
-        if (intent.action == "health") {
+        if (intent.action == "health" || intent.action == "escalate") {
             Notifier.createChannels(context)
             // Brings the service back if it has died, then looks at how things are.
             val started = runCatching { ListenService.sync(context) }.isSuccess
