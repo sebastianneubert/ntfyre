@@ -260,15 +260,13 @@ private fun AlertCard(alert: Alert, topic: Topic?) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (alert.status == Status.OPEN) {
-                Pill("I'm on it", primary = true) { Alerts.work(context, alert.key) }
-                Box {
-                    Pill("Mute") { menu = true }
-                    MuteMenu(menu, onDismiss = { menu = false }) { Alerts.mute(context, alert.key, it) }
-                }
+            if (alert.status == Status.OPEN || snoozed) Pill("Ack", primary = !snoozed, icon = R.drawable.sym_front_hand) {
+                Alerts.work(context, alert.key)
             }
-            if (snoozed) Pill("I'm on it") { Alerts.work(context, alert.key) }
-            if (alert.status == Status.MUTED) Pill("Unmute") { Alerts.reopen(context, alert.key) }
+            if (alert.status == Status.OPEN || alert.status == Status.MUTED) Box {
+                Pill("Mute", icon = R.drawable.sym_notifications_off) { menu = true }
+                MuteMenu(menu, onDismiss = { menu = false }) { Alerts.mute(context, alert.key, it) }
+            }
             Spacer(Modifier.weight(1f))
             if (alert.tab != Status.DONE) Pill("Close", primary = alert.status == Status.WORKING, icon = R.drawable.sym_check) {
                 Alerts.done(context, alert.key)
@@ -278,7 +276,7 @@ private fun AlertCard(alert: Alert, topic: Topic?) {
 }
 
 @Composable
-private fun MuteMenu(expanded: Boolean, onDismiss: () -> Unit, onMute: (Long) -> Unit) {
+fun MuteMenu(expanded: Boolean, onDismiss: () -> Unit, onMute: (Long) -> Unit) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         listOf(
             "5 min" to { System.currentTimeMillis() + 5 * 60_000 },
@@ -317,7 +315,7 @@ private fun ListHeader(title: String, alerts: List<Alert>, tab: Int) {
         if (tab == 2 || alerts.size < 2) return@Row
         val unmuted = alerts.filter { it.status == Status.OPEN }
         if (tab == 0 && unmuted.isNotEmpty()) Box {
-            Pill("Mute all") { menu = true }
+            Pill("Mute all", icon = R.drawable.sym_notifications_off) { menu = true }
             MuteMenu(menu, onDismiss = { menu = false }) { until ->
                 unmuted.forEach { Alerts.mute(context, it.key, until) }
             }

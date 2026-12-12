@@ -149,7 +149,11 @@ private fun Muted(muted: List<Alert>, topics: List<Topic>) {
                         color = Muted,
                     )
                 }
-                TextButton(onClick = { Alerts.reopen(context, alert.key) }) { Text("Unmute") }
+                Box {
+                    var menu by remember { mutableStateOf(false) }
+                    TextButton(onClick = { menu = true }) { Text("Mute") }
+                    MuteMenu(menu, onDismiss = { menu = false }) { Alerts.mute(context, alert.key, it) }
+                }
                 TextButton(onClick = { Alerts.done(context, alert.key) }) { Text("Close") }
             }
         }

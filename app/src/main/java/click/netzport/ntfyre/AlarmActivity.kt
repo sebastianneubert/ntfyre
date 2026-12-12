@@ -95,13 +95,19 @@ private fun Alarm(onFinished: () -> Unit) {
                         onClick = { Alerts.work(context, alert.key) },
                         modifier = wide,
                         colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Ink),
-                    ) { Text("I'm on it", style = MaterialTheme.typography.titleLarge) }
+                    ) {
+                        Icon(painterResource(R.drawable.sym_front_hand), null, Modifier.padding(end = 10.dp))
+                        Text("Ack", style = MaterialTheme.typography.titleLarge)
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         listOf(5, 30).forEach { minutes ->
                             FilledTonalButton(
                                 onClick = { Alerts.mute(context, alert.key, System.currentTimeMillis() + minutes * 60_000) },
                                 modifier = Modifier.weight(1f).height(52.dp),
-                            ) { Text("Mute $minutes min") }
+                            ) {
+                                Icon(painterResource(R.drawable.sym_notifications_off), null, Modifier.padding(end = 6.dp).size(18.dp))
+                                Text("Mute $minutes min")
+                            }
                         }
                     }
                     TextButton(onClick = { Alerts.done(context, alert.key) }) { Text("Close", color = Color.White) }
