@@ -329,7 +329,7 @@ private fun Chip(icon: Int, label: String, color: Color) {
 private fun canRelease(alert: Alert, topic: Topic?): Boolean {
     val state by Store.state.collectAsState()
     return alert.status == Status.WORKING && topic != null && topic.ackTopic.isNotEmpty() &&
-        alert.ackBy == state.userName(topic.server)
+        (alert.mine || alert.ackBy == state.userName(topic))
 }
 
 /** "Ack", "Take over" from someone else, or null where there is nothing to acknowledge. */
@@ -339,7 +339,7 @@ private fun ackLabel(alert: Alert, topic: Topic?): String? {
     return when {
         topic == null || topic.ackTopic.isEmpty() -> null
         alert.status != Status.WORKING -> "Ack"
-        alert.ackBy != state.userName(topic.server) -> "Take over"
+        !alert.mine && alert.ackBy != state.userName(topic) -> "Take over"
         else -> null
     }
 }
@@ -712,6 +712,15 @@ private fun TopicEditor(topic: Topic, onChange: (Topic) -> Unit, onClose: () -> 
                 }
             }
         }
+        val state by Store.state.collectAsState()
+        OutlinedTextField(
+            value = topic.myName,
+            onValueChange = { onChange(topic.copy(myName = it.take(40))) },
+            label = { Text("Your name in this topic") },
+            placeholder = { Text(state.userName(topic.copy(myName = ""))) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
         BackChannelSetting(topic, onChange)
         Text("Alarm tone (priority 5)", style = MaterialTheme.typography.labelLarge)
         Column {
@@ -771,7 +780,7 @@ private fun Topics(topics: List<Topic>, connected: Set<String>, onSignIn: (Strin
         OutlinedTextField(
             value = state.name,
             onValueChange = { name -> Store.update(context) { it.copy(name = name.take(40)) } },
-            label = { Text("Your name, shown on acknowledged alerts") },
+            label = { Text("Your name in all topics") },
             placeholder = { Text(state.copy(name = "").userName()) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),

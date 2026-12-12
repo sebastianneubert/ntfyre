@@ -66,6 +66,7 @@ object Alerts {
                 if (status == Status.WORKING) old?.takenFrom.orEmpty() else "",
                 if (reopened) 0 else old?.releasedAt ?: 0,
                 if (reopened || status == Status.WORKING) "" else old?.releasedBy.orEmpty(),
+                status == Status.WORKING && old?.mine == true,
             )
             if (status == Status.OPEN) ring = alert
             state.copy(
@@ -83,14 +84,14 @@ object Alerts {
         val state = Store.state.value
         val alert = state.alerts.find { it.key == key } ?: return
         val topic = state.topics.find { it.id == alert.topicId }?.takeIf { it.ackTopic.isNotEmpty() } ?: return
-        val by = state.userName(topic.server)
+        val by = state.userName(topic)
         val at = System.currentTimeMillis()
-        acknowledged(context, key, by, at)
+        acknowledged(context, key, by, at, mine = true)
         BackChannel.ack(context, topic, alert, by, at)
     }
 
     /** Marks an alert as being worked on and stops its ringing. */
-    fun acknowledged(context: Context, key: String, by: String, at: Long) {
+    fun acknowledged(context: Context, key: String, by: String, at: Long, mine: Boolean = false) {
         Store.update(context) { state ->
             state.copy(alerts = state.alerts.map {
                 if (it.key != key) return@map it
@@ -100,6 +101,7 @@ object Alerts {
                     ackAt = at,
                     firstAckAt = if (it.firstAckAt > 0) it.firstAckAt else at,
                     releasedBy = "",
+                    mine = mine,
                     takenFrom = if (takeover) it.ackBy else "",
                 )
             })
@@ -112,7 +114,7 @@ object Alerts {
         val state = Store.state.value
         val alert = state.alerts.find { it.key == key && it.status == Status.WORKING } ?: return
         val topic = state.topics.find { it.id == alert.topicId }?.takeIf { it.ackTopic.isNotEmpty() } ?: return
-        val by = state.userName(topic.server)
+        val by = alert.ackBy
         val at = System.currentTimeMillis()
         released(context, key, by, at)
         BackChannel.release(context, topic, alert, by, at)
@@ -184,7 +186,7 @@ object Alerts {
                     status = status,
                     mutedUntil = mutedUntil,
                     closedAt = if (closes) System.currentTimeMillis() else 0,
-                    closedBy = if (closes) by ?: state.userName(state.topics.find { t -> t.id == it.topicId }?.server) else "",
+                    closedBy = if (closes) by ?: state.userName(state.topics.find { t -> t.id == it.topicId }) else "",
                 )
             })
         }

@@ -20,6 +20,8 @@ data class Topic(
     /** Topic with write access for sharing acknowledgements; empty means there is no "Ack". */
     val ackTopic: String = "",
     val ackSince: Long = 0,
+    /** How the user is called in this topic; empty means the general name. */
+    val myName: String = "",
 ) {
     val id get() = "$server/$name"
 }
@@ -53,6 +55,8 @@ data class Alert(
     /** Set when someone handed it back; older acknowledgements no longer count. */
     val releasedAt: Long = 0,
     val releasedBy: String = "",
+    /** Acknowledged on this phone. */
+    val mine: Boolean = false,
 )
 
 /** One received message, kept for 30 days. */
@@ -83,8 +87,8 @@ data class State(
     }
 
     /** The name shown on an acknowledged alert. */
-    fun userName(server: String? = null): String = name.ifBlank {
-        server?.let(::account) ?: logins.keys.firstNotNullOfOrNull(::account) ?: "me"
+    fun userName(topic: Topic? = null): String = topic?.myName?.trim().orEmpty().ifEmpty { name.trim() }.ifEmpty {
+        topic?.server?.let(::account) ?: logins.keys.firstNotNullOfOrNull(::account) ?: "me"
     }
 }
 
@@ -101,7 +105,7 @@ object Store {
         val json = JSONObject(raw)
         state.value = State(
             json.getJSONArray("topics").objects().map {
-                Topic(it.getString("server"), it.getString("name"), it.getInt("color"), it.getInt("symbol"), it.getLong("since"), it.optInt("tone"), it.optString("ackTopic"), it.optLong("ackSince"))
+                Topic(it.getString("server"), it.getString("name"), it.getInt("color"), it.getInt("symbol"), it.getLong("since"), it.optInt("tone"), it.optString("ackTopic"), it.optLong("ackSince"), it.optString("myName"))
             },
             json.getJSONArray("alerts").objects().map {
                 Alert(
@@ -109,7 +113,7 @@ object Store {
                     it.getInt("priority"), it.getLong("time"), it.getInt("count"),
                     Status.valueOf(it.getString("status")), it.getLong("mutedUntil"), it.getString("lastId"), it.optLong("rangAt"), it.optBoolean("reopened"), it.optString("ackBy"), it.optLong("openedAt", it.getLong("time")), it.optLong("ackAt"),
                     it.optLong("closedAt"), it.optString("closedBy"),
-                    it.optLong("firstAckAt", it.optLong("ackAt")), it.optString("takenFrom"), it.optLong("releasedAt"), it.optString("releasedBy"),
+                    it.optLong("firstAckAt", it.optLong("ackAt")), it.optString("takenFrom"), it.optLong("releasedAt"), it.optString("releasedBy"), it.optBoolean("mine"),
                 )
             },
             json.optJSONObject("logins")?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } }.orEmpty(),
@@ -144,7 +148,7 @@ object Store {
             }))
             .put("topics", JSONArray(next.topics.map {
                 JSONObject().put("server", it.server).put("name", it.name).put("color", it.color)
-                    .put("symbol", it.symbol).put("since", it.since).put("tone", it.tone).put("ackTopic", it.ackTopic).put("ackSince", it.ackSince)
+                    .put("symbol", it.symbol).put("since", it.since).put("tone", it.tone).put("ackTopic", it.ackTopic).put("ackSince", it.ackSince).put("myName", it.myName)
             }))
             .put("alerts", JSONArray(next.alerts.map {
                 JSONObject().put("key", it.key).put("topicId", it.topicId).put("title", it.title)
@@ -153,7 +157,7 @@ object Store {
                     .put("lastId", it.lastId).put("rangAt", it.rangAt).put("reopened", it.reopened).put("ackBy", it.ackBy).put("openedAt", it.openedAt).put("ackAt", it.ackAt)
                     .put("closedAt", it.closedAt).put("closedBy", it.closedBy)
                     .put("firstAckAt", it.firstAckAt).put("takenFrom", it.takenFrom)
-                    .put("releasedAt", it.releasedAt).put("releasedBy", it.releasedBy)
+                    .put("releasedAt", it.releasedAt).put("releasedBy", it.releasedBy).put("mine", it.mine)
             }))
         prefs(context).edit().putString("state", json.toString()).apply()
     }
