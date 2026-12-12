@@ -7,6 +7,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -82,8 +84,14 @@ fun App() {
             CompositionLocalProvider(LocalContentColor provides Scheme.onBackground) {
                 Column(Modifier.fillMaxSize().statusBarsPadding()) {
                     Header(state.topics.size, connected.size, onStats = { showStats = true }, onTopics = { showTopics = true })
+                    val listState = rememberLazyListState()
+                    // Items above the first alert: flood card, login prompts, headline.
+                    val above = (if (Flood.silenced(state.history, time, after = state.floodDismissedAt).isNotEmpty()) 1 else 0) +
+                        refused.size + 1
+                    if (wanted == Status.OPEN) JumpBar(shown, listState, above)
                     LazyColumn(
-                        Modifier.fillMaxSize(),
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 130.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -110,7 +118,7 @@ fun App() {
                                 textAlign = TextAlign.Center,
                             )
                         } else item {
-                            ListHeader("${shown.size} ${tabs[tab].label.lowercase()}", shown, wanted)
+                            ListHeader("${shown.size} ${if (wanted == Status.DONE) "closed" else if (shown.size == 1) "alert" else "alerts"}", shown, wanted)
                         }
                         items(shown, key = { it.key }) {
                             val topic = state.topics.find { t -> t.id == it.topicId }
@@ -153,6 +161,38 @@ private fun Sheet(title: String, onClose: () -> Unit, content: @Composable () ->
             }
         }
         content()
+    }
+}
+
+/**
+ * Marks to jump to the sections of the open list, with their sizes. It stays put while
+ * the list scrolls and highlights where the list is.
+ */
+@Composable
+private fun JumpBar(shown: List<Alert>, list: LazyListState, above: Int) {
+    // The list is sorted by section, so the first index of each is where it starts.
+    val sections = listOf("open" to Status.OPEN, "ack" to Status.WORKING, "muted" to Status.MUTED).mapNotNull { (label, status) ->
+        val count = shown.count { it.status == status }
+        if (count == 0) null else Triple("$count $label", above + shown.indexOfFirst { it.status == status }, status)
+    }
+    // Pointless while everything is one short section.
+    if (sections.size < 2 && shown.size <= 5) return
+    val scope = rememberCoroutineScope()
+    val current by remember(sections) {
+        derivedStateOf { sections.lastOrNull { it.second <= list.firstVisibleItemIndex }?.third ?: sections.firstOrNull()?.third }
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        sections.forEach { (label, index, status) ->
+            FilterChip(
+                selected = status == current,
+                // The top of the list also shows the headline and notices above the first alert.
+                onClick = { scope.launch { list.animateScrollToItem(if (index == above) 0 else index) } },
+                label = { Text(label, fontWeight = FontWeight.SemiBold) },
+            )
+        }
     }
 }
 
