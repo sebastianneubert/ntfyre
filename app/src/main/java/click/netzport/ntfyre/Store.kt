@@ -81,6 +81,8 @@ data class State(
     /** The flood card was swiped away; only silencing after this brings it back. */
     val floodDismissedAt: Long = 0,
     val outbox: List<Outgoing> = emptyList(),
+    /** Server -> the only Wi-Fi it can be reached on. */
+    val homeWifi: Map<String, String> = emptyMap(),
 ) {
     /** The account signed in on a server, if the login tells or the server has told. */
     fun account(server: String): String? {
@@ -129,6 +131,7 @@ object Store {
             json.optJSONObject("accounts")?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } }.orEmpty(),
             json.optLong("floodDismissedAt"),
             json.optJSONArray("outbox")?.objects()?.map { Outgoing(it.getString("server"), it.getString("topic"), it.getString("body")) }.orEmpty(),
+            json.optJSONObject("homeWifi")?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } }.orEmpty(),
         ).normalized()
         // Logins saved by earlier versions were not encrypted yet: write them again.
         val stored = json.optJSONObject("logins")
@@ -146,6 +149,7 @@ object Store {
         val json = JSONObject()
             .put("logins", JSONObject(next.logins.mapValues { Secret.encrypt(it.value) }))
             .put("name", next.name)
+            .put("homeWifi", JSONObject(next.homeWifi))
             .put("floodDismissedAt", next.floodDismissedAt)
             .put("outbox", JSONArray(next.outbox.map {
                 JSONObject().put("server", it.server).put("topic", it.topic).put("body", it.body)

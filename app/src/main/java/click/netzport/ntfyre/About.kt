@@ -44,7 +44,8 @@ fun About() {
             "Privacy",
             "No ads, no tracking, no accounts with us. Ntfyre connects only to the ntfy servers of your topics. " +
                 "Alerts and settings stay on this phone, logins are stored encrypted. What you publish, " +
-                "such as your name on an acknowledgement, is stored by that server.",
+                "such as your name on an acknowledgement, is stored by that server. \"Only reachable at home\" " +
+                "needs the location permission to read the Wi-Fi name; no position is read or sent.",
         )
         Section(
             "License",

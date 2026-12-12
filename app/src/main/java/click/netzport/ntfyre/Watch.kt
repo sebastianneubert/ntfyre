@@ -48,15 +48,24 @@ object Watch {
         val topics = Store.state.value.topics
         val now = System.currentTimeMillis()
         val errors = ListenService.errors.value
-        val streams = topics.flatMap { topic ->
-            listOfNotNull(
-                Stream(topic.id, false, lastSeen(context, stream(topic.id, false), now), errors[topic.id] in listOf(401, 403)),
-                if (topic.ackTopic.isEmpty()) null else Stream(topic.id, true, lastSeen(context, stream(topic.id, true), now)),
-            )
+        val home = Store.state.value.homeWifi
+        val onWifi = home.isNotEmpty() && Wifi.connected(context)
+        val ssid = if (onWifi) Wifi.name(context) else null
+        fun read(topic: Topic, back: Boolean): Stream {
+            val server = if (back) topic.ackHost else topic.server
+            val away = home[server]?.let { isAway(it, onWifi, ssid) } == true
+            // Out of reach counts as heard, so that coming home starts with the usual five minutes.
+            if (away) seen(context, topic.id, back)
+            val refused = !back && errors[topic.id] in listOf(401, 403)
+            return Stream(topic.id, back, lastSeen(context, stream(topic.id, back), now), refused, away)
         }
+        val streams = topics.flatMap { topic ->
+            listOfNotNull(read(topic, false), if (topic.ackTopic.isEmpty()) null else read(topic, true))
+        }
+        val wifiName = home.isEmpty() || (Wifi.allowedAlways(context) && (!onWifi || ssid != null))
         forget(context, streams.map { stream(it.topic, it.back) }.toSet())
         // Without topics there is nothing that could get lost.
-        val result = if (topics.isEmpty()) Health() else Health.assess(streams, device(context), now, listeningSince)
+        val result = if (topics.isEmpty()) Health() else Health.assess(streams, device(context).copy(wifiName = wifiName), now, listeningSince)
         health.value = result
         notify(context, result)
         follow(context, result, streams, now)
@@ -103,6 +112,7 @@ object Watch {
             Cause.ALARM_VOLUME -> "Alarm volume is zero"
             Cause.TOTAL_SILENCE -> "Do Not Disturb blocks everything"
             Cause.FULL_SCREEN -> "Full-screen alarms are not allowed"
+            Cause.WIFI_NAME -> "Cannot check the home Wi-Fi: allow location all the time and keep it on"
             Cause.BATTERY -> "Battery optimisation may stop the app"
             Cause.BACKGROUND -> "Background use is restricted"
         }
@@ -120,7 +130,7 @@ object Watch {
             Cause.FULL_SCREEN ->
                 if (Build.VERSION.SDK_INT >= 34) Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, own) else null
             Cause.BATTERY -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, own)
-            Cause.BACKGROUND -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, own)
+            Cause.BACKGROUND, Cause.WIFI_NAME -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, own)
             Cause.REFUSED, Cause.BACK_CHANNEL -> null
         }
     }

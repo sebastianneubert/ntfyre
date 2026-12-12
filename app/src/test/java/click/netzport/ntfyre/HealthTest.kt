@@ -84,6 +84,22 @@ class HealthTest {
         assertEquals(1, closed.next(Status.DONE, minutes(5), 0, minutes(15)).stage)
     }
 
+    @Test fun awayFromHomeSilenceIsFine() {
+        val health = assess(Stream("a", false, now - 3_600_000, refused = true, away = true))
+        assertEquals(Level.OK, health.level)
+        assertEquals(listOf("a"), health.away)
+        assertFalse(health.clear)
+    }
+
+    @Test fun homeIsTheNamedWifiOrOneWhoseNameCannotBeRead() {
+        assertFalse(isAway("home", onWifi = true, ssid = "home"))
+        assertFalse(isAway("home", onWifi = true, ssid = null))
+        assertTrue(isAway("home", onWifi = true, ssid = "cafe"))
+        assertTrue(isAway("home", onWifi = false, ssid = null))
+        // No name entered yet: nothing counts as away.
+        assertFalse(isAway("", onWifi = true, ssid = "cafe"))
+    }
+
     @Test fun theWorstReasonDecides() {
         val health = assess(stream(Timing().gone + 1), device = Device(batteryExempt = false, notifications = false))
         assertEquals(Level.BLIND, health.level)

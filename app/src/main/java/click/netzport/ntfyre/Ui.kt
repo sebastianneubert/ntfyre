@@ -1,5 +1,9 @@
 package click.netzport.ntfyre
 
+import androidx.compose.material3.Switch
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.Manifest
 import java.util.UUID
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.AnnotatedString
@@ -247,7 +251,8 @@ private fun Header(topics: Int, connected: Int, health: Health, onStats: () -> U
                     ),
                 )
                 Text(
-                    if (topics == 0) "No topics yet" else "$connected of $topics connected",
+                    if (topics == 0) "No topics yet"
+                    else "$connected of $topics connected" + if (health.away.isEmpty()) "" else " · away from home",
                     style = MaterialTheme.typography.labelMedium,
                     color = Muted,
                 )
@@ -765,6 +770,58 @@ private fun BackChannelSetting(topic: Topic, onChange: (Topic) -> Unit) {
     }
 }
 
+/** For a server that only exists at home: elsewhere, not reaching it is nothing to warn about. */
+@Composable
+private fun HomeWifiSetting(server: String) {
+    val context = LocalContext.current
+    val state by Store.state.collectAsState()
+    val home = state.homeWifi[server]
+    // Permissions are granted elsewhere; bumping this reads them again.
+    var asked by remember { mutableIntStateOf(0) }
+    fun save(name: String?) {
+        Store.update(context) { it.copy(homeWifi = if (name == null) it.homeWifi - server else it.homeWifi + (server to name)) }
+        Watch.evaluate(context)
+    }
+    val background = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        asked++
+        Watch.evaluate(context)
+    }
+    val location = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        asked++
+        if (it[Manifest.permission.ACCESS_FINE_LOCATION] == true) save(Wifi.name(context).orEmpty())
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Only reachable at home", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+            Switch(checked = home != null, onCheckedChange = { on ->
+                when {
+                    !on -> save(null)
+                    Wifi.granted(context, Manifest.permission.ACCESS_FINE_LOCATION) -> save(Wifi.name(context).orEmpty())
+                    else -> location.launch(
+                        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                    )
+                }
+            })
+        }
+        Text(
+            "Away from this Wi-Fi, no connection to ${server.substringAfter("://")} is fine and raises no alarm. " +
+                "Its alerts do not arrive there.",
+            style = MaterialTheme.typography.bodySmall,
+            color = Muted,
+        )
+        if (home != null) {
+            OutlinedTextField(
+                home, { save(it) }, singleLine = true, label = { Text("Name of the home Wi-Fi") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (asked >= 0 && !Wifi.allowedAlways(context)) Button(onClick = {
+                background.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+            }) { Text("Allow location all the time") }
+        }
+    }
+}
+
 /** Color, icon and alarm tone of one topic. Changes apply immediately. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -810,6 +867,7 @@ private fun TopicEditor(topic: Topic, onChange: (Topic) -> Unit, onClose: () -> 
             modifier = Modifier.fillMaxWidth(),
         )
         BackChannelSetting(topic, onChange)
+        HomeWifiSetting(topic.server)
         Text("Alarm tone (priority 5)", style = MaterialTheme.typography.labelLarge)
         Column {
             tones.forEachIndexed { index, (name, _) ->

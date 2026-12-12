@@ -16,6 +16,7 @@ class HeartbeatSimulationTest {
         var network = true
         var backChannelUp = true
         var refused = false
+        var away = false
         var listeningSince = now - 60_000
         private var lastSeen = now
         private var lastSeenBack = now
@@ -27,10 +28,10 @@ class HeartbeatSimulationTest {
         private fun note(what: String) = log.add("%.1f %s".format(java.util.Locale.US, (now - start) / 1000.0, what))
 
         fun look() {
-            if (network && !refused) lastSeen = now
-            if (network && backChannelUp) lastSeenBack = now
+            if (away || (network && !refused)) lastSeen = now
+            if (away || (network && backChannelUp)) lastSeenBack = now
             alert?.let { if (it.status == Status.MUTED && it.mutedUntil <= now) { alert = it.woken(now); note("rings again ${it.priority}") } }
-            val streams = listOf(Stream("t", false, lastSeen, refused), Stream("t", true, lastSeenBack))
+            val streams = listOf(Stream("t", false, lastSeen, refused, away), Stream("t", true, lastSeenBack, away = away))
             health = Health.assess(streams, Device(), now, listeningSince, timing)
             val next = Outage.next(outage, health, streams, alert, now, timing)
             outage = next.outage
@@ -80,6 +81,12 @@ class HeartbeatSimulationTest {
     @Test fun theConnectionComingBackSettlesItAndTheNextOutageStartsAtOne() = assertEquals(
         listOf("1.0 priority 1", "2.0 priority 2", "2.5 closed by itself", "6.4 priority 1"),
         simulate { network = false; run(2.4); network = true; run(3.0); network = false; run(1.2) },
+    )
+
+    @Test fun leavingHomeSettlesItAndComingBackStartsAfresh() = assertEquals(
+        listOf("1.0 priority 1", "1.5 closed by itself", "22.4 priority 1"),
+        // Home again at 21.5 with the server still down: the first step comes a second later, not at once.
+        simulate { network = false; run(1.4); away = true; run(20.0); away = false; run(1.2) },
     )
 
     @Test fun aShortGapGoesUnnoticed() = assertEquals(

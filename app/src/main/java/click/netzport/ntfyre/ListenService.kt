@@ -43,8 +43,11 @@ class ListenService : Service() {
             val before = network
             network = available
             if (before == null || before == available) return
+            // The new network gets the same time to connect as a fresh start.
+            since = System.currentTimeMillis()
             jobs.keys.toList().forEach(::drop)
             follow()
+            Watch.evaluate(this@ListenService)
         }
     }
 

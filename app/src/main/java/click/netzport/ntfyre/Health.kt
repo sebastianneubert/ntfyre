@@ -13,6 +13,7 @@ enum class Cause(val level: Level) {
     BATTERY(Level.DEGRADED),
     BACKGROUND(Level.DEGRADED),
     BACK_CHANNEL(Level.DEGRADED),
+    WIFI_NAME(Level.DEGRADED),
     NOTIFICATIONS_OFF(Level.SILENT),
     CHANNEL_BLOCKED(Level.SILENT),
     ALARM_VOLUME(Level.SILENT),
@@ -34,7 +35,17 @@ data class Timing(
 )
 
 /** One connection: the alerts of a topic, or its back channel. */
-data class Stream(val topic: String, val back: Boolean, val lastSeen: Long, val refused: Boolean = false)
+data class Stream(
+    val topic: String,
+    val back: Boolean,
+    val lastSeen: Long,
+    val refused: Boolean = false,
+    /** Its server is only reachable on a Wi-Fi the phone is not on, so silence is expected. */
+    val away: Boolean = false,
+)
+
+/** [ssid] is null if the name of the current Wi-Fi cannot be read; then assume the worst: at home. */
+fun isAway(home: String, onWifi: Boolean, ssid: String?) = home.isNotBlank() && (!onWifi || (ssid != null && ssid != home))
 
 /** What the phone allows. */
 data class Device(
@@ -45,21 +56,30 @@ data class Device(
     val fullScreen: Boolean = true,
     val batteryExempt: Boolean = true,
     val backgroundFree: Boolean = true,
+    /** False if a home Wi-Fi is set but its name cannot be read. */
+    val wifiName: Boolean = true,
 )
 
 data class Reason(val cause: Cause, val topics: List<String> = emptyList())
 
 /** [fresh] is false as long as a stream has been quiet for a while, even if that is no problem yet. */
-data class Health(val reasons: List<Reason> = emptyList(), val fresh: Boolean = true, val pending: Boolean = false) {
+data class Health(
+    val reasons: List<Reason> = emptyList(),
+    val fresh: Boolean = true,
+    val pending: Boolean = false,
+    /** Topics that are out of reach on purpose. */
+    val away: List<String> = emptyList(),
+) {
     val level: Level get() = reasons.maxOfOrNull { it.cause.level } ?: Level.OK
 
     /** Safe to say that all is quiet. */
-    val clear: Boolean get() = level == Level.OK && fresh
+    val clear: Boolean get() = level == Level.OK && fresh && away.isEmpty()
 
     companion object {
         fun assess(streams: List<Stream>, device: Device, now: Long, listeningSince: Long, timing: Timing = Timing()): Health {
             val starting = now - listeningSince < timing.grace
-            val gone = streams.filter { !it.refused && now - it.lastSeen > timing.gone }
+            val here = streams.filter { !it.away }
+            val gone = here.filter { !it.refused && now - it.lastSeen > timing.gone }
             val judged = if (starting) emptyList() else gone
             fun topics(list: List<Stream>) = list.map { it.topic }.distinct()
             fun reason(cause: Cause, list: List<Stream>) = Reason(cause, topics(list)).takeIf { list.isNotEmpty() }
@@ -67,19 +87,21 @@ data class Health(val reasons: List<Reason> = emptyList(), val fresh: Boolean = 
 
             return Health(
                 reasons = listOfNotNull(
-                    reason(Cause.REFUSED, streams.filter { it.refused && !it.back }),
+                    reason(Cause.REFUSED, here.filter { it.refused && !it.back }),
                     reason(Cause.OFFLINE, judged.filter { !it.back }),
                     reason(Cause.NOTIFICATIONS_OFF, !device.notifications),
                     reason(Cause.CHANNEL_BLOCKED, !device.channels),
                     reason(Cause.ALARM_VOLUME, !device.alarmVolume),
                     reason(Cause.TOTAL_SILENCE, device.totalSilence),
                     reason(Cause.BACK_CHANNEL, judged.filter { it.back }),
+                    reason(Cause.WIFI_NAME, !device.wifiName),
                     reason(Cause.FULL_SCREEN, !device.fullScreen),
                     reason(Cause.BATTERY, !device.batteryExempt),
                     reason(Cause.BACKGROUND, !device.backgroundFree),
                 ),
-                fresh = streams.none { now - it.lastSeen > timing.stale },
+                fresh = here.none { now - it.lastSeen > timing.stale },
                 pending = starting && gone.isNotEmpty(),
+                away = topics(streams.filter { it.away }),
             )
         }
     }
