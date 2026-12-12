@@ -1,0 +1,355 @@
+package click.netzport.ntfyre
+
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+
+enum class Screen(val title: String) {
+    MENU("Settings"),
+    TOPICS("Topics"),
+    GENERAL("General"),
+    MAINTENANCE("Maintenance"),
+    ABOUT("About"),
+    TOPIC(""),
+    LOOK("Color and icon"),
+    TONE("Alarm tone"),
+    BACK_CHANNEL("Back channel"),
+    WIFI("Home Wi-Fi"),
+    HEARTBEAT("Sign of life"),
+}
+
+/** One page of the settings; [topic] is the id of the topic it is about. */
+data class Page(val screen: Screen, val topic: String = "") : java.io.Serializable
+
+/** Full screen over the alerts: a menu, the areas behind it and, below the topics, one topic. */
+@Composable
+fun SettingsScreen(
+    pages: List<Page>,
+    state: State,
+    connected: Set<String>,
+    onNavigate: (List<Page>) -> Unit,
+    onSignIn: (String) -> Unit,
+) {
+    // Keeps the scroll position of a page while another one lies on top of it.
+    val saved = rememberSaveableStateHolder()
+    // How far a back gesture has come; the page gives way under the finger.
+    var backing by remember { mutableFloatStateOf(0f) }
+    PredictiveBackHandler(enabled = pages.isNotEmpty()) { gesture ->
+        try {
+            gesture.collect { backing = it.progress }
+            onNavigate(pages.dropLast(1))
+        } catch (e: CancellationException) {
+            throw e
+        } finally {
+            backing = 0f
+        }
+    }
+    AnimatedContent(
+        targetState = pages,
+        contentKey = { it.lastOrNull() },
+        transitionSpec = {
+            // Same depth: only the topic's id has changed, so nothing should slide.
+            if (targetState.size == initialState.size) fadeIn() togetherWith fadeOut()
+            else if (targetState.size > initialState.size) slideInHorizontally { it / 4 } + fadeIn() togetherWith fadeOut()
+            else fadeIn() togetherWith slideOutHorizontally { it / 4 } + fadeOut()
+        },
+        label = "settings",
+    ) { shown ->
+        val page = shown.lastOrNull()
+        if (page == null) Box(Modifier.fillMaxSize())
+        else saved.SaveableStateProvider("${page.screen} ${page.topic}") {
+            Box(
+                Modifier.graphicsLayer {
+                    val scale = 1f - 0.08f * backing
+                    scaleX = scale
+                    scaleY = scale
+                },
+            ) {
+                SettingsPage(
+                    page, state, connected,
+                    onBack = { onNavigate(shown.dropLast(1)) },
+                    onOpen = { onNavigate(shown + it) },
+                    // The pages know their topic by its id, which changes with a move.
+                    onMoved = { old, new -> onNavigate(shown.map { if (it.topic == old) it.copy(topic = new) else it }) },
+                    onSignIn = onSignIn,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsPage(
+    page: Page,
+    state: State,
+    connected: Set<String>,
+    onBack: () -> Unit,
+    onOpen: (Page) -> Unit,
+    onMoved: (String, String) -> Unit,
+    onSignIn: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val topic = state.topics.find { it.id == page.topic }
+    val bar = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    var adding by rememberSaveable { mutableStateOf(false) }
+    fun change(change: (List<Topic>) -> List<Topic>) {
+        Store.update(context) { it.copy(topics = change(it.topics)) }
+        ListenService.sync(context)
+    }
+    fun save(next: Topic) = change { list -> list.map { if (it.id == next.id) next else it } }
+
+    Scaffold(
+        modifier = Modifier.nestedScroll(bar.nestedScrollConnection),
+        containerColor = Ink,
+        topBar = {
+            LargeTopAppBar(
+                title = { Text(if (page.screen == Screen.TOPIC) topic?.shownName.orEmpty() else page.screen.title) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(painterResource(R.drawable.sym_arrow_back), "Back") }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Ink, scrolledContainerColor = Panel),
+                scrollBehavior = bar,
+            )
+        },
+        floatingActionButton = {
+            if (page.screen == Screen.TOPICS) ExtendedFloatingActionButton(
+                onClick = { adding = true },
+                icon = { Icon(painterResource(R.drawable.sym_add), null) },
+                text = { Text("Add topic") },
+                containerColor = Accent,
+                contentColor = Color.White,
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            when (page.screen) {
+                Screen.MENU -> Menu(state, onOpen)
+                Screen.TOPICS -> TopicList(state, connected, { onOpen(Page(Screen.TOPIC, it.id)) }, onSignIn)
+                Screen.GENERAL -> General(state)
+                Screen.MAINTENANCE -> Maintenance(state)
+                Screen.ABOUT -> About()
+                Screen.TOPIC -> if (topic != null) TopicOverview(
+                    topic, state, connected,
+                    onOpen = { onOpen(Page(it, topic.id)) },
+                    onChange = ::save,
+                    onMove = { server, name ->
+                        Alerts.move(context, topic.id, server, name)
+                        onMoved(topic.id, topicId(server, name))
+                    },
+                    onSignIn = onSignIn,
+                    onRemove = {
+                        onBack()
+                        change { list -> list.filterNot { it.id == topic.id } }
+                    },
+                )
+                Screen.LOOK -> if (topic != null) Look(topic, ::save)
+                Screen.TONE -> if (topic != null) Tone(topic, ::save)
+                Screen.BACK_CHANNEL -> if (topic != null) Inset { BackChannelSetting(topic, ::save) }
+                Screen.WIFI -> if (topic != null) Inset { HomeWifiSetting(topic.server) }
+                Screen.HEARTBEAT -> if (topic != null) Inset { HeartbeatSetting(topic, ::save) }
+            }
+        }
+    }
+    if (adding) AddTopic(state, onDismiss = { adding = false }) { server, name ->
+        val seed = name.hashCode().mod(1000)
+        change { it + Topic(server, name, seed.mod(palette.size), DEFAULT_ICON, System.currentTimeMillis() / 1000) }
+        adding = false
+    }
+}
+
+@Composable
+private fun Menu(state: State, onOpen: (Page) -> Unit) {
+    Group {
+        Entry("General", "Your name and default server", R.drawable.sym_tune, Color(0xFF8B5CF6)) { onOpen(Page(Screen.GENERAL)) }
+        val count = state.topics.size
+        Entry(
+            "Topics", if (count == 0) "None yet" else "$count subscribed",
+            R.drawable.sym_notifications_active, Color(0xFF3B82F6),
+        ) { onOpen(Page(Screen.TOPICS)) }
+        Entry("Maintenance", "Statistics, closed messages, test", R.drawable.sym_build, Color(0xFF14B8A6)) {
+            onOpen(Page(Screen.MAINTENANCE))
+        }
+    }
+    Group {
+        Entry("About Ntfyre", "Version, privacy, license", R.drawable.ic_bell, Color(0xFF475569)) { onOpen(Page(Screen.ABOUT)) }
+    }
+}
+
+@Composable
+private fun General(state: State) {
+    val context = LocalContext.current
+    val server = serverUrl(state.defaultServer)
+    Inset {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            OutlinedTextField(
+                value = state.name,
+                onValueChange = { name -> Store.update(context) { it.copy(name = name.take(40)) } },
+                label = { Text("Your name in all topics") },
+                placeholder = { Text(state.copy(name = "").userName()) },
+                supportingText = { Text("Shown to others when you acknowledge an alert.") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = state.defaultServer,
+                onValueChange = { typed -> Store.update(context) { it.copy(defaultServer = typed.trim()) } },
+                label = { Text("Default server") },
+                placeholder = { Text("ntfy.sh") },
+                supportingText = {
+                    Text(if (server == null) "Not a server address." else "For new topics given by name alone. Existing ones stay.")
+                },
+                isError = server == null,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                    keyboardType = KeyboardType.Uri,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+/** Sends [testMessages] to one topic, the way any sender would. */
+@Composable
+private fun SendTest(topics: List<Topic>, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var chosen by rememberSaveable { mutableStateOf(topics.firstOrNull()?.id.orEmpty()) }
+    var sending by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<String?>(null) }
+    val topic = topics.find { it.id == chosen }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Send test messages") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Everyone subscribed to the topic gets them.", style = MaterialTheme.typography.bodyMedium)
+                topics.forEach {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .selectable(it.id == chosen, enabled = !sending, role = Role.RadioButton) {
+                                chosen = it.id
+                                result = null
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        RadioButton(selected = it.id == chosen, onClick = null)
+                        Text(it.shownName)
+                    }
+                }
+                result?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Muted) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = topic != null && !sending,
+                onClick = {
+                    val to = topic ?: return@TextButton
+                    sending = true
+                    result = null
+                    scope.launch {
+                        // Stop at the first refusal: the others would fare no better.
+                        val failed = withContext(Dispatchers.IO) {
+                            testMessages.firstNotNullOfOrNull { message ->
+                                val code = BackChannel.post(
+                                    to.server, to.name, message.text,
+                                    mapOf("Title" to message.title, "Priority" to "${message.priority}"),
+                                )
+                                if (code == 200) null else code ?: 0
+                            }
+                        }
+                        sending = false
+                        result = when {
+                            failed == null -> "Sent."
+                            failed == 0 -> "Server not reachable."
+                            needsLogin(failed) -> "No write access ($failed)."
+                            else -> "Server answered $failed."
+                        }
+                    }
+                },
+            ) { Text(if (sending) "Sending …" else "Send") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+/** Clearing out what has piled up. Both ask first. */
+@Composable
+private fun Maintenance(state: State) {
+    val context = LocalContext.current
+    var reset by rememberSaveable { mutableStateOf(false) }
+    var clean by rememberSaveable { mutableStateOf(false) }
+    var testing by rememberSaveable { mutableStateOf(false) }
+    val closed = state.alerts.count { it.status == Status.DONE }
+    Group {
+        Entry("Reset stats", "History and response times start again", R.drawable.sym_bar_chart) { reset = true }
+        Entry(
+            "Clean closed messages",
+            if (closed == 0) "Nothing to clean" else "$closed closed",
+            R.drawable.sym_check_circle,
+            modifier = Modifier.alpha(if (closed == 0) 0.5f else 1f),
+            onClick = if (closed == 0) null else ({ clean = true }),
+        )
+    }
+    Group {
+        val none = state.topics.isEmpty()
+        Entry(
+            "Send test messages",
+            if (none) "Add a topic first" else "Three messages, priority 2 to 4",
+            R.drawable.sym_bolt,
+            modifier = Modifier.alpha(if (none) 0.5f else 1f),
+            onClick = if (none) null else ({ testing = true }),
+        )
+    }
+    if (testing) SendTest(state.topics) { testing = false }
+    if (reset) Confirm(
+        "Reset stats?",
+        "History and response times start again. Alerts and topics stay.",
+        action = "Reset",
+        onDismiss = { reset = false },
+        onConfirm = { Alerts.resetStats(context) },
+    )
+    if (clean) Confirm(
+        "Clean $closed closed ${if (closed == 1) "message" else "messages"}?",
+        "They are deleted and no longer count in the response times. Alerts muted forever stay.",
+        action = "Clean",
+        onDismiss = { clean = false },
+        onConfirm = { Alerts.cleanClosed(context) },
+    )
+}

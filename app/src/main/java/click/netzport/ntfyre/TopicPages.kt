@@ -1,0 +1,337 @@
+package click.netzport.ntfyre
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+
+@Composable
+private fun connection(topic: Topic, connected: Set<String>): String {
+    val errors by ListenService.errors.collectAsState()
+    return when {
+        topic.id in connected -> "connected"
+        needsLogin(errors[topic.id]) -> "login required"
+        errors[topic.id] != null -> "server error ${errors[topic.id]}"
+        else -> "connecting …"
+    }
+}
+
+/** For a row whose server refuses the login; null otherwise. */
+private fun signInButton(status: Int?, onClick: () -> Unit): (@Composable () -> Unit)? =
+    if (needsLogin(status)) ({ Button(onClick = onClick) { Text("Sign in") } }) else null
+
+@Composable
+fun TopicList(state: State, connected: Set<String>, onOpen: (Topic) -> Unit, onSignIn: (String) -> Unit) {
+    if (state.topics.isEmpty()) {
+        Text("No topics yet.", Modifier.fillMaxWidth().padding(16.dp), color = Muted)
+        return
+    }
+    val errors by ListenService.errors.collectAsState()
+    Group {
+        state.topics.forEach { topic ->
+            Entry(
+                topic.shownName,
+                listOfNotNull(
+                    "${hostOf(topic.server)}/${topic.name}".takeIf { topic.label.isNotEmpty() } ?: hostOf(topic.server),
+                    connection(topic, connected),
+                ).joinToString(" · "),
+                leading = { Badge(topic) },
+                trailing = signInButton(errors[topic.id]) { onSignIn(topic.server) },
+            ) { onOpen(topic) }
+        }
+    }
+}
+
+/** Everything about one topic at a glance; each row leads to its own page. */
+@Composable
+fun TopicOverview(
+    topic: Topic,
+    state: State,
+    connected: Set<String>,
+    onOpen: (Screen) -> Unit,
+    onChange: (Topic) -> Unit,
+    onMove: (String, String) -> Unit,
+    onSignIn: (String) -> Unit,
+    onRemove: () -> Unit,
+) {
+    val errors by ListenService.errors.collectAsState()
+    var naming by rememberSaveable { mutableStateOf(false) }
+    var removing by rememberSaveable { mutableStateOf(false) }
+    var renaming by rememberSaveable { mutableStateOf(false) }
+    var moving by rememberSaveable { mutableStateOf(false) }
+    Group("Channel") {
+        Entry(
+            "Display name", topic.label.ifEmpty { "Same as the topic" }, leading = { Badge(topic) },
+        ) { renaming = true }
+        Entry(
+            "Server and topic", "${hostOf(topic.server)}/${topic.name} · ${connection(topic, connected)}",
+            R.drawable.sym_dns,
+            trailing = signInButton(errors[topic.id]) { onSignIn(topic.server) },
+        ) { moving = true }
+    }
+    if (renaming) Rename(topic, onDismiss = { renaming = false }) { onChange(topic.copy(label = it)) }
+    if (moving) Move(topic, state, onDismiss = { moving = false }, onMove = onMove)
+    Group("Look and sound") {
+        Entry("Color and icon", icon = icons.pick(topic.symbol), color = Color(palette.pick(topic.color))) { onOpen(Screen.LOOK) }
+        Entry("Alarm tone", "${tones.pick(topic.tone).first} · priority 5", R.drawable.sym_notifications_active) { onOpen(Screen.TONE) }
+    }
+    Group("Delivery") {
+        Entry(
+            "Back channel",
+            if (topic.ackTopic.isEmpty()) "Off" else "On ${hostOf(topic.ackHost)}",
+            R.drawable.sym_undo,
+        ) { onOpen(Screen.BACK_CHANNEL) }
+        Entry(
+            "Sign of life",
+            when (val minutes = topic.beatEvery) {
+                0 -> "Off"
+                60 -> "Every hour"
+                1440 -> "Every 24 hours"
+                else -> "Every $minutes minutes"
+            },
+            R.drawable.sym_monitor_heart,
+        ) { onOpen(Screen.HEARTBEAT) }
+        val possible = homeWifiPossible(topic.server)
+        Entry(
+            "Home Wi-Fi",
+            if (!possible) "Only for your own server"
+            else state.homeWifi[topic.server]?.let { "Only reachable on ${it.ifEmpty { "(no name)" }}" } ?: "Off",
+            R.drawable.sym_wifi,
+            modifier = Modifier.alpha(if (possible) 1f else 0.5f),
+            onClick = if (possible) ({ onOpen(Screen.WIFI) }) else null,
+        )
+    }
+    Group("Identity") {
+        Entry("Your name in this topic", state.userName(topic), R.drawable.sym_front_hand) { naming = true }
+    }
+    Group {
+        Entry("Remove topic", titleColor = MaterialTheme.colorScheme.error) { removing = true }
+    }
+    if (naming) {
+        var name by rememberSaveable { mutableStateOf(topic.myName) }
+        AlertDialog(
+            onDismissRequest = { naming = false },
+            title = { Text("Your name in this topic") },
+            text = {
+                OutlinedTextField(
+                    name, { name = it.take(40) }, singleLine = true,
+                    placeholder = { Text(state.userName(topic.copy(myName = ""))) },
+                    supportingText = { Text("Empty uses your general name.") },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    naming = false
+                    onChange(topic.copy(myName = name))
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { naming = false }) { Text("Cancel") } },
+        )
+    }
+    if (removing) Confirm(
+        "Remove ${topic.shownName}?",
+        "Its alerts no longer arrive on this phone.",
+        action = "Remove",
+        onDismiss = { removing = false },
+        onConfirm = onRemove,
+    )
+}
+
+@Composable
+private fun Rename(topic: Topic, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var label by rememberSaveable { mutableStateOf(topic.label) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Display name") },
+        text = {
+            OutlinedTextField(
+                label, { label = it.take(40) }, singleLine = true,
+                placeholder = { Text(topic.name) },
+                supportingText = { Text("Only on this phone. Empty shows the topic.") },
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onDismiss()
+                onSave(label.trim())
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun Move(topic: Topic, state: State, onDismiss: () -> Unit, onMove: (String, String) -> Unit) {
+    var server by rememberSaveable { mutableStateOf(hostOf(topic.server)) }
+    var name by rememberSaveable { mutableStateOf(topic.name) }
+    val url = serverUrl(server)
+    val valid = url != null && isTopicName(name)
+    val changed = valid && topicId(url!!, name) != topic.id
+    val problem = when {
+        !valid -> "Not a valid server or topic."
+        !changed -> null
+        state.topics.any { it.id == topicId(url!!, name) } -> "Already subscribed."
+        state.isBackChannel(url!!, name) -> "That is a back channel."
+        else -> null
+    }
+    val plain = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Server and topic") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    server, { server = it.trim() }, singleLine = true, label = { Text("Server") },
+                    placeholder = { Text("ntfy.sh") }, isError = url == null,
+                    keyboardOptions = plain.copy(keyboardType = KeyboardType.Uri),
+                )
+                OutlinedTextField(
+                    name, { name = it.trim() }, singleLine = true, label = { Text("Topic") },
+                    keyboardOptions = plain,
+                )
+                Text(
+                    when {
+                        problem != null -> problem
+                        topic.losesBackChannel(url!!) -> "Alerts stay. The back channel is on the old server and is switched off."
+                        else -> "Alerts stay. New ones come from here."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (problem != null) MaterialTheme.colorScheme.error else Muted,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = changed && problem == null, onClick = {
+                onDismiss()
+                onMove(url!!, name)
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun Look(topic: Topic, onChange: (Topic) -> Unit) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(96.dp).clip(CircleShape).background(Color(palette.pick(topic.color))), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icons.pick(topic.symbol)), null, Modifier.size(48.dp), tint = Color.White)
+        }
+    }
+    Group("Color") {
+        FlowRow(
+            Modifier.fillMaxWidth().background(Panel).padding(horizontal = 16.dp, vertical = 8.dp),
+            maxItemsInEachRow = 5,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            rainbow.forEach { index ->
+                val selected = index == topic.color.mod(palette.size)
+                // The circle is small, the area to tap is not.
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape)
+                        .selectable(selected, role = Role.RadioButton) { onChange(topic.copy(color = index)) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier.size(32.dp).clip(CircleShape).background(Color(palette[index]))
+                            .border(if (selected) 3.dp else 0.dp, if (selected) Scheme.onSurface else Color.Transparent, CircleShape),
+                    )
+                }
+            }
+        }
+    }
+    Group("Icon") {
+        FlowRow(Modifier.fillMaxWidth().background(Panel).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            iconOrder.forEach { index ->
+                val icon = icons[index]
+                val selected = index == topic.symbol.mod(icons.size)
+                FilledIconToggleButton(checked = selected, onCheckedChange = { onChange(topic.copy(symbol = index)) }) {
+                    Icon(painterResource(icon), null)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun Tone(topic: Topic, onChange: (Topic) -> Unit) {
+    val context = LocalContext.current
+    DisposableEffect(Unit) { onDispose { Siren.stopPreview() } }
+    Text("Rings for priority 5, also in Do Not Disturb.", Modifier.padding(horizontal = 16.dp), color = Muted)
+    Group {
+        tones.forEachIndexed { index, (name, _) ->
+            val selected = index == topic.tone.mod(tones.size)
+            Entry(
+                name,
+                leading = { RadioButton(selected = selected, onClick = null) },
+                modifier = Modifier.selectable(selected, role = Role.RadioButton) {
+                    onChange(topic.copy(tone = index))
+                    Siren.preview(context, index)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+fun AddTopic(state: State, onDismiss: () -> Unit, onAdd: (String, String) -> Unit) {
+    var input by rememberSaveable { mutableStateOf("") }
+    val defaultServer = state.defaultServer
+    val parsed = parseTopic(input, defaultServer)
+    val problem = parsed?.let { (server, name) ->
+        when {
+            state.topics.any { it.id == topicId(server, name) } -> "Already subscribed."
+            state.isBackChannel(server, name) -> "That is a back channel."
+            else -> null
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add topic") },
+        text = {
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                label = { Text("Topic or https://server/topic") },
+                // Say where it goes: a name alone does not show the server.
+                supportingText = {
+                    Text(
+                        when {
+                            problem != null -> problem
+                            parsed != null -> "On ${hostOf(parsed.first)}"
+                            serverUrl(defaultServer) == null -> "The default server is not a valid address."
+                            else -> "A name alone goes to ${hostOf(serverUrl(defaultServer)!!)}"
+                        },
+                    )
+                },
+                isError = problem != null,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                    keyboardType = KeyboardType.Uri,
+                ),
+            )
+        },
+        confirmButton = {
+            TextButton(enabled = parsed != null && problem == null, onClick = { onAdd(parsed!!.first, parsed.second) }) { Text("Subscribe") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}

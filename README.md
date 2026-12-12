@@ -42,7 +42,7 @@ or use your own server.
 ## Working with others
 
 "Ack" tells the others that you are on it. For that the app needs a second topic it can write to.
-Open the topic under "Topics" and switch on the back channel. Everyone who uses the same one sees who
+Open the topic under "Settings", "Topics" and switch on "Back channel". Everyone who uses the same one sees who
 has the alert, can take it over, and can see when it is handed back.
 
 It can live on your own server or on ntfy.sh. On ntfy.sh the app makes up a name nobody will guess;
@@ -60,7 +60,7 @@ app has been force-stopped.
 With a back channel it also tests the way there and back: a silent message every hour (24 a day, which
 counts towards the limit of ntfy.sh).
 
-To check the whole way from your monitoring to the phone, set "Expect a sign of life" in the topic and
+To check the whole way from your monitoring to the phone, set "Sign of life" in the topic and
 let the monitoring send one regularly:
 
     curl -H "Tags: heartbeat" -H "Priority: 1" -d alive ntfy.sh/your-topic
@@ -71,7 +71,7 @@ These messages raise no alert. If none arrives for twice the chosen time, the ap
 If nothing gets through, it raises an alert about that and turns it up every ten minutes: quiet at
 first, the siren after fifty. Acknowledge or mute it to make it wait.
 
-For a server that only exists in your home network, switch on "Only reachable at home" in the topic.
+For a server of your own that only exists in your home network (not ntfy.sh), switch on "Only reachable at home" under "Home Wi-Fi" in the topic.
 Away from that Wi-Fi the app stays calm. Android hands out Wi-Fi names only with the location
 permission, set to "all the time".
 

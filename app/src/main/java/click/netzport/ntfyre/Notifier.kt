@@ -28,7 +28,8 @@ object Notifier {
         ))
     }
 
-    fun show(context: Context, alert: Alert, silent: Boolean = false) {
+    /** [alarm] false shows a priority 5 alert without siren and alarm screen. */
+    fun show(context: Context, alert: Alert, silent: Boolean = false, alarm: Boolean = true) {
         val channel = when (alert.priority) {
             5 -> "siren"
             4 -> "high"
@@ -40,7 +41,7 @@ object Notifier {
             context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
         // Ringing starts first, so that the alarm screen finds the alert.
-        if (alert.priority == 5) Siren.start(context, alert.key, topic?.tone ?: 0)
+        if (alert.priority == 5 && alarm) Siren.start(context, alert.key, topic?.tone ?: 0)
         val alarmScreen = PendingIntent.getActivity(
             context, 1, Intent(context, AlarmActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
@@ -49,7 +50,7 @@ object Notifier {
             .setColor(palette.pick(topic?.color ?: 0).toInt())
             .setContentTitle(if (alert.count > 1) "${alert.title} (${alert.count}×)" else alert.title)
             .setContentText(alert.message)
-            .setSubText(topic?.name)
+            .setSubText(topic?.shownName)
             .setGroup(alert.topicId)
             .setSilent(silent)
             .setStyle(NotificationCompat.BigTextStyle().bigText(alert.message))
@@ -63,7 +64,7 @@ object Notifier {
                 if (alert.priority == 5) {
                     // As an alarm it passes Do Not Disturb and may take over a locked or dark screen.
                     setCategory(NotificationCompat.CATEGORY_ALARM)
-                    setFullScreenIntent(alarmScreen, true)
+                    if (alarm) setFullScreenIntent(alarmScreen, true)
                 }
             }
             .build()
@@ -81,7 +82,7 @@ object Notifier {
         val summary = NotificationCompat.Builder(context, channel)
             .setSmallIcon(icons.pick(topic?.symbol ?: 0))
             .setColor(palette.pick(topic?.color ?: 0).toInt())
-            .setContentTitle(topic?.name ?: "Ntfyre")
+            .setContentTitle(topic?.shownName ?: "Ntfyre")
             .setContentText(
                 if (Flood.silenced(state.history.filter { it.topicId == topicId }, System.currentTimeMillis()).isNotEmpty())
                     "${open.size} open • flood protection active"
@@ -97,6 +98,8 @@ object Notifier {
             .build()
         manager(context).notify(topicId, SUMMARY, summary)
     }
+
+    fun cancelSummary(context: Context, topicId: String) = manager(context).cancel(topicId, SUMMARY)
 
     fun cancel(context: Context, key: String) {
         Siren.stop(key)

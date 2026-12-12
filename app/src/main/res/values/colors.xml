@@ -1,3 +1,5 @@
 <resources>
     <color name="ink">#0F1117</color>
+    <color name="flame_start">#FFFFC23D</color>
+    <color name="flame_end">#FFFF4D7D</color>
 </resources>

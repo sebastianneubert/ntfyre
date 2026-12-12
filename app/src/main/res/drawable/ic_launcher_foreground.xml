@@ -3,7 +3,7 @@
     <path android:pathData="M55,23C56,34 65,39 71,46C76,52 79,57 79,63C79,76 68,85 54,85C40,85 29,76 29,63C29,55 33,48 39,43C39,49 41,53 45,54C43,42 47,31 55,23Z">
         <aapt:attr name="android:fillColor">
             <gradient android:type="linear" android:startX="36" android:startY="30" android:endX="72" android:endY="84"
-                android:startColor="#FFFFC23D" android:endColor="#FFFF4D7D" />
+                android:startColor="@color/flame_start" android:endColor="@color/flame_end" />
         </aapt:attr>
     </path>
     <path android:fillColor="#FFFFFF" android:pathData="M54 80.18a3.43 3.43 0 0 0 3.43 -3.43h-6.86a3.43 3.43 0 0 0 3.43 3.43zM64.3 69.88v-8.58c0 -5.28 -2.77 -9.64 -7.72 -10.82v-1.19a2.57 2.57 0 0 0 -5.15 0v1.19c-4.95 1.19 -7.72 5.54 -7.72 10.82v8.58l-3.43 3.43v1.72h27.46v-1.72z" />

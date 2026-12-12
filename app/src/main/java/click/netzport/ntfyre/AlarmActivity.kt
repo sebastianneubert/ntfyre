@@ -85,7 +85,7 @@ private fun Alarm(onFinished: () -> Unit) {
                     Box(Modifier.size(112.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
                         Icon(painterResource(icons.pick(topic?.symbol ?: 0)), null, Modifier.size(60.dp), tint = color)
                     }
-                    Text(topic?.name.orEmpty(), color = Color.White.copy(alpha = 0.7f))
+                    Text(topic?.shownName.orEmpty(), color = Color.White.copy(alpha = 0.7f))
                     Text(alert.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                     Text(alert.message, textAlign = TextAlign.Center, maxLines = 6, overflow = TextOverflow.Ellipsis)
                     if (ringing.size > 1) Text("${ringing.size - 1} more ringing", color = Color.White.copy(alpha = 0.7f))

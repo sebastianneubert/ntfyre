@@ -126,7 +126,7 @@ object Watch {
     }
 
     fun text(reason: Reason): String {
-        val names = reason.topics.joinToString { id -> Store.state.value.topics.find { it.id == id }?.name ?: id }
+        val names = reason.topics.joinToString { id -> Store.state.value.topics.find { it.id == id }?.shownName ?: id }
         return when (reason.cause) {
             Cause.SENDER_QUIET -> "No sign of life from: $names"
             Cause.OFFLINE -> "No connection for over 5 minutes: $names"
@@ -213,7 +213,7 @@ object Watch {
         next.raise?.let { priority ->
             val blind = health.reasons.filter { it.cause.level == Level.BLIND }
             val names = blind.flatMap { it.topics }.distinct()
-                .joinToString { id -> Store.state.value.topics.find { it.id == id }?.name ?: id }
+                .joinToString { id -> Store.state.value.topics.find { it.id == id }?.shownName ?: id }
             val refused = if (blind.any { it.cause == Cause.REFUSED }) " The server refuses the login." else ""
             val quiet = blind.all { it.cause == Cause.SENDER_QUIET }
             // A quiet sender has been quiet since its last sign of life, not just since we noticed.
