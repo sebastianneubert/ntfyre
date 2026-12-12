@@ -73,6 +73,7 @@ object Alerts {
             )
         }
         ring?.let { Notifier.show(context, it, silent) }
+        BackChannel.apply(context, key)
     }
 
     /** Acknowledge: tell the others over the back channel. */
