@@ -1,6 +1,15 @@
 package click.netzport.ntfyre
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.VolumeProvider
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
@@ -25,6 +34,7 @@ object Siren {
     fun start(context: Context, key: String, tone: Int) {
         ringing += key
         if (player != null) return
+        watchKeys(context.applicationContext)
         val app = context.applicationContext
         vibrator = app.getSystemService(VibratorManager::class.java).defaultVibrator
         vibrator?.vibrate(
@@ -65,6 +75,52 @@ object Siren {
         preview = null
     }
 
+    private const val KEY_MUTE_MILLIS = 5 * 60_000L
+    private val main = Handler(Looper.getMainLooper())
+    private var session: MediaSession? = null
+    private var screen: Pair<Context, BroadcastReceiver>? = null
+
+    /**
+     * Android gives apps in the background no key events. Volume keys reach a media session
+     * with its own volume; the power button only shows as the screen turning on or off.
+     */
+    private fun watchKeys(context: Context) {
+        val started = SystemClock.elapsedRealtime()
+        val wasOn = context.getSystemService(PowerManager::class.java).isInteractive
+        // Only the change the button would cause, so that a screen timing out is not a key press.
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) {
+                // The notification itself may light up the screen right at the start.
+                if (SystemClock.elapsedRealtime() - started > 2_000) keyPressed(context)
+            }
+        }
+        context.registerReceiver(receiver, IntentFilter(if (wasOn) Intent.ACTION_SCREEN_OFF else Intent.ACTION_SCREEN_ON))
+        screen = context to receiver
+
+        session = MediaSession(context, "Ntfyre").apply {
+            setPlaybackState(PlaybackState.Builder().setState(PlaybackState.STATE_PLAYING, 0, 1f).build())
+            setPlaybackToRemote(object : VolumeProvider(VOLUME_CONTROL_RELATIVE, 2, 1) {
+                override fun onAdjustVolume(direction: Int) {
+                    if (direction != 0) main.post { keyPressed(context) }
+                }
+            })
+            isActive = true
+        }
+    }
+
+    private fun unwatchKeys() {
+        screen?.let { (context, receiver) -> context.unregisterReceiver(receiver) }
+        screen = null
+        session?.release()
+        session = null
+    }
+
+    private fun keyPressed(context: Context) {
+        val keys = synchronized(this) { ringing.toList() }
+        val until = System.currentTimeMillis() + KEY_MUTE_MILLIS
+        keys.forEach { Alerts.mute(context, it, until) }
+    }
+
     private fun uri(context: Context, tone: Int) =
         Uri.parse("android.resource://${context.packageName}/${tones.pick(tone).second}")
 
@@ -74,6 +130,7 @@ object Siren {
         if (ringing.isNotEmpty()) return
         player?.release()
         player = null
+        unwatchKeys()
         vibrator?.cancel()
         vibrator = null
     }

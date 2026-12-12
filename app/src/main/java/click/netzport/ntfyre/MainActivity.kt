@@ -8,6 +8,9 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -46,4 +49,10 @@ fun ago(time: Long): String {
         minutes < 1440 -> "${minutes / 60} h ago"
         else -> "${minutes / 1440} d ago"
     }
+}
+
+fun clock(time: Long): String {
+    val day = SimpleDateFormat("yyyyDDD", Locale.US)
+    val pattern = if (day.format(Date(time)) == day.format(Date())) "HH:mm" else "EEE HH:mm"
+    return SimpleDateFormat(pattern, Locale.US).format(Date(time))
 }

@@ -6,8 +6,13 @@ import android.content.Intent
 
 class ActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val key = intent.data?.schemeSpecificPart ?: return
         Store.load(context)
+        if (intent.action == "wake") {
+            Notifier.createChannels(context)
+            Alerts.wake(context)
+            return
+        }
+        val key = intent.data?.schemeSpecificPart ?: return
         when (intent.action) {
             "work" -> Alerts.work(context, key)
             "done" -> Alerts.done(context, key)

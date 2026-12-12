@@ -31,6 +31,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
+/** The list an alert is shown in. */
+private val Alert.tab
+    get() = when {
+        status != Status.MUTED -> status
+        mutedUntil == FOREVER -> Status.DONE
+        else -> Status.WORKING
+    }
+
 private class Tab(val label: String, val status: Status, val icon: Int)
 
 private val tabs = listOf(
@@ -56,9 +64,7 @@ fun App() {
         LaunchedEffect(refused) { if (refused.isNotEmpty()) signIn = refused.first() }
         val wanted = tabs[tab].status
         val time = now()
-        val shown = state.alerts.filter {
-            it.status == wanted || (wanted == Status.DONE && it.status == Status.MUTED)
-        }.sortedWith(compareByDescending<Alert> { if (wanted == Status.OPEN) it.priority else 0 }.thenByDescending { it.time })
+        val shown = state.alerts.filter { it.tab == wanted }.sortedWith(compareByDescending<Alert> { if (wanted == Status.OPEN) it.priority else 0 }.thenByDescending { it.time })
 
         Box(Modifier.fillMaxSize().background(Ink)) {
             Backdrop()
@@ -169,7 +175,7 @@ private fun Dock(selected: Int, alerts: List<Alert>, modifier: Modifier, onSelec
     ) {
         tabs.forEachIndexed { index, tab ->
             val active = index == selected
-            val count = if (tab.status == Status.DONE) 0 else alerts.count { it.status == tab.status }
+            val count = if (tab.status == Status.DONE) 0 else alerts.count { it.tab == tab.status }
             Column(
                 Modifier.weight(1f).clip(CircleShape)
                     .background(if (active) Scheme.primaryContainer else Color.Transparent)
@@ -218,7 +224,11 @@ private fun AlertCard(alert: Alert, topic: Topic?) {
                         topic?.name, ago(alert.time),
                         "${alert.count}×".takeIf { alert.count > 1 },
                         "reopened".takeIf { alert.reopened && alert.status != Status.DONE },
-                        "muted".takeIf { alert.status == Status.MUTED },
+                        when {
+                        alert.status != Status.MUTED -> null
+                        alert.mutedUntil == FOREVER -> "muted forever"
+                        else -> "muted until " + clock(alert.mutedUntil)
+                    },
                         "urgent".takeIf { alert.priority >= 4 },
                     ).joinToString(" • "),
                     style = MaterialTheme.typography.bodyMedium,
@@ -240,9 +250,9 @@ private fun AlertCard(alert: Alert, topic: Topic?) {
                     MuteMenu(menu, onDismiss = { menu = false }) { Alerts.mute(context, alert.key, it) }
                 }
             }
+            if (alert.status == Status.MUTED) Pill("Unmute") { Alerts.reopen(context, alert.key) }
             Spacer(Modifier.weight(1f))
-            if (quiet) Pill("Reopen") { Alerts.reopen(context, alert.key) }
-            else Pill("Close", primary = alert.status == Status.WORKING, icon = R.drawable.sym_check) {
+            if (alert.tab != Status.DONE) Pill("Close", primary = alert.status == Status.WORKING, icon = R.drawable.sym_check) {
                 Alerts.done(context, alert.key)
             }
         }
@@ -253,6 +263,8 @@ private fun AlertCard(alert: Alert, topic: Topic?) {
 private fun MuteMenu(expanded: Boolean, onDismiss: () -> Unit, onMute: (Long) -> Unit) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         listOf(
+            "5 min" to { System.currentTimeMillis() + 5 * 60_000 },
+            "30 min" to { System.currentTimeMillis() + 30 * 60_000 },
             "1 hour" to { System.currentTimeMillis() + 3_600_000 },
             "Until tomorrow 8:00" to { Alerts.tomorrowMorning() },
             "Forever" to { FOREVER },

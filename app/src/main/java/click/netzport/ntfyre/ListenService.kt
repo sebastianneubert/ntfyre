@@ -38,6 +38,7 @@ class ListenService : Service() {
             .build()
         startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
 
+        Alerts.wake(this)
         val state = Store.state.value
         // A job is identified by topic and login, so that a new login reconnects at once.
         val wanted = state.topics.associateBy { it.id + " " + state.logins[it.server].hashCode() }

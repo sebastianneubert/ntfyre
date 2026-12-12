@@ -1,6 +1,9 @@
 package click.netzport.ntfyre
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import org.json.JSONObject
 import java.util.Calendar
 
@@ -67,10 +70,43 @@ object Alerts {
     fun work(context: Context, key: String) = set(context, key, Status.WORKING, 0)
     fun done(context: Context, key: String) = set(context, key, Status.DONE, 0)
     fun reopen(context: Context, key: String) = set(context, key, Status.OPEN, 0)
-    fun mute(context: Context, key: String, until: Long) = set(context, key, Status.MUTED, until)
+    fun mute(context: Context, key: String, until: Long) {
+        set(context, key, Status.MUTED, until)
+        schedule(context)
+    }
+
+    /** Brings back every alert whose mute has run out. Only the most urgent one makes a sound. */
+    fun wake(context: Context) {
+        Store.load(context)
+        val now = System.currentTimeMillis()
+        var due = emptyList<Alert>()
+        Store.update(context) { state ->
+            due = state.alerts.filter { it.status == Status.MUTED && it.mutedUntil <= now }
+                .sortedByDescending { it.priority }
+                .map { it.copy(status = Status.OPEN, mutedUntil = 0, rangAt = now) }
+            val byKey = due.associateBy { it.key }
+            state.copy(alerts = state.alerts.map { byKey[it.key] ?: it })
+        }
+        due.forEachIndexed { index, alert -> Notifier.show(context, alert, silent = index > 0 && alert.priority < 5) }
+        schedule(context)
+    }
+
+    /** One system alarm for the next mute that ends. */
+    private fun schedule(context: Context) {
+        val next = Store.state.value.alerts
+            .filter { it.status == Status.MUTED && it.mutedUntil != FOREVER }
+            .minOfOrNull { it.mutedUntil } ?: return
+        val alarms = context.getSystemService(AlarmManager::class.java)
+        val intent = PendingIntent.getBroadcast(
+            context, 0, Intent(context, ActionReceiver::class.java).setAction("wake"), PendingIntent.FLAG_IMMUTABLE,
+        )
+        if (alarms.canScheduleExactAlarms()) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, intent)
+        else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, intent)
+    }
 
     fun tomorrowMorning(): Long = Calendar.getInstance().apply {
-        add(Calendar.DAY_OF_YEAR, 1)
+        // In the small hours "tomorrow morning" means this morning.
+        if (get(Calendar.HOUR_OF_DAY) >= 5) add(Calendar.DAY_OF_YEAR, 1)
         set(Calendar.HOUR_OF_DAY, 8)
         set(Calendar.MINUTE, 0)
     }.timeInMillis
