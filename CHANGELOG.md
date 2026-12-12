@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-12
+
 ### Added
 
 - An alert says so while an acknowledgement or release has not reached the others yet.
