@@ -28,7 +28,7 @@ object Notifier {
         ))
     }
 
-    fun show(context: Context, alert: Alert) {
+    fun show(context: Context, alert: Alert, silent: Boolean = false) {
         val channel = when (alert.priority) {
             5 -> "siren"
             4 -> "high"
@@ -46,6 +46,7 @@ object Notifier {
             .setContentText(alert.message)
             .setSubText(topic?.name)
             .setGroup(alert.topicId)
+            .setSilent(silent)
             .setStyle(NotificationCompat.BigTextStyle().bigText(alert.message))
             .setContentIntent(open)
             // Swiping the notification away stops the siren; the alert stays open.
@@ -70,7 +71,11 @@ object Notifier {
             .setSmallIcon(icons.pick(topic?.symbol ?: 0))
             .setColor(palette.pick(topic?.color ?: 0).toInt())
             .setContentTitle(topic?.name)
-            .setContentText("${open.size} open")
+            .setContentText(
+                if (Flood.silenced(state.history.filter { it.topicId == topicId }, System.currentTimeMillis()) > 0)
+                    "${open.size} open • flood protection active"
+                else "${open.size} open",
+            )
             .setStyle(style)
             .setGroup(topicId)
             .setGroupSummary(true)

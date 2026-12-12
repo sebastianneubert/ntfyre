@@ -27,28 +27,41 @@ object Alerts {
         else "${topic.id}#${json.optString("title").ifEmpty { message }}"
 
         var ring: Alert? = null
+        var silent = false
         Store.update(context) { state ->
             val old = state.alerts.find { it.key == key }
             if (old?.lastId == id) return@update state
-            val muted = old?.status == Status.MUTED && old.mutedUntil > System.currentTimeMillis()
+            val now = System.currentTimeMillis()
+            val muted = old?.status == Status.MUTED && old.mutedUntil > now
             val status = when {
                 muted -> Status.MUTED
                 old?.status == Status.WORKING -> Status.WORKING
                 else -> Status.OPEN
             }
-            val count = if (old == null || old.status == Status.DONE) 1 else old.count + 1
+            // A done alert that returns is reopened. Its return is news, so it may ring at once.
+            val reopened = old?.status == Status.DONE
+            val lastRang = if (old == null || reopened) 0 else old.rangAt
+            val others = state.alerts.filterNot { it.key == key }
+            silent = status == Status.OPEN && Flood.silences(
+                priority,
+                lastRang,
+                others.filter { it.topicId == topic.id }.map { it.rangAt },
+                now,
+            )
             val alert = Alert(
-                key, topic.id, title, message, priority, time, count, status,
+                key, topic.id, title, message, priority, time, (old?.count ?: 0) + 1, status,
                 if (muted) old!!.mutedUntil else 0, id,
+                if (status == Status.OPEN && !silent) now else lastRang,
+                reopened || (old?.reopened == true),
             )
             if (status == Status.OPEN) ring = alert
             state.copy(
-                alerts = state.alerts.filterNot { it.key == key } + alert,
-                history = state.history + Event(time, priority, topic.id),
+                alerts = others + alert,
+                history = state.history + Event(time, priority, topic.id, silent),
                 topics = state.topics.map { if (it.id == topic.id) it.copy(since = json.optLong("time")) else it },
             )
         }
-        ring?.let { Notifier.show(context, it) }
+        ring?.let { Notifier.show(context, it, silent) }
     }
 
     fun work(context: Context, key: String) = set(context, key, Status.WORKING, 0)

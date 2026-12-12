@@ -55,6 +55,7 @@ fun App() {
         // Ask for the login as soon as a server refuses, without the user having to look for it.
         LaunchedEffect(refused) { if (refused.isNotEmpty()) signIn = refused.first() }
         val wanted = tabs[tab].status
+        val time = now()
         val shown = state.alerts.filter {
             it.status == wanted || (wanted == Status.DONE && it.status == Status.MUTED)
         }.sortedWith(compareByDescending<Alert> { if (wanted == Status.OPEN) it.priority else 0 }.thenByDescending { it.time })
@@ -69,6 +70,22 @@ fun App() {
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 130.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        val silenced = Flood.silenced(state.history, time)
+                        if (silenced > 0) item {
+                            Panel(Modifier.fillMaxWidth()) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Icon(painterResource(R.drawable.sym_security), null, tint = Color(0xFFFFB020))
+                                    Column {
+                                        Text("Flood protection active", fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            "$silenced ${if (silenced == 1) "message" else "messages"} silenced in the last 5 min",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = Muted,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         items(refused) { server ->
                             Panel(Modifier.fillMaxWidth()) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -205,6 +222,7 @@ private fun AlertCard(alert: Alert, topic: Topic?) {
                     listOfNotNull(
                         topic?.name, ago(alert.time),
                         "${alert.count}×".takeIf { alert.count > 1 },
+                        "reopened".takeIf { alert.reopened && alert.status != Status.DONE },
                         "muted".takeIf { alert.status == Status.MUTED },
                         "urgent".takeIf { alert.priority >= 4 },
                     ).joinToString(" • "),

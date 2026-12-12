@@ -31,10 +31,14 @@ data class Alert(
     val status: Status,
     val mutedUntil: Long,
     val lastId: String,
+    /** When this alert last made a sound. */
+    val rangAt: Long = 0,
+    /** Came back after it had been done. */
+    val reopened: Boolean = false,
 )
 
 /** One received message, kept for 30 days. */
-data class Event(val time: Long, val priority: Int, val topicId: String)
+data class Event(val time: Long, val priority: Int, val topicId: String, val silent: Boolean = false)
 
 data class State(
     val topics: List<Topic> = emptyList(),
@@ -63,11 +67,11 @@ object Store {
                 Alert(
                     it.getString("key"), it.getString("topicId"), it.getString("title"), it.getString("message"),
                     it.getInt("priority"), it.getLong("time"), it.getInt("count"),
-                    Status.valueOf(it.getString("status")), it.getLong("mutedUntil"), it.getString("lastId"),
+                    Status.valueOf(it.getString("status")), it.getLong("mutedUntil"), it.getString("lastId"), it.optLong("rangAt"), it.optBoolean("reopened"),
                 )
             },
             json.optJSONObject("logins")?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } }.orEmpty(),
-            json.optJSONArray("history")?.objects()?.map { Event(it.getLong("time"), it.getInt("priority"), it.getString("topicId")) }
+            json.optJSONArray("history")?.objects()?.map { Event(it.getLong("time"), it.getInt("priority"), it.getString("topicId"), it.optBoolean("silent")) }
                 // Before there was a history, the cards are the best record available.
                 ?: json.getJSONArray("alerts").objects().map { Event(it.getLong("time"), it.getInt("priority"), it.getString("topicId")) },
         )
@@ -84,7 +88,7 @@ object Store {
         val json = JSONObject()
             .put("logins", JSONObject(next.logins))
             .put("history", JSONArray(next.history.map {
-                JSONObject().put("time", it.time).put("priority", it.priority).put("topicId", it.topicId)
+                JSONObject().put("time", it.time).put("priority", it.priority).put("topicId", it.topicId).put("silent", it.silent)
             }))
             .put("topics", JSONArray(next.topics.map {
                 JSONObject().put("server", it.server).put("name", it.name).put("color", it.color)
@@ -94,7 +98,7 @@ object Store {
                 JSONObject().put("key", it.key).put("topicId", it.topicId).put("title", it.title)
                     .put("message", it.message).put("priority", it.priority).put("time", it.time)
                     .put("count", it.count).put("status", it.status.name).put("mutedUntil", it.mutedUntil)
-                    .put("lastId", it.lastId)
+                    .put("lastId", it.lastId).put("rangAt", it.rangAt).put("reopened", it.reopened)
             }))
         prefs(context).edit().putString("state", json.toString()).apply()
     }
