@@ -224,7 +224,51 @@ private fun SwipeableAlert(alert: Alert, topic: Topic?) {
             else -> null
         },
         left = SwipeAction("Close", R.drawable.sym_check, Color(0xFF059669)) { Alerts.done(context, alert.key) },
-    ) { AlertCard(alert, topic) }
+    ) {
+        val compact = alert.status == Status.WORKING || alert.status == Status.MUTED
+        var open by rememberSaveable(alert.key) { mutableStateOf(false) }
+        if (compact && !open) CompactRow(alert, topic) { open = true }
+        else AlertCard(alert, topic, onCollapse = if (compact) ({ open = false }) else null)
+    }
+}
+
+@Composable
+private fun CompactRow(alert: Alert, topic: Topic?, onExpand: () -> Unit) {
+    val working = alert.status == Status.WORKING
+    val time = if (working) now() else ticking()
+    val color = Color(palette.pick(topic?.color ?: 0))
+    val shape = RoundedCornerShape(24.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(Panel)
+            .background(Brush.horizontalGradient(listOf(color.copy(alpha = if (working) 0.3f else 0.1f), Color.Transparent)))
+            .border(1.dp, if (working) InProgress.copy(alpha = 0.8f) else Line, shape)
+            .clickable(onClick = onExpand)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        val faded = Modifier.alpha(if (working) 1f else 0.5f)
+        Icon(painterResource(icons.pick(topic?.symbol ?: 0)), null, faded.size(20.dp), tint = color)
+        Text(alert.title, faded.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (working) Chip(R.drawable.sym_build, listOfNotNull(
+            alert.ackBy.takeIf { it.isNotEmpty() }?.let { if (it.length > 12) it.take(11) + "…" else it },
+            if (alert.ackAt > 0) span(time - alert.ackAt) else null,
+        ).joinToString(" · "), InProgress.copy(alpha = 0.45f))
+        else Chip(R.drawable.sym_schedule, countdown(alert.mutedUntil - time), Color.White.copy(alpha = 0.08f))
+    }
+}
+
+/** A small rounded label with an icon. */
+@Composable
+private fun Chip(icon: Int, label: String, color: Color) {
+    Row(
+        Modifier.clip(CircleShape).background(color).padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(painterResource(icon), null, Modifier.size(14.dp), tint = Color.White)
+        Text(label, color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+    }
 }
 
 /** Whether this alert is being worked on by the user, who can hand it back. */
@@ -290,9 +334,9 @@ private fun FloodCard(silenced: List<Event>, topics: List<Topic>) {
 }
 
 @Composable
-private fun AlertCard(alert: Alert, topic: Topic?) {
+private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = null) {
     val context = LocalContext.current
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(onCollapse != null) }
     var menu by remember { mutableStateOf(false) }
     val color = Color(palette.pick(topic?.color ?: 0))
     val shape = RoundedCornerShape(24.dp)
@@ -301,37 +345,17 @@ private fun AlertCard(alert: Alert, topic: Topic?) {
     val working = alert.status == Status.WORKING
     val ack = ackLabel(alert, topic)
     val time = if (snoozed) ticking() else now()
-    val strength = if (snoozed) 0.08f else if (quiet) 0.22f else if (working) 0.12f else 0.6f
+    val strength = if (snoozed) 0.08f else if (quiet) 0.22f else if (working) 0.35f else 0.6f
     val faded = Modifier.alpha(if (snoozed) 0.5f else 1f)
     Column(
         Modifier.fillMaxWidth().clip(shape)
-            .background(if (working) InProgressPanel else Panel)
+            .background(Panel)
             .background(Brush.linearGradient(listOf(color.copy(alpha = strength), Color(0xFF1C2A55).copy(alpha = strength + 0.25f), Color(0xFF123A40).copy(alpha = strength + 0.2f))))
-            .border(if (working) 2.dp else 1.dp, if (working) InProgress else if (alert.priority == 5 && !quiet) color else Line, shape)
-            .clickable { expanded = !expanded }
+            .border(1.dp, if (working) InProgress.copy(alpha = 0.8f) else if (alert.priority == 5 && !quiet) color else Line, shape)
+            .clickable { if (onCollapse != null) onCollapse() else expanded = !expanded }
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (working) Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(InProgress).padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(painterResource(R.drawable.sym_build), null, Modifier.size(20.dp), tint = Color.White)
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "IN PROGRESS" + if (alert.ackBy.isNotEmpty()) " · ${alert.ackBy}" else "",
-                    color = Color.White,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-                if (alert.takenFrom.isNotEmpty()) Text(
-                    "taken over from ${alert.takenFrom}",
-                    color = Color.White.copy(alpha = 0.85f),
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
-            if (alert.ackAt > 0) Text(span(time - alert.ackAt), color = Color.White, fontWeight = FontWeight.SemiBold)
-        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(faded.size(if (snoozed) 40.dp else 52.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
                 Icon(painterResource(icons.pick(topic?.symbol ?: 0)), null, Modifier.size(28.dp), tint = lerp(color, Color.Black, 0.25f))
@@ -346,11 +370,19 @@ private fun AlertCard(alert: Alert, topic: Topic?) {
                         "muted forever".takeIf { alert.status == Status.MUTED && !snoozed },
                     "muted".takeIf { snoozed },
                     "released by ${alert.releasedBy}".takeIf { alert.releasedBy.isNotEmpty() && alert.status == Status.OPEN },
+                    "taken over from ${alert.takenFrom}".takeIf { alert.takenFrom.isNotEmpty() },
                     "urgent".takeIf { alert.priority >= 4 },
                     ).joinToString(" • "),
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.72f),
                 )
+                if (working) Box(Modifier.padding(top = 6.dp)) {
+                    Chip(R.drawable.sym_build, listOfNotNull(
+                        "In progress",
+                        alert.ackBy.takeIf { it.isNotEmpty() },
+                        if (alert.ackAt > 0) span(time - alert.ackAt) else null,
+                    ).joinToString(" · "), InProgress.copy(alpha = 0.45f))
+                }
             }
             if (snoozed) Row(
                 Modifier.clip(CircleShape).border(1.dp, Line, CircleShape).padding(horizontal = 10.dp, vertical = 6.dp),
