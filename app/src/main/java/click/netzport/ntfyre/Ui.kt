@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -120,7 +121,10 @@ fun App() {
                         } else item {
                             ListHeader("${shown.size} ${tabs[tab].label.lowercase()}", shown, tab)
                         }
-                        items(shown, key = { it.key }) { AlertCard(it, state.topics.find { t -> t.id == it.topicId }) }
+                        items(shown, key = { it.key }) {
+                            val topic = state.topics.find { t -> t.id == it.topicId }
+                            if (tab == 2) ClosedRow(it, topic) else AlertCard(it, topic)
+                        }
                         if (tab == 0 && shown.isEmpty() && state.topics.isNotEmpty()) item { Statistics(state.history, state.topics, state.alerts) }
                     }
                 }
@@ -273,6 +277,49 @@ private fun AlertCard(alert: Alert, topic: Topic?) {
                 Alerts.done(context, alert.key)
             }
         }
+    }
+}
+
+/** A closed alert: just the headline, its history on tap. */
+@Composable
+private fun ClosedRow(alert: Alert, topic: Topic?) {
+    val context = LocalContext.current
+    var expanded by rememberSaveable(alert.key) { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    val forever = alert.status == Status.MUTED
+    val color = Color(palette.pick(topic?.color ?: 0))
+    Panel(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable { expanded = !expanded }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(painterResource(icons.pick(topic?.symbol ?: 0)), null, Modifier.size(20.dp), tint = color)
+            Text(alert.title, Modifier.weight(1f), maxLines = if (expanded) 3 else 1, overflow = TextOverflow.Ellipsis)
+            if (forever) Icon(painterResource(R.drawable.sym_notifications_off), "Muted forever", Modifier.size(16.dp), tint = Muted)
+        }
+        if (expanded) Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (alert.message.isNotEmpty()) Text(alert.message, color = Muted)
+            Detail("Topic", topic?.name ?: "removed")
+            Detail("Alerted", moment(alert.openedAt))
+            // Alerts closed before this was recorded have no closing time.
+            Detail("Open for", if (alert.closedAt > 0) span(alert.closedAt - alert.openedAt) else "not recorded")
+            if (alert.ackAt > 0) Detail("Acknowledged", "${moment(alert.ackAt)} by ${alert.ackBy}")
+            Detail(
+                if (forever) "Muted forever" else "Closed",
+                if (alert.closedAt > 0) "${moment(alert.closedAt)} by ${alert.closedBy}" else "not recorded",
+            )
+            if (alert.count > 1) Detail("Messages", "${alert.count}")
+            Detail("Priority", "${alert.priority}")
+            if (forever) Box {
+                Pill("Mute", icon = R.drawable.sym_notifications_off) { menu = true }
+                MuteMenu(menu, onDismiss = { menu = false }) { Alerts.mute(context, alert.key, it) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Detail(label: String, value: String) {
+    Row {
+        Text(label, Modifier.width(120.dp), color = Muted, style = MaterialTheme.typography.bodyMedium)
+        Text(value, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

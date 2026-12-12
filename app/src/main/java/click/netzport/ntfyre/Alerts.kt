@@ -16,7 +16,7 @@ object Alerts {
 
         if (event == "message_delete" || event == "message_clear") {
             val key = "${topic.id}#$sequence"
-            if (Store.state.value.alerts.any { it.key == key }) done(context, key)
+            if (Store.state.value.alerts.any { it.key == key }) done(context, key, by = "sender")
             return
         }
         if (event != "message") return
@@ -57,6 +57,11 @@ object Alerts {
                 if (status == Status.OPEN && !silent) now else lastRang,
                 reopened || (old?.reopened == true),
                 if (status == Status.WORKING) old?.ackBy.orEmpty() else "",
+                if (old == null || reopened) time else old.openedAt,
+                if (status == Status.WORKING) old?.ackAt ?: 0 else 0,
+                // Muted forever stays filed, however often it repeats.
+                if (status == Status.MUTED) old?.closedAt ?: 0 else 0,
+                if (status == Status.MUTED) old?.closedBy.orEmpty() else "",
             )
             if (status == Status.OPEN) ring = alert
             state.copy(
@@ -72,12 +77,12 @@ object Alerts {
         Store.update(context) { state ->
             state.copy(alerts = state.alerts.map { alert ->
                 if (alert.key != key) alert
-                else alert.copy(ackBy = state.userName(state.topics.find { it.id == alert.topicId }?.server))
+                else alert.copy(ackBy = state.userName(state.topics.find { it.id == alert.topicId }?.server), ackAt = System.currentTimeMillis())
             })
         }
         set(context, key, Status.WORKING, 0)
     }
-    fun done(context: Context, key: String) = set(context, key, Status.DONE, 0)
+    fun done(context: Context, key: String, by: String? = null) = set(context, key, Status.DONE, 0, by)
     fun reopen(context: Context, key: String) = set(context, key, Status.OPEN, 0)
     fun mute(context: Context, key: String, until: Long) {
         set(context, key, Status.MUTED, until)
@@ -120,10 +125,17 @@ object Alerts {
         set(Calendar.MINUTE, 0)
     }.timeInMillis
 
-    private fun set(context: Context, key: String, status: Status, mutedUntil: Long) {
+    private fun set(context: Context, key: String, status: Status, mutedUntil: Long, by: String? = null) {
         Store.update(context) { state ->
             state.copy(alerts = state.alerts.map {
-                if (it.key == key) it.copy(status = status, mutedUntil = mutedUntil) else it
+                if (it.key != key) return@map it
+                val closes = status == Status.DONE || mutedUntil == FOREVER
+                it.copy(
+                    status = status,
+                    mutedUntil = mutedUntil,
+                    closedAt = if (closes) System.currentTimeMillis() else 0,
+                    closedBy = if (closes) by ?: state.userName(state.topics.find { t -> t.id == it.topicId }?.server) else "",
+                )
             })
         }
         Notifier.cancel(context, key)

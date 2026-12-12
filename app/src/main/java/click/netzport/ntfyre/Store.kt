@@ -38,6 +38,12 @@ data class Alert(
     val reopened: Boolean = false,
     /** Who took it on. */
     val ackBy: String = "",
+    /** When it was raised; [time] is the latest message. */
+    val openedAt: Long = time,
+    val ackAt: Long = 0,
+    /** Set when closed or muted forever. */
+    val closedAt: Long = 0,
+    val closedBy: String = "",
 )
 
 /** One received message, kept for 30 days. */
@@ -86,7 +92,8 @@ object Store {
                 Alert(
                     it.getString("key"), it.getString("topicId"), it.getString("title"), it.getString("message"),
                     it.getInt("priority"), it.getLong("time"), it.getInt("count"),
-                    Status.valueOf(it.getString("status")), it.getLong("mutedUntil"), it.getString("lastId"), it.optLong("rangAt"), it.optBoolean("reopened"), it.optString("ackBy"),
+                    Status.valueOf(it.getString("status")), it.getLong("mutedUntil"), it.getString("lastId"), it.optLong("rangAt"), it.optBoolean("reopened"), it.optString("ackBy"), it.optLong("openedAt", it.getLong("time")), it.optLong("ackAt"),
+                    it.optLong("closedAt"), it.optString("closedBy"),
                 )
             },
             json.optJSONObject("logins")?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } }.orEmpty(),
@@ -121,7 +128,8 @@ object Store {
                 JSONObject().put("key", it.key).put("topicId", it.topicId).put("title", it.title)
                     .put("message", it.message).put("priority", it.priority).put("time", it.time)
                     .put("count", it.count).put("status", it.status.name).put("mutedUntil", it.mutedUntil)
-                    .put("lastId", it.lastId).put("rangAt", it.rangAt).put("reopened", it.reopened).put("ackBy", it.ackBy)
+                    .put("lastId", it.lastId).put("rangAt", it.rangAt).put("reopened", it.reopened).put("ackBy", it.ackBy).put("openedAt", it.openedAt).put("ackAt", it.ackAt)
+                    .put("closedAt", it.closedAt).put("closedBy", it.closedBy)
             }))
         prefs(context).edit().putString("state", json.toString()).apply()
     }

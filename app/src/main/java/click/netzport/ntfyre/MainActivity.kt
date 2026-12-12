@@ -56,3 +56,15 @@ fun clock(time: Long): String {
     val pattern = if (day.format(Date(time)) == day.format(Date())) "HH:mm" else "EEE HH:mm"
     return SimpleDateFormat(pattern, Locale.US).format(Date(time))
 }
+
+fun moment(time: Long): String = SimpleDateFormat("d MMM, HH:mm", Locale.US).format(Date(time))
+
+fun span(millis: Long): String {
+    val minutes = millis.coerceAtLeast(0) / 60_000
+    return when {
+        minutes < 1 -> "less than 1 min"
+        minutes < 60 -> "$minutes min"
+        minutes < 1440 -> "${minutes / 60} h ${minutes % 60} min"
+        else -> "${minutes / 1440} d ${minutes / 60 % 24} h"
+    }
+}
