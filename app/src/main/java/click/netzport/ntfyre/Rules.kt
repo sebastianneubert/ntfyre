@@ -34,6 +34,32 @@ fun Alert.changedTo(status: Status, mutedUntil: Long, by: String, now: Long): Al
 /** A mute has run out. */
 fun Alert.woken(now: Long) = copy(status = Status.OPEN, mutedUntil = 0, rangAt = now)
 
+/**
+ * A message arrived, [time] in the server's seconds. The next connection asks for everything
+ * since then, which includes this message and any other of the same second.
+ */
+fun Topic.heard(id: String, time: Long) = copy(since = time, seen = (seen + (id to time)).filterValues { it >= time })
+
+/** Whether a message has been dealt with before, even if its alert is gone by now. */
+fun State.isReplay(topicId: String, key: String, id: String) =
+    alerts.any { it.key == key && it.lastId == id } || topics.any { it.id == topicId && id in it.seen }
+
+/** Removes the closed alerts. Those muted forever stay, or they would ring again. */
+fun State.withoutClosed(): State {
+    val (closed, kept) = alerts.partition { it.status == Status.DONE }
+    return copy(
+        alerts = kept,
+        // Alerts from before [Topic.seen] existed must not come back either.
+        topics = topics.map { topic ->
+            val again = closed.filter { it.topicId == topic.id && it.time / 1000 >= topic.since }
+            topic.copy(seen = topic.seen + again.associate { it.lastId to it.time / 1000 })
+        },
+    )
+}
+
+/** Statistics start afresh; alerts and topics stay. Alert times are whole seconds, so [now] is cut to one. */
+fun State.withStatsReset(now: Long) = copy(history = emptyList(), statsSince = now / 1000 * 1000)
+
 enum class Verdict { IGNORE, ACK, RELEASE }
 
 /** Whether an acknowledgement or release, [sentAt] by the server's clock, changes this alert. */

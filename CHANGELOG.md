@@ -6,8 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The settings of a topic are split into "Look", "Alerts" and "Names"; the choice is remembered per topic.
+- The topics overview has the sections "Channels", "Names" and "Maintenance".
+
 ### Added
 
+- "Reset stats" empties the history and starts the response times again.
+- "Clean closed messages" deletes the closed alerts, without them coming back on the next reconnect.
+  Alerts muted forever stay.
 - Ntfyre says when alerts would not get through: connection lost or refused, notifications off, alarm
   volume at zero and the like. A card with a fix button, a dot in the header and a notification.
 - While nothing is received, Ntfyre raises an alert of its own that goes up one priority every

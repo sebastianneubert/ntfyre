@@ -31,7 +31,7 @@ object Alerts {
                 state.copy(topics = state.topics.map {
                     if (it.id != topic.id) it
                     // A server clock running ahead must not buy the sender extra time.
-                    else it.copy(since = json.optLong("time"), lastBeat = maxOf(it.lastBeat, minOf(time, System.currentTimeMillis())))
+                    else it.heard(id, json.optLong("time")).copy(lastBeat = maxOf(it.lastBeat, minOf(time, System.currentTimeMillis())))
                 })
             }
             // Ends a "quiet sender" right away.
@@ -46,7 +46,7 @@ object Alerts {
         var silent = false
         Store.update(context) { state ->
             val old = state.alerts.find { it.key == key }
-            if (old?.lastId == id) return@update state
+            if (state.isReplay(topic.id, key, id)) return@update state
             val now = System.currentTimeMillis()
             val muted = old?.status == Status.MUTED && old.mutedUntil > now
             val status = when {
@@ -85,7 +85,7 @@ object Alerts {
             state.copy(
                 alerts = others + alert,
                 history = state.history + Event(time, priority, topic.id, silent, title),
-                topics = state.topics.map { if (it.id == topic.id) it.copy(since = json.optLong("time")) else it },
+                topics = state.topics.map { if (it.id == topic.id) it.heard(id, json.optLong("time")) else it },
             )
         }
         ring?.let { Notifier.show(context, it, silent) }
@@ -157,6 +157,14 @@ object Alerts {
         set(context, key, Status.MUTED, until)
         schedule(context)
     }
+
+    fun cleanClosed(context: Context) {
+        // A closed outage alert restarts the escalation; let that be noted while it is still there.
+        Watch.evaluate(context)
+        Store.update(context) { it.withoutClosed() }
+    }
+
+    fun resetStats(context: Context) = Store.update(context) { it.withStatsReset(System.currentTimeMillis()) }
 
     /** Brings back every alert whose mute has run out. Only the most urgent one makes a sound. */
     fun wake(context: Context) {

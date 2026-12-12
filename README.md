@@ -42,7 +42,7 @@ or use your own server.
 ## Working with others
 
 "Ack" tells the others that you are on it. For that the app needs a second topic it can write to.
-Open the topic under "Topics" and switch on the back channel. Everyone who uses the same one sees who
+Open the topic under "Topics" and switch on the back channel under "Alerts". Everyone who uses the same one sees who
 has the alert, can take it over, and can see when it is handed back.
 
 It can live on your own server or on ntfy.sh. On ntfy.sh the app makes up a name nobody will guess;

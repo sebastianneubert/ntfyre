@@ -77,6 +77,8 @@ fun App() {
         var showStats by remember { mutableStateOf(false) }
         var showAbout by rememberSaveable { mutableStateOf(false) }
         var signIn by remember { mutableStateOf<String?>(null) }
+        // Topic id -> the page of its settings last looked at.
+        var pages by rememberSaveable { mutableStateOf(mapOf<String, Int>()) }
         val errors by ListenService.errors.collectAsState()
         val refused = state.topics.filter { errors[it.id] in listOf(401, 403) }.map { it.server }.distinct()
         // Ask for the login as soon as a server refuses, without the user having to look for it.
@@ -143,7 +145,7 @@ fun App() {
                             val topic = state.topics.find { t -> t.id == it.topicId }
                             if (wanted == Status.DONE) ClosedRow(it, topic) else SwipeableAlert(it, topic)
                         }
-                        if (tab == 0 && shown.isEmpty() && state.topics.isNotEmpty()) item { Statistics(state.history, state.topics, state.alerts) }
+                        if (tab == 0 && shown.isEmpty() && state.topics.isNotEmpty()) item { Statistics(state.history, state.topics, state.alerts, state.statsSince) }
                     }
                 }
                 Column(Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -153,12 +155,16 @@ fun App() {
             }
         }
         if (showTopics) Sheet("Topics", onClose = { showTopics = false }) {
-            Topics(state.topics, connected, onAbout = { showTopics = false; showAbout = true }) { signIn = it }
+            Topics(
+                state.topics, connected, pages,
+                onPage = { id, page -> pages = pages + (id to page) },
+                onAbout = { showTopics = false; showAbout = true },
+            ) { signIn = it }
         }
         if (showAbout) Sheet("About", onClose = { showAbout = false }) { About() }
         if (showStats) Sheet("Statistics", onClose = { showStats = false }) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp)) {
-                Statistics(state.history, state.topics, state.alerts)
+                Statistics(state.history, state.topics, state.alerts, state.statsSince)
             }
         }
         signIn?.let { server ->
@@ -883,63 +889,92 @@ private fun HeartbeatSetting(topic: Topic, onChange: (Topic) -> Unit) {
     }
 }
 
-/** Color, icon and alarm tone of one topic. Changes apply immediately. */
+private val pageNames = listOf("Look", "Alerts", "Names")
+
+/** Everything about one topic, in three pages. Changes apply immediately. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TopicEditor(topic: Topic, onChange: (Topic) -> Unit, onClose: () -> Unit) {
+private fun TopicEditor(topic: Topic, page: Int, onPage: (Int) -> Unit, onChange: (Topic) -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     DisposableEffect(Unit) { onDispose { Siren.stopPreview() } }
-    Column(
-        Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Badge(topic)
-            Text(topic.name, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-            TextButton(onClick = onClose) { Text("Back") }
-        }
-        Text("Color", style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            palette.forEachIndexed { index, color ->
-                val selected = index == topic.color.mod(palette.size)
-                Box(
-                    Modifier.size(40.dp).clip(CircleShape).background(Color(color))
-                        .border(if (selected) 4.dp else 0.dp, if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent, CircleShape)
-                        .clickable { onChange(topic.copy(color = index)) },
-                )
+    Column {
+        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Badge(topic)
+                Text(topic.name, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                TextButton(onClick = onClose) { Text("Back") }
             }
-        }
-        Text("Icon", style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            icons.forEachIndexed { index, icon ->
-                val selected = index == topic.symbol.mod(icons.size)
-                FilledIconToggleButton(checked = selected, onCheckedChange = { onChange(topic.copy(symbol = index)) }) {
-                    Icon(painterResource(icon), null)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pageNames.forEachIndexed { index, label ->
+                    FilterChip(
+                        selected = index == page,
+                        onClick = {
+                            Siren.stopPreview()
+                            onPage(index)
+                        },
+                        label = { Text(label) },
+                    )
                 }
             }
         }
-        val state by Store.state.collectAsState()
-        OutlinedTextField(
-            value = topic.myName,
-            onValueChange = { onChange(topic.copy(myName = it.take(40))) },
-            label = { Text("Your name in this topic") },
-            placeholder = { Text(state.userName(topic.copy(myName = ""))) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        BackChannelSetting(topic, onChange)
-        HomeWifiSetting(topic.server)
-        HeartbeatSetting(topic, onChange)
-        Text("Alarm tone (priority 5)", style = MaterialTheme.typography.labelLarge)
-        Column {
-            tones.forEachIndexed { index, (name, _) ->
-                fun choose() {
-                    onChange(topic.copy(tone = index))
-                    Siren.preview(context, index)
-                }
-                Row(Modifier.fillMaxWidth().clickable { choose() }, verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = index == topic.tone.mod(tones.size), onClick = { choose() })
-                    Text(name)
+        // Each page starts at its own top.
+        key(page) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                when (page) {
+                    0 -> {
+                        Text("Color", style = MaterialTheme.typography.labelLarge)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            palette.forEachIndexed { index, color ->
+                                val selected = index == topic.color.mod(palette.size)
+                                Box(
+                                    Modifier.size(40.dp).clip(CircleShape).background(Color(color))
+                                        .border(if (selected) 4.dp else 0.dp, if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent, CircleShape)
+                                        .clickable { onChange(topic.copy(color = index)) },
+                                )
+                            }
+                        }
+                        Text("Icon", style = MaterialTheme.typography.labelLarge)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            icons.forEachIndexed { index, icon ->
+                                val selected = index == topic.symbol.mod(icons.size)
+                                FilledIconToggleButton(checked = selected, onCheckedChange = { onChange(topic.copy(symbol = index)) }) {
+                                    Icon(painterResource(icon), null)
+                                }
+                            }
+                        }
+                    }
+                    1 -> {
+                        Text("Alarm tone (priority 5)", style = MaterialTheme.typography.labelLarge)
+                        Column {
+                            tones.forEachIndexed { index, (name, _) ->
+                                fun choose() {
+                                    onChange(topic.copy(tone = index))
+                                    Siren.preview(context, index)
+                                }
+                                Row(Modifier.fillMaxWidth().clickable { choose() }, verticalAlignment = Alignment.CenterVertically) {
+                                    RadioButton(selected = index == topic.tone.mod(tones.size), onClick = { choose() })
+                                    Text(name)
+                                }
+                            }
+                        }
+                        BackChannelSetting(topic, onChange)
+                        HomeWifiSetting(topic.server)
+                        HeartbeatSetting(topic, onChange)
+                    }
+                    else -> {
+                        val state by Store.state.collectAsState()
+                        OutlinedTextField(
+                            value = topic.myName,
+                            onValueChange = { onChange(topic.copy(myName = it.take(40))) },
+                            label = { Text("Your name in this topic") },
+                            placeholder = { Text(state.userName(topic.copy(myName = ""))) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
         }
@@ -947,7 +982,14 @@ private fun TopicEditor(topic: Topic, onChange: (Topic) -> Unit, onClose: () -> 
 }
 
 @Composable
-private fun Topics(topics: List<Topic>, connected: Set<String>, onAbout: () -> Unit, onSignIn: (String) -> Unit) {
+private fun Topics(
+    topics: List<Topic>,
+    connected: Set<String>,
+    pages: Map<String, Int>,
+    onPage: (String, Int) -> Unit,
+    onAbout: () -> Unit,
+    onSignIn: (String) -> Unit,
+) {
     val context = LocalContext.current
     var input by remember { mutableStateOf("") }
     val errors by ListenService.errors.collectAsState()
@@ -957,10 +999,19 @@ private fun Topics(topics: List<Topic>, connected: Set<String>, onAbout: () -> U
         ListenService.sync(context)
     }
     topics.find { it.id == editing }?.let { topic ->
-        TopicEditor(topic, { next -> change { list -> list.map { if (it.id == next.id) next else it } } }) { editing = null }
+        TopicEditor(
+            topic,
+            page = pages[topic.id] ?: 0,
+            onPage = { onPage(topic.id, it) },
+            onChange = { next -> change { list -> list.map { if (it.id == next.id) next else it } } },
+        ) { editing = null }
         return
     }
-    Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+        Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Section("Channels")
         topics.forEach { topic ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Badge(topic, Modifier.clickable { editing = topic.id })
@@ -984,15 +1035,6 @@ private fun Topics(topics: List<Topic>, connected: Set<String>, onAbout: () -> U
             "Tap a topic to choose color, icon and alarm tone.",
             style = MaterialTheme.typography.labelSmall,
         )
-        val state by Store.state.collectAsState()
-        OutlinedTextField(
-            value = state.name,
-            onValueChange = { name -> Store.update(context) { it.copy(name = name.take(40)) } },
-            label = { Text("Your name in all topics") },
-            placeholder = { Text(state.copy(name = "").userName()) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
         val parsed = parse(input)
         OutlinedTextField(
             value = input,
@@ -1015,8 +1057,69 @@ private fun Topics(topics: List<Topic>, connected: Set<String>, onAbout: () -> U
                 input = ""
             },
         ) { Text("Subscribe") }
+        HorizontalDivider(color = Line)
+        Section("Names")
+        val state by Store.state.collectAsState()
+        OutlinedTextField(
+            value = state.name,
+            onValueChange = { name -> Store.update(context) { it.copy(name = name.take(40)) } },
+            label = { Text("Your name in all topics") },
+            placeholder = { Text(state.copy(name = "").userName()) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        HorizontalDivider(color = Line)
+        Section("Maintenance")
+        Maintenance()
         TextButton(onClick = onAbout, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("About Ntfyre") }
     }
+}
+
+@Composable
+private fun Section(title: String) {
+    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+}
+
+/** Clearing out what has piled up. Both ask first. */
+@Composable
+private fun Maintenance() {
+    val context = LocalContext.current
+    val state by Store.state.collectAsState()
+    var reset by remember { mutableStateOf(false) }
+    var clean by remember { mutableStateOf(false) }
+    val closed = state.alerts.count { it.status == Status.DONE }
+    Column {
+        OutlinedButton(onClick = { reset = true }) { Text("Reset stats") }
+        OutlinedButton(onClick = { clean = true }, enabled = closed > 0) { Text("Clean closed messages") }
+    }
+    if (reset) Confirm(
+        "Reset stats?",
+        "History and response times start again. Alerts and topics stay.",
+        action = "Reset",
+        onDismiss = { reset = false },
+    ) { Alerts.resetStats(context) }
+    if (clean) Confirm(
+        "Clean $closed closed ${if (closed == 1) "message" else "messages"}?",
+        "They are deleted and no longer count in the response times. Alerts muted forever stay.",
+        action = "Clean",
+        onDismiss = { clean = false },
+    ) { Alerts.cleanClosed(context) }
+}
+
+@Composable
+private fun Confirm(title: String, text: String, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = {
+            TextButton(onClick = {
+                onDismiss()
+                onConfirm()
+            }) { Text(action) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 /** Access token, or user name and password. Stored in the app's private storage. */

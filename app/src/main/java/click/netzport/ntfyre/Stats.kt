@@ -72,7 +72,7 @@ fun Quiet(history: List<Event>, clear: Boolean) {
 }
 
 @Composable
-fun Statistics(history: List<Event>, topics: List<Topic>, alerts: List<Alert>) {
+fun Statistics(history: List<Event>, topics: List<Topic>, alerts: List<Alert>, since: Long) {
     val time = now()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Muted(alerts.filter { it.status == Status.MUTED }, topics)
@@ -81,7 +81,7 @@ fun Statistics(history: List<Event>, topics: List<Topic>, alerts: List<Alert>) {
             Tile("Last 7 days", history.count { time - it.time < 7 * DAY }, Modifier.weight(1f))
             Tile("Urgent, 7 days", history.count { time - it.time < 7 * DAY && it.priority >= 4 }, Modifier.weight(1f))
         }
-        ResponseTimes(alerts.filter { time - it.openedAt < 7 * DAY && it.topicId != OWN_TOPIC }, canAck = topics.any { it.ackTopic.isNotEmpty() })
+        ResponseTimes(alerts.filter { it.openedAt >= since && time - it.openedAt < 7 * DAY && it.topicId != OWN_TOPIC }, canAck = topics.any { it.ackTopic.isNotEmpty() })
         Activity(history, time)
         val perTopic = topics.map { topic ->
             topic to history.count { it.topicId == topic.id && time - it.time < 7 * DAY }
