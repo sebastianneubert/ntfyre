@@ -58,9 +58,9 @@ private val tabs = listOf(
     Tab("Closed", Status.DONE, R.drawable.sym_check_circle),
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 private const val PUBLIC_SERVER = "https://ntfy.sh"
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun App() {
     val context = LocalContext.current
@@ -88,22 +88,27 @@ fun App() {
                 .thenByDescending { if (wanted == Status.DONE && it.closedAt > 0) it.closedAt else it.time },
         )
 
+        val health by Watch.health.collectAsState()
+        // A refused login already has its own card with the button to sign in.
+        val problems = health.reasons.filter { it.cause != Cause.REFUSED }
+
         val listState = rememberLazyListState()
-        // Items above the first alert: flood card, login prompts, headline.
+        // Items above the first alert: health card, flood card, login prompts, headline.
         val above = (if (Flood.silenced(state.history, time, after = state.floodDismissedAt).isNotEmpty()) 1 else 0) +
-            refused.size + 1
+            refused.size + (if (problems.isEmpty()) 0 else 1) + 1
 
         Box(Modifier.fillMaxSize().background(Ink)) {
             Backdrop()
             CompositionLocalProvider(LocalContentColor provides Scheme.onBackground) {
                 Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                    Header(state.topics.size, connected.size, onStats = { showStats = true }, onTopics = { showTopics = true })
+                    Header(state.topics.size, connected.size, health, onStats = { showStats = true }, onTopics = { showTopics = true })
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 130.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        if (problems.isNotEmpty()) item(key = "health") { HealthCard(problems) { showTopics = true } }
                         val silenced = Flood.silenced(state.history, time, after = state.floodDismissedAt)
                         if (silenced.isNotEmpty()) item(key = "flood") { FloodCard(silenced, state.topics) }
                         items(refused) { server ->
@@ -119,7 +124,7 @@ fun App() {
                                 Button(onClick = { showTopics = true }) { Text("Subscribe to a topic") }
                             }
                         } else if (shown.isEmpty()) item {
-                            if (tab == 0) Quiet(state.history)
+                            if (tab == 0) Quiet(state.history, health.clear)
                             else Text(
                                 "Nothing closed yet.",
                                 Modifier.fillMaxWidth().padding(top = 80.dp),
@@ -220,7 +225,7 @@ private fun JumpBar(shown: List<Alert>, list: LazyListState, above: Int) {
 }
 
 @Composable
-private fun Header(topics: Int, connected: Int, onStats: () -> Unit, onTopics: () -> Unit) {
+private fun Header(topics: Int, connected: Int, health: Health, onStats: () -> Unit, onTopics: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(
@@ -230,17 +235,49 @@ private fun Header(topics: Int, connected: Int, onStats: () -> Unit, onTopics: (
                 ),
                 fontWeight = FontWeight.ExtraBold,
             )
-            Text(
-                if (topics == 0) "No topics yet" else "$connected of $topics connected",
-                style = MaterialTheme.typography.labelMedium,
-                color = Muted,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (topics > 0) Box(
+                    Modifier.size(8.dp).clip(CircleShape).background(
+                        when {
+                            health.clear -> Color(0xFF34D399)
+                            health.level == Level.OK -> Muted
+                            health.level == Level.DEGRADED -> Color(0xFFF59E0B)
+                            else -> Color(0xFFEF4444)
+                        },
+                    ),
+                )
+                Text(
+                    if (topics == 0) "No topics yet" else "$connected of $topics connected",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Muted,
+                )
+            }
         }
         FilledTonalIconButton(onClick = onStats, modifier = Modifier.padding(end = 8.dp).size(52.dp)) {
             Icon(painterResource(R.drawable.sym_bar_chart), "Statistics")
         }
         FilledTonalIconButton(onClick = onTopics, modifier = Modifier.size(52.dp)) {
             Icon(painterResource(R.drawable.sym_tune), "Topics")
+        }
+    }
+}
+
+/** What keeps alerts from getting through, each with the way to fix it. */
+@Composable
+private fun HealthCard(reasons: List<Reason>, onTopics: () -> Unit) {
+    val context = LocalContext.current
+    Panel(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(Watch.title(reasons.maxOf { it.cause.level }), fontWeight = FontWeight.Bold)
+            reasons.forEach { reason ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(Watch.text(reason), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Muted)
+                    TextButton(onClick = {
+                        val intent = Watch.fix(context, reason.cause)
+                        if (intent == null) onTopics() else runCatching { context.startActivity(intent) }
+                    }) { Text("Fix") }
+                }
+            }
         }
     }
 }

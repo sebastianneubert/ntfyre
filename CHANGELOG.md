@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Ntfyre says when alerts would not get through: connection lost or refused, notifications off, alarm
+  volume at zero and the like. A card with a fix button, a dot in the header and a notification.
+- A watchdog checks every 15 minutes and restarts the service if it has died.
+- A new network reconnects at once.
 - The back channel can be put on the server of the topic or on ntfy.sh, and shows where it is.
 - On ntfy.sh it gets a name that cannot be guessed, and only a hash of the alert is sent there.
 - Without write access on your own server, the app shows the command that grants it.

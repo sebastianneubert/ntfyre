@@ -34,6 +34,12 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
+    override fun onResume() {
+        super.onResume()
+        // The user may just have come back from the system settings.
+        Watch.evaluate(this)
+    }
+
     @SuppressLint("BatteryLife")
     private fun askForBattery() {
         if (getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) return

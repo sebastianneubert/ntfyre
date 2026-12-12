@@ -57,10 +57,10 @@ fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
 
 /** Big headline for a calm home screen. */
 @Composable
-fun Quiet(history: List<Event>) {
+fun Quiet(history: List<Event>, clear: Boolean) {
     val last = history.maxOfOrNull { it.time }
     Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("All quiet", style = MaterialTheme.typography.titleMedium, color = Muted)
+        Text(if (clear) "All quiet" else "No open alerts", style = MaterialTheme.typography.titleMedium, color = Muted)
         Text(
             last?.let { duration(now() - it) } ?: "—",
             fontSize = 64.sp,

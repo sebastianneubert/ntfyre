@@ -53,6 +53,10 @@ if it is missing:
 
 ## State of things
 
+The app tells you when it would miss something: no connection for more than five minutes, a refused
+login, notifications switched off, alarm volume at zero. It cannot do that when the phone is off or the
+app has been force-stopped.
+
 This is young. I use it myself, but it has not been through months of reboots, bad networks and
 long nights yet. Do not make it the only way you learn that something is on fire.
 
