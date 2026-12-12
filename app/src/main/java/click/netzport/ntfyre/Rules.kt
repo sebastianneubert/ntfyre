@@ -61,12 +61,12 @@ fun incidentName(server: String, ackServer: String, id: String): String {
 const val OWN_TOPIC = "ntfyre"
 
 /** The app's alert about receiving nothing: a new one, or the current one moved up to [priority]. */
-fun outageAlert(old: Alert?, priority: Int, message: String, now: Long): Alert =
+fun outageAlert(old: Alert?, priority: Int, message: String, now: Long, title: String = "Not receiving alerts"): Alert =
     if (old == null || old.status == Status.DONE) Alert(
-        key = Alerts.CONNECTION, topicId = OWN_TOPIC, title = "Not receiving alerts", message = message,
+        key = Alerts.CONNECTION, topicId = OWN_TOPIC, title = title, message = message,
         priority = priority, time = now, count = 1, status = Status.OPEN, mutedUntil = 0, lastId = "",
         rangAt = now, openedAt = now,
-    ) else old.copy(priority = priority, message = message, time = now, rangAt = now)
+    ) else old.copy(title = title, priority = priority, message = message, time = now, rangAt = now)
 
 /**
  * A sign of life: tagged "heartbeat" and of the lowest priority. It raises no alert and counts

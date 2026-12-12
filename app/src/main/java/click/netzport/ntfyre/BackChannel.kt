@@ -63,7 +63,7 @@ object BackChannel {
         val time = json.optLong("time")
         val message = runCatching { JSONObject(json.getString("message")) }.getOrNull()
         if (message?.optString("ntfyre") == "ping") {
-            Pinger.returned(context, topic.id, message.optString("nonce"))
+            Pinger.returned(context, topic, message.optString("nonce"))
             return
         }
         Store.update(context) { state ->

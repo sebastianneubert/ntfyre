@@ -274,7 +274,7 @@ private fun HealthCard(reasons: List<Reason>, onTopics: () -> Unit) {
     val context = LocalContext.current
     Panel(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(Watch.title(reasons.maxOf { it.cause.level }), fontWeight = FontWeight.Bold)
+            Text(Watch.title(reasons), fontWeight = FontWeight.Bold)
             reasons.forEach { reason ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(Watch.text(reason), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Muted)
@@ -716,7 +716,7 @@ private fun BackChannelSetting(topic: Topic, onChange: (Topic) -> Unit) {
             Text(topic.ackTopic, style = MaterialTheme.typography.bodyMedium)
             val pings by Pinger.pings.collectAsState()
             val listening by ListenService.backConnected.collectAsState()
-            val ping = pings[topic.id]
+            val ping = pings[Pinger.key(topic)]
             Text(
                 when {
                     topic.id !in listening -> "Not connected, nothing to test."
@@ -869,11 +869,11 @@ private fun HeartbeatSetting(topic: Topic, onChange: (Topic) -> Unit) {
             }
         }
         if (topic.beatEvery > 0) {
-            val command = "curl -H \"Tags: heartbeat\" -H \"Priority: 1\" -d alive ${topic.server}/${topic.name}"
+            val login = if (Store.state.value.logins[topic.server] != null) "-u USER:PASSWORD " else ""
+            val command = "curl $login-H \"Tags: heartbeat\" -H \"Priority: 1\" -d alive ${topic.server}/${topic.name}"
             Text(
                 (if (topic.lastBeat > 0) "Last one ${ago(topic.lastBeat)}. " else "None received yet. ") +
-                    "Missing for twice that long, it counts as a failure. Your monitoring sends it like this" +
-                    if (topic.server == PUBLIC_SERVER) ":" else ", with its login:",
+                    "Missing for twice that long, it counts as a failure. Your monitoring sends it like this:",
                 style = MaterialTheme.typography.bodySmall,
                 color = Muted,
             )

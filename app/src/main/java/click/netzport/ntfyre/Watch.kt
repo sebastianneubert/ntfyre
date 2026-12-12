@@ -57,16 +57,13 @@ object Watch {
             // Out of reach counts as heard, so that coming home starts with the usual five minutes.
             if (away) seen(context, topic.id, back)
             val refused = !back && errors[topic.id] in listOf(401, 403)
-            val echoLost = back && Pinger.pings.value[topic.id]?.lost == true
+            val echoLost = back && Pinger.pings.value[Pinger.key(topic)]?.lost == true
             val heard = lastSeen(context, stream(topic.id, back), now)
             val quiet = !back && quietSender(context, topic, away, heard, now)
             return Stream(topic.id, back, heard, refused, away, echoLost, quiet)
         }
         // Only a connected back channel can answer; a missing connection is reported as such.
-        Pinger.tick(context, topics) { topic ->
-            topic.id in ListenService.backConnected.value &&
-                home[topic.ackHost]?.let { isAway(it, onWifi, ssid) } != true
-        }
+        Pinger.tick(context, topics) { topic -> topic.id in ListenService.backConnected.value }
         val streams = topics.flatMap { topic ->
             listOfNotNull(read(topic, false), if (topic.ackTopic.isEmpty()) null else read(topic, true))
         }
@@ -82,12 +79,11 @@ object Watch {
 
     private fun quietSender(context: Context, topic: Topic, away: Boolean, lastSeen: Long, now: Long): Boolean {
         val saved = prefs(context)
-        val id = "beat:${topic.id}"
-        if (topic.beatEvery == 0) {
-            // Switching it on again starts the time afresh.
-            if (saved.contains(id)) saved.edit().remove(id).apply()
-            return false
-        }
+        // The period is part of the key: switching it on or changing it starts the time afresh.
+        val id = "beat:${topic.id}|${topic.beatEvery}"
+        val old = saved.all.keys.filter { it.startsWith("beat:${topic.id}|") && (it != id || topic.beatEvery == 0) }
+        if (old.isNotEmpty()) saved.edit().apply { old.forEach(::remove) }.apply()
+        if (topic.beatEvery == 0) return false
         val before = saved.getLong(id, 0).takeIf { it > 0 }
         val base = beatBase(before, away, lastSeen, now)
         if (base != before) saved.edit().putLong(id, base).apply()
@@ -121,6 +117,13 @@ object Watch {
         Level.DEGRADED -> "Listening, with limitations"
         Level.SILENT -> "Alerts would be silent"
         Level.BLIND -> "Not receiving alerts"
+    }
+
+    /** Like [title] of a level, but a quiet sender does not mean that nothing is received. */
+    fun title(reasons: List<Reason>): String {
+        val level = reasons.maxOfOrNull { it.cause.level } ?: Level.OK
+        val failures = reasons.filter { it.cause.level == Level.BLIND }
+        return if (failures.isNotEmpty() && failures.all { it.cause == Cause.SENDER_QUIET }) "Sender is quiet" else title(level)
     }
 
     fun text(reason: Reason): String {
@@ -194,15 +197,18 @@ object Watch {
     private fun follow(context: Context, health: Health, streams: List<Stream>, now: Long) {
         val saved = prefs(context)
         val current = saved.getLong("outage.start", 0).takeIf { it > 0 }?.let { start ->
-            Outage(start, Escalation(saved.getInt("outage.stage", 0), saved.getLong("outage.since", start)))
+            Outage(
+                start, Escalation(saved.getInt("outage.stage", 0), saved.getLong("outage.since", start)),
+                saved.getStringSet("outage.covers", null).orEmpty(),
+            )
         }
         val alert = Store.state.value.alerts.find { it.key == Alerts.CONNECTION }
         val next = Outage.next(current, health, streams, alert, now)
         val outage = next.outage
         saved.edit().apply {
-            if (outage == null) remove("outage.start").remove("outage.stage").remove("outage.since")
+            if (outage == null) remove("outage.start").remove("outage.stage").remove("outage.since").remove("outage.covers")
             else putLong("outage.start", outage.start).putInt("outage.stage", outage.escalation.stage)
-                .putLong("outage.since", outage.escalation.since)
+                .putLong("outage.since", outage.escalation.since).putStringSet("outage.covers", outage.covers)
         }.apply()
 
         next.raise?.let { priority ->
@@ -210,12 +216,17 @@ object Watch {
             val names = blind.flatMap { it.topics }.distinct()
                 .joinToString { id -> Store.state.value.topics.find { it.id == id }?.name ?: id }
             val refused = if (blind.any { it.cause == Cause.REFUSED }) " The server refuses the login." else ""
-            val what = if (blind.all { it.cause == Cause.SENDER_QUIET }) "No sign of life" else "Nothing"
-            Alerts.raise(context, priority, "$what from $names for ${span(now - outage!!.start)}.$refused")
+            val quiet = blind.all { it.cause == Cause.SENDER_QUIET }
+            // A quiet sender has been quiet since its last sign of life, not just since we noticed.
+            val since = Store.state.value.topics
+                .filter { quiet && it.lastBeat > 0 && it.id in blind.flatMap { reason -> reason.topics } }
+                .minOfOrNull { it.lastBeat } ?: outage!!.start
+            val what = if (quiet) "No sign of life" else "Nothing"
+            Alerts.raise(context, priority, title(blind), "$what from $names for ${span(now - since)}.$refused")
         }
         next.wakeAt?.let { setAlarm(context, "escalate", it) }
         if (next.settle) {
-            context.getSystemService(AlarmManager::class.java).cancel(alarm(context, "escalate"))
+            if (outage == null) context.getSystemService(AlarmManager::class.java).cancel(alarm(context, "escalate"))
             if (alert != null && alert.status != Status.DONE) Alerts.done(context, alert.key, by = "Ntfyre")
         }
     }

@@ -148,23 +148,36 @@ data class Escalation(
 }
 
 /** An outage in progress, as it is remembered between two looks. */
-data class Outage(val start: Long, val escalation: Escalation) {
+data class Outage(
+    val start: Long,
+    val escalation: Escalation,
+    /** Every failure seen during this outage, as "cause:topic". */
+    val covers: Set<String> = emptySet(),
+) {
     /** What to do after looking again: keep [outage], announce [raise], [settle] the alert, look again at [wakeAt]. */
     data class Next(val outage: Outage?, val raise: Int? = null, val settle: Boolean = false, val wakeAt: Long? = null)
 
     companion object {
         fun next(current: Outage?, health: Health, streams: List<Stream>, alert: Alert?, now: Long, timing: Timing = Timing()): Next {
-            val blind = health.reasons.filter { it.cause.level == Level.BLIND }.flatMap { it.topics }.toSet()
+            val failures = health.reasons.filter { it.cause.level == Level.BLIND }
+            val blind = failures.flatMap { it.topics }.toSet()
+            val covers = failures.flatMap { reason -> reason.topics.map { "${reason.cause}:$it" } }.toSet()
             if (blind.isEmpty()) {
                 // While a restarted service is still connecting, nothing has recovered yet.
                 return if (health.pending || current == null) Next(current) else Next(null, settle = true)
+            }
+            // An ack or mute was for what failed then. Something else failing is news of its own.
+            val silenced = alert?.status == Status.WORKING || alert?.status == Status.MUTED
+            if (current != null && silenced && !current.covers.containsAll(covers)) {
+                val renewed = Outage(now, Escalation(0, now), current.covers + covers)
+                return Next(renewed, settle = true, wakeAt = now + timing.step)
             }
             val start = current?.start ?: streams.filter { !it.back && it.topic in blind }.minOf { it.lastSeen }
             val before = current?.escalation ?: Escalation(0, start)
             val after = before.next(alert?.status, alert?.closedAt ?: 0, alert?.rangAt ?: 0, now, timing.step)
             // Only for a step still to come: a time in the past would fire at once, over and over.
             val wakeAt = (after.since + timing.step).takeIf { after.stage < Escalation.TOP && it > now }
-            return Next(Outage(start, after), after.stage.takeIf { it > before.stage }, wakeAt = wakeAt)
+            return Next(Outage(start, after, current?.covers.orEmpty() + covers), after.stage.takeIf { it > before.stage }, wakeAt = wakeAt)
         }
     }
 }
@@ -190,7 +203,7 @@ data class Ping(
     fun start(clock: Long, awake: Long, fresh: String) = copy(nonce = fresh, attempt = 1, sentAwake = awake, startedAt = clock)
 
     /** Without a working connection there is nothing to test: give up the round without a verdict. */
-    fun abandon() = copy(attempt = 0, startedAt = null)
+    fun abandon() = if (waiting) copy(attempt = 0, startedAt = null) else this
 
     /** What is due now. Whenever [attempt] rises or a new round starts, [nonce] is to be sent. */
     fun tick(clock: Long, awake: Long, fresh: () -> String, timing: Timing = Timing()): Ping = when {

@@ -10,7 +10,10 @@ import java.util.UUID
 
 /** Runs the test messages over the back channels. The rules are in [Ping]. */
 object Pinger {
-    /** Topic id -> state of its test message. Kept in memory: after a restart it is simply tested again. */
+    /** A changed back channel is a new one and knows nothing of the old one's results. */
+    fun key(topic: Topic) = "${topic.id} ${topic.ackHost}/${topic.ackTopic}"
+
+    /** [key] -> state of its test message. Kept in memory: after a restart it is simply tested again. */
     val pings = MutableStateFlow(emptyMap<String, Ping>())
 
     private fun fresh() = UUID.randomUUID().toString()
@@ -19,33 +22,34 @@ object Pinger {
     @Synchronized
     fun tick(context: Context, topics: List<Topic>, usable: (Topic) -> Boolean) {
         pings.value = topics.filter { it.ackTopic.isNotEmpty() }.associate { topic ->
-            val before = pings.value[topic.id] ?: Ping()
+            val before = pings.value[key(topic)] ?: Ping()
             val after = if (!usable(topic)) before.abandon()
             else before.tick(SystemClock.elapsedRealtime(), SystemClock.uptimeMillis(), ::fresh)
             if (after.waiting && (after.attempt != before.attempt || after.nonce != before.nonce)) send(context, topic, after.nonce)
-            topic.id to after
+            key(topic) to after
         }
     }
 
     /** The button: test now, whatever the schedule says. */
     @Synchronized
     fun test(context: Context, topic: Topic) {
-        val ping = (pings.value[topic.id] ?: Ping()).start(SystemClock.elapsedRealtime(), SystemClock.uptimeMillis(), fresh())
-        pings.value += topic.id to ping
+        val ping = (pings.value[key(topic)] ?: Ping()).start(SystemClock.elapsedRealtime(), SystemClock.uptimeMillis(), fresh())
+        pings.value += key(topic) to ping
         send(context, topic, ping.nonce)
     }
 
     /** A connection is back: what was lost before is worth testing again at once. */
     @Synchronized
     fun retest(topic: String) {
-        val ping = pings.value[topic] ?: return
-        if (ping.lost && !ping.waiting) pings.value += topic to ping.copy(startedAt = null)
+        pings.value = pings.value.mapValues { (key, ping) ->
+            if (key.startsWith("$topic ") && ping.lost && !ping.waiting) ping.copy(startedAt = null) else ping
+        }
     }
 
-    fun returned(context: Context, topic: String, nonce: String) {
+    fun returned(context: Context, topic: Topic, nonce: String) {
         synchronized(this) {
-            val ping = pings.value[topic] ?: return
-            pings.value += topic to ping.returned(nonce, SystemClock.uptimeMillis())
+            val ping = pings.value[key(topic)] ?: return
+            pings.value += key(topic) to ping.returned(nonce, SystemClock.uptimeMillis())
         }
         Watch.evaluate(context)
     }
