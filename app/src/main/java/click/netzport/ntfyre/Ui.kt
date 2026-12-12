@@ -69,7 +69,7 @@ fun App() {
         val shown = state.alerts.filter { it.tab == wanted }.sortedWith(
             compareBy<Alert> { if (wanted == Status.OPEN && it.status == Status.MUTED) it.mutedUntil else 0L }
                 .thenByDescending { if (wanted == Status.OPEN) it.priority else 0 }
-                .thenByDescending { it.time },
+                .thenByDescending { if (wanted == Status.DONE && it.closedAt > 0) it.closedAt else it.time },
         )
 
         Box(Modifier.fillMaxSize().background(Ink)) {
@@ -288,11 +288,18 @@ private fun ClosedRow(alert: Alert, topic: Topic?) {
     var menu by remember { mutableStateOf(false) }
     val forever = alert.status == Status.MUTED
     val color = Color(palette.pick(topic?.color ?: 0))
+    now() // Recompose now and then, so that "5 min ago" stays true.
     Panel(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable { expanded = !expanded }) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(painterResource(icons.pick(topic?.symbol ?: 0)), null, Modifier.size(20.dp), tint = color)
             Text(alert.title, Modifier.weight(1f), maxLines = if (expanded) 3 else 1, overflow = TextOverflow.Ellipsis)
             if (forever) Icon(painterResource(R.drawable.sym_notifications_off), "Muted forever", Modifier.size(16.dp), tint = Muted)
+            Text(
+                ago(if (alert.closedAt > 0) alert.closedAt else alert.time),
+                style = MaterialTheme.typography.labelMedium,
+                color = Muted.copy(alpha = 0.7f),
+                maxLines = 1,
+            )
         }
         if (expanded) Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (alert.message.isNotEmpty()) Text(alert.message, color = Muted)
