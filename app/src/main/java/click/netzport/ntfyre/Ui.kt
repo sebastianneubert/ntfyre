@@ -17,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -210,7 +211,8 @@ private fun AlertCard(alert: Alert, topic: Topic?) {
     val quiet = alert.status == Status.DONE || alert.status == Status.MUTED
     val snoozed = alert.status == Status.MUTED && alert.mutedUntil != FOREVER
     val time = if (snoozed) ticking() else 0L
-    val strength = if (quiet) 0.22f else 0.6f
+    val strength = if (snoozed) 0.08f else if (quiet) 0.22f else 0.6f
+    val faded = Modifier.alpha(if (snoozed) 0.5f else 1f)
     Column(
         Modifier.fillMaxWidth().clip(shape)
             .background(Panel)
@@ -221,35 +223,44 @@ private fun AlertCard(alert: Alert, topic: Topic?) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.size(52.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
+            Box(faded.size(if (snoozed) 40.dp else 52.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
                 Icon(painterResource(icons.pick(topic?.symbol ?: 0)), null, Modifier.size(28.dp), tint = lerp(color, Color.Black, 0.25f))
             }
-            Column(Modifier.weight(1f)) {
+            Column(faded.weight(1f)) {
                 Text(alert.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Text(
                     listOfNotNull(
                         topic?.name, ago(alert.time),
                         "${alert.count}×".takeIf { alert.count > 1 },
                         "reopened".takeIf { alert.reopened && alert.status != Status.DONE },
-                        when {
-                        alert.status != Status.MUTED -> null
-                        alert.mutedUntil == FOREVER -> "muted forever"
-                        else -> "rings in " + countdown(alert.mutedUntil - time)
-                    },
+                        "muted forever".takeIf { alert.status == Status.MUTED && !snoozed },
+                    "muted".takeIf { snoozed },
                         "urgent".takeIf { alert.priority >= 4 },
                     ).joinToString(" • "),
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.72f),
                 )
             }
+            if (snoozed) Row(
+                Modifier.clip(CircleShape).border(1.dp, Line, CircleShape).padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(painterResource(R.drawable.sym_schedule), "Rings again in", Modifier.size(16.dp), tint = Color.White.copy(alpha = 0.8f))
+                Text(countdown(alert.mutedUntil - time), fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.8f))
+            }
         }
-        if (alert.message.isNotEmpty()) Text(
+        if (alert.message.isNotEmpty() && (!snoozed || expanded)) Text(
             alert.message,
             maxLines = if (expanded) Int.MAX_VALUE else 3,
             overflow = TextOverflow.Ellipsis,
             color = Color.White.copy(alpha = 0.9f),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.alpha(if (snoozed) 0.6f else 1f),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             if (alert.status == Status.OPEN) {
                 Pill("I'm on it", primary = true) { Alerts.work(context, alert.key) }
                 Box {
