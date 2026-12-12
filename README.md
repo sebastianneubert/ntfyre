@@ -1,56 +1,82 @@
 # Ntfyre
 
-Alerts you can acknowledge. An unofficial [ntfy](https://ntfy.sh) client for Android 12 and newer.
+An Android app for [ntfy](https://ntfy.sh) alerts that you have to deal with. Unofficial, not part of the ntfy project.
 
-Get notified, decide quickly whether it matters, then mute it or take care of it. Sensible defaults,
-hardly any settings. See the [changelog](CHANGELOG.md) for what it can do.
+<p>
+  <img src="docs/screenshots/open.png" width="32%" alt="Open alerts">
+  <img src="docs/screenshots/stats.png" width="32%" alt="Statistics">
+  <img src="docs/screenshots/closed.png" width="32%" alt="Closed alerts">
+</p>
 
-## Priorities
+## Why
 
-| Priority | Behaviour |
-|---|---|
-| 5 | siren and full-screen alarm until you react, also in Do Not Disturb |
-| 4 | notification with sound |
-| 3 | notification |
-| 1-2 | silent |
+ntfy is great at getting a message from a server to a phone. What I was missing is what comes next.
+Is this important? Then someone should take it. If not, it should shut up for a while.
+
+So every alert here stays on the list until you close it. You can mute it for a bit, and it rings
+again when the time is up. Priority 5 sets off a siren, even in Do Not Disturb. If a whole stack of
+messages arrives at once, only the first few make noise.
+
+There is not much to set up. Add a topic and you are done. Color, icon and tone per topic are there if you want them.
 
 ## Install
 
-Download the APK from the latest release, open it on the phone and allow the installation.
-Then allow notifications and unrestricted battery use, and subscribe to a topic.
+Android 12 or newer. Get the APK from the [latest release](https://github.com/sebastianneubert/ntfyre/releases/latest),
+open it on your phone and allow the installation. Allow notifications, and let the app run without
+battery restrictions, otherwise Android will put it to sleep and you miss things.
 
-Anyone who knows a topic name on ntfy.sh can read it. Pick one that is hard to guess, or use your own server.
+Then add a topic. On ntfy.sh anybody who knows the name can read along, so pick one nobody will guess,
+or use your own server.
 
-## Acknowledging
+## Sending something
 
-"Ack" needs a back channel: a second topic you may write to. Set it per topic under "Topics".
-On a self-hosted server: `ntfy access <user> <topic>-ack rw`.
+    curl -H "Title: Disk almost full" -H "Priority: 4" -d "/data at 92 %" ntfy.sh/your-topic
 
-## Build
+| Priority | What the phone does |
+|---|---|
+| 5 | siren and full screen until you react |
+| 4 | notification with sound |
+| 3 | notification |
+| 1-2 | nothing to hear |
 
-Needs JDK 17 and the Android SDK (platform 36).
+## Working with others
+
+"Ack" tells the others that you are on it. For that the app needs a second topic it can write to.
+Open the topic under "Topics" and switch on the back channel. Everyone who uses the same one sees who
+has the alert, can take it over, and can see when it is handed back.
+
+On ntfy.sh that just works. On your own server the user needs write access:
+
+    ntfy access <user> <topic>-ack rw
+
+## State of things
+
+This is young. I use it myself, but it has not been through months of reboots, bad networks and
+long nights yet. Do not make it the only way you learn that something is on fire.
+
+What changed is in the [changelog](CHANGELOG.md).
+
+## Building it
+
+JDK 17 and the Android SDK (platform 36):
 
     export JAVA_HOME=$(/usr/libexec/java_home -v 17)   # macOS
     ./gradlew :app:assembleDebug
 
-## Release
+For a release, write down the changes under `[Unreleased]` in `CHANGELOG.md`, commit, then:
 
-Versions follow [Semantic Versioning](https://semver.org/); the version of a build comes from the git tag.
+    scripts/release.sh 0.2.0
+    git push origin main 0.2.0
 
-1. Describe the changes under `[Unreleased]` in `CHANGELOG.md` and commit.
-2. `scripts/release.sh 0.2.0`
-3. `git push origin main 0.2.0`
-
-The workflow builds the signed APK and publishes it with the changelog section. It needs the repository
-secrets `NTFYRE_KEYSTORE_BASE64` and `NTFYRE_KEYSTORE_PASSWORD`.
-
-A local signed build (`./gradlew :app:assembleRelease`) reads `~/.config/ntfyre/signing.properties`
-with `storeFile` and `password`. Keep that key safe: without it, installed apps cannot be updated.
+The version comes from the git tag. GitHub builds and signs the APK and needs the secrets
+`NTFYRE_KEYSTORE_BASE64` and `NTFYRE_KEYSTORE_PASSWORD` for that. Local release builds read `storeFile`
+and `password` from `~/.config/ntfyre/signing.properties`. Do not lose the key, or installed apps
+cannot be updated.
 
 ## Credits
 
-Icons: Google Material Symbols (Apache License 2.0). Built with [Claude Code](https://claude.com/claude-code).
+Icons are Google's Material Symbols (Apache 2.0). Built with [Claude Code](https://claude.com/claude-code).
 
 ## License
 
-[Apache License 2.0](LICENSE)
+[Apache 2.0](LICENSE)
