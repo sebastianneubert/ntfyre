@@ -810,6 +810,12 @@ private fun HomeWifiSetting(server: String) {
             style = MaterialTheme.typography.bodySmall,
             color = Muted,
         )
+        if (home == null || !Wifi.allowedAlways(context)) Text(
+            "Android asks for your location. Choose \"While using the app\", not \"Only this time\", " +
+                "then allow it all the time.",
+            style = MaterialTheme.typography.bodySmall,
+            color = Muted,
+        )
         if (home != null) {
             OutlinedTextField(
                 home, { save(it) }, singleLine = true, label = { Text("Name of the home Wi-Fi") },
