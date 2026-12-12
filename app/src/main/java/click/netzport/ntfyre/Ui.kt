@@ -122,10 +122,10 @@ fun App() {
                 Dock(tab, state.alerts, Modifier.align(Alignment.BottomCenter)) { tab = it }
             }
         }
-        if (showTopics) ModalBottomSheet(onDismissRequest = { showTopics = false }) {
+        if (showTopics) Sheet("Topics", onClose = { showTopics = false }) {
             Topics(state.topics, connected) { signIn = it }
         }
-        if (showStats) ModalBottomSheet(onDismissRequest = { showStats = false }) {
+        if (showStats) Sheet("Statistics", onClose = { showStats = false }) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp)) {
                 Statistics(state.history, state.topics, state.alerts)
             }
@@ -137,6 +137,22 @@ fun App() {
                 signIn = null
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Sheet(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
+    val sheet = rememberModalBottomSheetState()
+    val scope = rememberCoroutineScope()
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet) {
+        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            FilledTonalIconButton(onClick = { scope.launch { sheet.hide() }.invokeOnCompletion { onClose() } }) {
+                Icon(painterResource(R.drawable.sym_close), "Close")
+            }
+        }
+        content()
     }
 }
 
