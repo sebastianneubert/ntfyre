@@ -48,6 +48,7 @@ fun App() {
         val connected by ListenService.connected.collectAsState()
         var tab by remember { mutableIntStateOf(0) }
         var showTopics by remember { mutableStateOf(false) }
+        var showStats by remember { mutableStateOf(false) }
         var signIn by remember { mutableStateOf<String?>(null) }
         val errors by ListenService.errors.collectAsState()
         val refused = state.topics.filter { errors[it.id] in listOf(401, 403) }.map { it.server }.distinct()
@@ -62,7 +63,7 @@ fun App() {
             Backdrop()
             CompositionLocalProvider(LocalContentColor provides Scheme.onBackground) {
                 Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                    Header(state.topics.size, connected.size) { showTopics = true }
+                    Header(state.topics.size, connected.size, onStats = { showStats = true }, onTopics = { showTopics = true })
                     LazyColumn(
                         Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 130.dp),
@@ -97,7 +98,7 @@ fun App() {
                             )
                         }
                         items(shown, key = { it.key }) { AlertCard(it, state.topics.find { t -> t.id == it.topicId }) }
-                        if (tab == 0 && state.topics.isNotEmpty()) item { Statistics(state.history, state.topics) }
+                        if (tab == 0 && shown.isEmpty() && state.topics.isNotEmpty()) item { Statistics(state.history, state.topics) }
                     }
                 }
                 Dock(tab, state.alerts, Modifier.align(Alignment.BottomCenter)) { tab = it }
@@ -105,6 +106,11 @@ fun App() {
         }
         if (showTopics) ModalBottomSheet(onDismissRequest = { showTopics = false }) {
             Topics(state.topics, connected) { signIn = it }
+        }
+        if (showStats) ModalBottomSheet(onDismissRequest = { showStats = false }) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp)) {
+                Statistics(state.history, state.topics)
+            }
         }
         signIn?.let { server ->
             SignIn(server, onDismiss = { signIn = null }) { header ->
@@ -117,7 +123,7 @@ fun App() {
 }
 
 @Composable
-private fun Header(topics: Int, connected: Int, onTopics: () -> Unit) {
+private fun Header(topics: Int, connected: Int, onStats: () -> Unit, onTopics: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(
@@ -132,6 +138,9 @@ private fun Header(topics: Int, connected: Int, onTopics: () -> Unit) {
                 style = MaterialTheme.typography.labelMedium,
                 color = Muted,
             )
+        }
+        FilledTonalIconButton(onClick = onStats, modifier = Modifier.padding(end = 8.dp).size(52.dp)) {
+            Icon(painterResource(R.drawable.sym_bar_chart), "Statistics")
         }
         FilledTonalIconButton(onClick = onTopics, modifier = Modifier.size(52.dp)) {
             Icon(painterResource(R.drawable.sym_tune), "Topics")
@@ -156,7 +165,10 @@ private fun Dock(selected: Int, alerts: List<Alert>, modifier: Modifier, onSelec
                     .clickable { onSelect(index) }.padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                BadgedBox(badge = { if (count > 0) Badge { Text("$count") } }) {
+                BadgedBox(badge = {
+                    if (count > 0 && tab.status == Status.OPEN) Badge { Text("$count") }
+                    else if (count > 0) Box(Modifier.size(7.dp).clip(CircleShape).background(Accent))
+                }) {
                     Icon(painterResource(tab.icon), null)
                 }
                 Text(tab.label, style = MaterialTheme.typography.labelMedium)
@@ -165,7 +177,6 @@ private fun Dock(selected: Int, alerts: List<Alert>, modifier: Modifier, onSelec
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AlertCard(alert: Alert, topic: Topic?) {
     val context = LocalContext.current
@@ -208,34 +219,36 @@ private fun AlertCard(alert: Alert, topic: Topic?) {
             overflow = TextOverflow.Ellipsis,
             color = Color.White.copy(alpha = 0.9f),
         )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            when (alert.status) {
-                Status.OPEN -> Pill("I'm on it", primary = true) { Alerts.work(context, alert.key) }
-                Status.WORKING -> Pill("Done", primary = true) { Alerts.done(context, alert.key) }
-                else -> Pill("Reopen") { Alerts.reopen(context, alert.key) }
-            }
-            if (!quiet) Box {
-                Pill("Mute") { menu = true }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    listOf(
-                        "1 hour" to { System.currentTimeMillis() + 3_600_000 },
-                        "Until tomorrow 8:00" to { Alerts.tomorrowMorning() },
-                        "Forever" to { FOREVER },
-                    ).forEach { (label, until) ->
-                        DropdownMenuItem(text = { Text(label) }, onClick = {
-                            menu = false
-                            Alerts.mute(context, alert.key, until())
-                        })
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (alert.status == Status.OPEN) {
+                Pill("I'm on it", primary = true) { Alerts.work(context, alert.key) }
+                Box {
+                    Pill("Mute") { menu = true }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        listOf(
+                            "1 hour" to { System.currentTimeMillis() + 3_600_000 },
+                            "Until tomorrow 8:00" to { Alerts.tomorrowMorning() },
+                            "Forever" to { FOREVER },
+                        ).forEach { (label, until) ->
+                            DropdownMenuItem(text = { Text(label) }, onClick = {
+                                menu = false
+                                Alerts.mute(context, alert.key, until())
+                            })
+                        }
                     }
                 }
             }
-            if (alert.status == Status.OPEN) Pill("Done") { Alerts.done(context, alert.key) }
+            Spacer(Modifier.weight(1f))
+            if (quiet) Pill("Reopen") { Alerts.reopen(context, alert.key) }
+            else Pill("Done", primary = alert.status == Status.WORKING, icon = R.drawable.sym_check) {
+                Alerts.done(context, alert.key)
+            }
         }
     }
 }
 
 @Composable
-private fun Pill(label: String, primary: Boolean = false, onClick: () -> Unit) {
+private fun Pill(label: String, primary: Boolean = false, icon: Int? = null, onClick: () -> Unit) {
     OutlinedButton(
         onClick = onClick,
         colors = ButtonDefaults.outlinedButtonColors(
@@ -243,7 +256,10 @@ private fun Pill(label: String, primary: Boolean = false, onClick: () -> Unit) {
             contentColor = if (primary) Ink else Color.White,
         ),
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
-    ) { Text(label, fontWeight = FontWeight.SemiBold) }
+    ) {
+        if (icon != null) Icon(painterResource(icon), null, Modifier.padding(end = 6.dp).size(18.dp))
+        Text(label, fontWeight = FontWeight.SemiBold)
+    }
 }
 
 @Composable
