@@ -234,7 +234,8 @@ private fun AlertCard(alert: Alert, topic: Topic?) {
                         "reopened".takeIf { alert.reopened && alert.status != Status.DONE },
                         "muted forever".takeIf { alert.status == Status.MUTED && !snoozed },
                     "muted".takeIf { snoozed },
-                        "urgent".takeIf { alert.priority >= 4 },
+                        "ack by ${alert.ackBy}".takeIf { alert.ackBy.isNotEmpty() },
+                    "urgent".takeIf { alert.priority >= 4 },
                     ).joinToString(" • "),
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.72f),
@@ -446,6 +447,15 @@ private fun Topics(topics: List<Topic>, connected: Set<String>, onSignIn: (Strin
         if (topics.isNotEmpty()) Text(
             "Tap a topic to choose color, icon and alarm tone.",
             style = MaterialTheme.typography.labelSmall,
+        )
+        val state by Store.state.collectAsState()
+        OutlinedTextField(
+            value = state.name,
+            onValueChange = { name -> Store.update(context) { it.copy(name = name.take(40)) } },
+            label = { Text("Your name, shown on acknowledged alerts") },
+            placeholder = { Text(state.copy(name = "").userName()) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
         )
         val parsed = parse(input)
         OutlinedTextField(

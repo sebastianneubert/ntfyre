@@ -75,6 +75,7 @@ class ListenService : Service() {
                 connection.inputStream.bufferedReader().use { reader ->
                     connected.update { it + id }
                     errors.update { it - id }
+                    rememberAccount(topic.server)
                     wait = 1_000L
                     while (true) {
                         val line = reader.readLine() ?: break
@@ -88,6 +89,20 @@ class ListenService : Service() {
             connected.update { it - id }
             delay(wait)
             wait = (wait * 2).coerceAtMost(60_000L)
+        }
+    }
+
+    private fun rememberAccount(server: String) {
+        val state = Store.state.value
+        val header = state.logins[server] ?: return
+        if (!header.startsWith("Bearer ") || server in state.accounts) return
+        runCatching {
+            val connection = URL("$server/v1/account").openConnection() as HttpURLConnection
+            connection.connectTimeout = 10_000
+            connection.readTimeout = 10_000
+            connection.setRequestProperty("Authorization", header)
+            val name = JSONObject(connection.inputStream.bufferedReader().readText()).getString("username")
+            Store.update(this) { it.copy(accounts = it.accounts + (server to name)) }
         }
     }
 

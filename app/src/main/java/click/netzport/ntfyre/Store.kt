@@ -1,6 +1,7 @@
 package click.netzport.ntfyre
 
 import android.content.Context
+import android.util.Base64
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
@@ -35,6 +36,8 @@ data class Alert(
     val rangAt: Long = 0,
     /** Came back after it had been done. */
     val reopened: Boolean = false,
+    /** Who took it on. */
+    val ackBy: String = "",
 )
 
 /** One received message, kept for 30 days. */
@@ -46,7 +49,23 @@ data class State(
     /** Server URL -> value of the Authorization header. */
     val logins: Map<String, String> = emptyMap(),
     val history: List<Event> = emptyList(),
-)
+    /** Display name chosen by the user; empty means the account name. */
+    val name: String = "",
+    /** Server URL -> account name, for logins with an access token. */
+    val accounts: Map<String, String> = emptyMap(),
+) {
+    /** The account signed in on a server, if the login tells or the server has told. */
+    fun account(server: String): String? {
+        val header = logins[server] ?: return null
+        if (!header.startsWith("Basic ")) return accounts[server]
+        return String(Base64.decode(header.removePrefix("Basic "), Base64.NO_WRAP)).substringBefore(':')
+    }
+
+    /** The name shown on an acknowledged alert. */
+    fun userName(server: String? = null): String = name.ifBlank {
+        server?.let(::account) ?: logins.keys.firstNotNullOfOrNull(::account) ?: "me"
+    }
+}
 
 /** Single source of truth, persisted as JSON in SharedPreferences. */
 object Store {
@@ -67,13 +86,15 @@ object Store {
                 Alert(
                     it.getString("key"), it.getString("topicId"), it.getString("title"), it.getString("message"),
                     it.getInt("priority"), it.getLong("time"), it.getInt("count"),
-                    Status.valueOf(it.getString("status")), it.getLong("mutedUntil"), it.getString("lastId"), it.optLong("rangAt"), it.optBoolean("reopened"),
+                    Status.valueOf(it.getString("status")), it.getLong("mutedUntil"), it.getString("lastId"), it.optLong("rangAt"), it.optBoolean("reopened"), it.optString("ackBy"),
                 )
             },
             json.optJSONObject("logins")?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } }.orEmpty(),
             json.optJSONArray("history")?.objects()?.map { Event(it.getLong("time"), it.getInt("priority"), it.getString("topicId"), it.optBoolean("silent")) }
                 // Before there was a history, the cards are the best record available.
                 ?: json.getJSONArray("alerts").objects().map { Event(it.getLong("time"), it.getInt("priority"), it.getString("topicId")) },
+            json.optString("name"),
+            json.optJSONObject("accounts")?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } }.orEmpty(),
         )
     }
 
@@ -87,6 +108,8 @@ object Store {
         state.value = next
         val json = JSONObject()
             .put("logins", JSONObject(next.logins))
+            .put("name", next.name)
+            .put("accounts", JSONObject(next.accounts))
             .put("history", JSONArray(next.history.map {
                 JSONObject().put("time", it.time).put("priority", it.priority).put("topicId", it.topicId).put("silent", it.silent)
             }))
@@ -98,7 +121,7 @@ object Store {
                 JSONObject().put("key", it.key).put("topicId", it.topicId).put("title", it.title)
                     .put("message", it.message).put("priority", it.priority).put("time", it.time)
                     .put("count", it.count).put("status", it.status.name).put("mutedUntil", it.mutedUntil)
-                    .put("lastId", it.lastId).put("rangAt", it.rangAt).put("reopened", it.reopened)
+                    .put("lastId", it.lastId).put("rangAt", it.rangAt).put("reopened", it.reopened).put("ackBy", it.ackBy)
             }))
         prefs(context).edit().putString("state", json.toString()).apply()
     }

@@ -56,6 +56,7 @@ object Alerts {
                 if (muted) old!!.mutedUntil else 0, id,
                 if (status == Status.OPEN && !silent) now else lastRang,
                 reopened || (old?.reopened == true),
+                if (status == Status.WORKING) old?.ackBy.orEmpty() else "",
             )
             if (status == Status.OPEN) ring = alert
             state.copy(
@@ -67,7 +68,15 @@ object Alerts {
         ring?.let { Notifier.show(context, it, silent) }
     }
 
-    fun work(context: Context, key: String) = set(context, key, Status.WORKING, 0)
+    fun work(context: Context, key: String) {
+        Store.update(context) { state ->
+            state.copy(alerts = state.alerts.map { alert ->
+                if (alert.key != key) alert
+                else alert.copy(ackBy = state.userName(state.topics.find { it.id == alert.topicId }?.server))
+            })
+        }
+        set(context, key, Status.WORKING, 0)
+    }
     fun done(context: Context, key: String) = set(context, key, Status.DONE, 0)
     fun reopen(context: Context, key: String) = set(context, key, Status.OPEN, 0)
     fun mute(context: Context, key: String, until: Long) {
