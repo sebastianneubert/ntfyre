@@ -25,6 +25,18 @@ object Alerts {
         val title = json.optString("title").ifEmpty { topic.name }
         val message = json.optString("message")
         val priority = json.optInt("priority", 3)
+        val tags = json.optJSONArray("tags")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty()
+        if (isHeartbeat(priority, tags)) {
+            Store.update(context) { state ->
+                state.copy(topics = state.topics.map {
+                    if (it.id != topic.id) it
+                    else it.copy(since = json.optLong("time"), lastBeat = maxOf(it.lastBeat, time))
+                })
+            }
+            // Ends a "quiet sender" right away.
+            Watch.evaluate(context)
+            return
+        }
         // Updates share a sequence id; plain repeats are recognised by identical title.
         val key = if (sequence != id) "${topic.id}#$sequence"
         else "${topic.id}#${json.optString("title").ifEmpty { message }}"

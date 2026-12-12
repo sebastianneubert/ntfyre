@@ -19,6 +19,7 @@ enum class Cause(val level: Level) {
     CHANNEL_BLOCKED(Level.SILENT),
     ALARM_VOLUME(Level.SILENT),
     TOTAL_SILENCE(Level.SILENT),
+    SENDER_QUIET(Level.BLIND),
     REFUSED(Level.BLIND),
     OFFLINE(Level.BLIND),
 }
@@ -49,6 +50,8 @@ data class Stream(
     val away: Boolean = false,
     /** The last test message over this back channel did not come back. */
     val echoLost: Boolean = false,
+    /** The sender promised a sign of life on this topic and has not given one. */
+    val senderQuiet: Boolean = false,
 )
 
 /** [ssid] is null if the name of the current Wi-Fi cannot be read; then assume the worst: at home. */
@@ -88,6 +91,7 @@ data class Health(
             val here = streams.filter { !it.away }
             val gone = here.filter { !it.refused && now - it.lastSeen > timing.gone }
             val judged = if (starting) emptyList() else gone
+            val quiet = here.filter { !it.back && it.senderQuiet && !it.refused && it !in gone }
             fun topics(list: List<Stream>) = list.map { it.topic }.distinct()
             fun reason(cause: Cause, list: List<Stream>) = Reason(cause, topics(list)).takeIf { list.isNotEmpty() }
             fun reason(cause: Cause, applies: Boolean) = Reason(cause).takeIf { applies }
@@ -96,6 +100,7 @@ data class Health(
                 reasons = listOfNotNull(
                     reason(Cause.REFUSED, here.filter { it.refused && !it.back }),
                     reason(Cause.OFFLINE, judged.filter { !it.back }),
+                    reason(Cause.SENDER_QUIET, if (starting) emptyList() else quiet),
                     reason(Cause.NOTIFICATIONS_OFF, !device.notifications),
                     reason(Cause.CHANNEL_BLOCKED, !device.channels),
                     reason(Cause.ALARM_VOLUME, !device.alarmVolume),
@@ -108,7 +113,7 @@ data class Health(
                     reason(Cause.BACKGROUND, !device.backgroundFree),
                 ),
                 fresh = here.none { now - it.lastSeen > timing.stale },
-                pending = starting && gone.isNotEmpty(),
+                pending = starting && (gone.isNotEmpty() || quiet.isNotEmpty()),
                 away = topics(streams.filter { it.away }),
             )
         }
@@ -201,3 +206,13 @@ data class Ping(
         if (nonce.isEmpty() || arrived != nonce) this
         else copy(nonce = "", attempt = 0, lost = false, roundTrip = awake - sentAwake)
 }
+
+/**
+ * From when on a sender has to be heard. While the topic is out of reach or has no connection,
+ * nothing can arrive, so the sender gets its full time again afterwards.
+ */
+fun beatBase(before: Long?, away: Boolean, lastSeen: Long, now: Long, timing: Timing = Timing()): Long =
+    if (before == null || away || now - lastSeen > timing.gone) now else before
+
+/** A sender that signs in every [period] counts as quiet after twice that. */
+fun senderQuiet(period: Long, lastBeat: Long, base: Long, now: Long) = period > 0 && now - maxOf(lastBeat, base) > 2 * period

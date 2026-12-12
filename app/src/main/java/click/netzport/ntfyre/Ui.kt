@@ -848,6 +848,41 @@ private fun HomeWifiSetting(server: String) {
     }
 }
 
+/** For senders that sign in regularly: their silence is then worth an alarm. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HeartbeatSetting(topic: Topic, onChange: (Topic) -> Unit) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Expect a sign of life", style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(0 to "Off", 5 to "5 min", 15 to "15 min", 60 to "1 h", 1440 to "24 h").forEach { (minutes, label) ->
+                FilterChip(
+                    selected = topic.beatEvery == minutes,
+                    onClick = {
+                        onChange(topic.copy(beatEvery = minutes))
+                        Watch.evaluate(context)
+                    },
+                    label = { Text(label) },
+                )
+            }
+        }
+        if (topic.beatEvery > 0) {
+            val command = "curl -H \"Tags: heartbeat\" -H \"Priority: 1\" -d alive ${topic.server}/${topic.name}"
+            Text(
+                (if (topic.lastBeat > 0) "Last one ${ago(topic.lastBeat)}. " else "None received yet. ") +
+                    "Missing for twice that long, it counts as a failure. Your monitoring sends it like this" +
+                    if (topic.server == PUBLIC_SERVER) ":" else ", with its login:",
+                style = MaterialTheme.typography.bodySmall,
+                color = Muted,
+            )
+            SelectionContainer { Text(command, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
+            TextButton(onClick = { clipboard.setText(AnnotatedString(command)) }) { Text("Copy command") }
+        }
+    }
+}
+
 /** Color, icon and alarm tone of one topic. Changes apply immediately. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -894,6 +929,7 @@ private fun TopicEditor(topic: Topic, onChange: (Topic) -> Unit, onClose: () -> 
         )
         BackChannelSetting(topic, onChange)
         HomeWifiSetting(topic.server)
+        HeartbeatSetting(topic, onChange)
         Text("Alarm tone (priority 5)", style = MaterialTheme.typography.labelLarge)
         Column {
             tones.forEachIndexed { index, (name, _) ->

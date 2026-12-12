@@ -58,7 +58,9 @@ object Watch {
             if (away) seen(context, topic.id, back)
             val refused = !back && errors[topic.id] in listOf(401, 403)
             val echoLost = back && Pinger.pings.value[topic.id]?.lost == true
-            return Stream(topic.id, back, lastSeen(context, stream(topic.id, back), now), refused, away, echoLost)
+            val heard = lastSeen(context, stream(topic.id, back), now)
+            val quiet = !back && quietSender(context, topic, away, heard, now)
+            return Stream(topic.id, back, heard, refused, away, echoLost, quiet)
         }
         // Only a connected back channel can answer; a missing connection is reported as such.
         Pinger.tick(context, topics) { topic ->
@@ -76,6 +78,20 @@ object Watch {
         notify(context, result)
         follow(context, result, streams, now)
         return result
+    }
+
+    private fun quietSender(context: Context, topic: Topic, away: Boolean, lastSeen: Long, now: Long): Boolean {
+        val saved = prefs(context)
+        val id = "beat:${topic.id}"
+        if (topic.beatEvery == 0) {
+            // Switching it on again starts the time afresh.
+            if (saved.contains(id)) saved.edit().remove(id).apply()
+            return false
+        }
+        val before = saved.getLong(id, 0).takeIf { it > 0 }
+        val base = beatBase(before, away, lastSeen, now)
+        if (base != before) saved.edit().putLong(id, base).apply()
+        return senderQuiet(topic.beatEvery * 60_000L, topic.lastBeat, base, now)
     }
 
     private fun forget(context: Context, keep: Set<String>) {
@@ -110,6 +126,7 @@ object Watch {
     fun text(reason: Reason): String {
         val names = reason.topics.joinToString { id -> Store.state.value.topics.find { it.id == id }?.name ?: id }
         return when (reason.cause) {
+            Cause.SENDER_QUIET -> "No sign of life from: $names"
             Cause.OFFLINE -> "No connection for over 5 minutes: $names"
             Cause.REFUSED -> "The server refuses: $names"
             Cause.BACK_CHANNEL -> "Back channel not connected: $names"
@@ -138,7 +155,7 @@ object Watch {
                 if (Build.VERSION.SDK_INT >= 34) Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, own) else null
             Cause.BATTERY -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, own)
             Cause.BACKGROUND, Cause.WIFI_NAME -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, own)
-            Cause.REFUSED, Cause.BACK_CHANNEL, Cause.PING -> null
+            Cause.REFUSED, Cause.BACK_CHANNEL, Cause.PING, Cause.SENDER_QUIET -> null
         }
     }
 
@@ -193,7 +210,8 @@ object Watch {
             val names = blind.flatMap { it.topics }.distinct()
                 .joinToString { id -> Store.state.value.topics.find { it.id == id }?.name ?: id }
             val refused = if (blind.any { it.cause == Cause.REFUSED }) " The server refuses the login." else ""
-            Alerts.raise(context, priority, "Nothing from $names for ${span(now - outage!!.start)}.$refused")
+            val what = if (blind.all { it.cause == Cause.SENDER_QUIET }) "No sign of life" else "Nothing"
+            Alerts.raise(context, priority, "$what from $names for ${span(now - outage!!.start)}.$refused")
         }
         next.wakeAt?.let { setAlarm(context, "escalate", it) }
         if (next.settle) {

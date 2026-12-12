@@ -60,6 +60,14 @@ app has been force-stopped.
 With a back channel it also tests the way there and back: a silent message every hour (24 a day, which
 counts towards the limit of ntfy.sh).
 
+To check the whole way from your monitoring to the phone, set "Expect a sign of life" in the topic and
+let the monitoring send one regularly:
+
+    curl -H "Tags: heartbeat" -H "Priority: 1" -d alive ntfy.sh/your-topic
+
+For tools that can only call a webhook, `ntfy.sh/your-topic?tags=heartbeat&priority=1` does the same.
+These messages raise no alert. If none arrives for twice the chosen time, the app raises one itself.
+
 If nothing gets through, it raises an alert about that and turns it up every ten minutes: quiet at
 first, the siren after fifty. Acknowledge or mute it to make it wait.
 

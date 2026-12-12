@@ -67,3 +67,9 @@ fun outageAlert(old: Alert?, priority: Int, message: String, now: Long): Alert =
         priority = priority, time = now, count = 1, status = Status.OPEN, mutedUntil = 0, lastId = "",
         rangAt = now, openedAt = now,
     ) else old.copy(priority = priority, message = message, time = now, rangAt = now)
+
+/**
+ * A sign of life: tagged "heartbeat" and of the lowest priority. It raises no alert and counts
+ * nowhere. Anything more urgent with that tag is a real message.
+ */
+fun isHeartbeat(priority: Int, tags: List<String>) = priority == 1 && "heartbeat" in tags
