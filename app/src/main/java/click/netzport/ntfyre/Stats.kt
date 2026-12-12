@@ -90,7 +90,7 @@ fun Statistics(history: List<Event>, topics: List<Topic>, alerts: List<Alert>, s
             Text("Topics, 7 days", fontWeight = FontWeight.SemiBold)
             perTopic.forEach { (topic, count) ->
                 Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(topic.name, Modifier.width(96.dp), maxLines = 1, color = Muted)
+                    Text(topic.shownName, Modifier.width(96.dp), maxLines = 1, color = Muted)
                     Box(Modifier.weight(1f)) {
                         Box(
                             Modifier.fillMaxWidth(count.toFloat() / perTopic.first().second).height(10.dp)
@@ -143,7 +143,7 @@ private fun Muted(muted: List<Alert>, topics: List<Topic>) {
                     Text(alert.title, maxLines = 1, fontWeight = FontWeight.SemiBold)
                     Text(
                         listOfNotNull(
-                            topics.find { it.id == alert.topicId }?.name,
+                            topics.find { it.id == alert.topicId }?.shownName,
                             if (alert.mutedUntil == FOREVER) "forever" else "rings in " + countdown(alert.mutedUntil - time),
                         ).joinToString(" • "),
                         style = MaterialTheme.typography.labelMedium,

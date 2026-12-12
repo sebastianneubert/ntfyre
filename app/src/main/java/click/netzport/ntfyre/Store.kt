@@ -30,7 +30,10 @@ data class Topic(
     val lastBeat: Long = 0,
     /** Ids and times of the messages that asking for [since] again would bring back. */
     val seen: Map<String, Long> = emptyMap(),
+    /** A name of the user's own choosing; empty shows [name]. */
+    val label: String = "",
 ) {
+    val shownName get() = label.ifEmpty { name }
     val ackHost get() = ackServer.ifEmpty { server }
     val id get() = "$server/$name"
 }
@@ -91,6 +94,8 @@ data class State(
     val homeWifi: Map<String, String> = emptyMap(),
     /** The statistics were reset: what was raised before does not count. */
     val statsSince: Long = 0,
+    /** As typed by the user: where a topic given by name alone is looked for. */
+    val defaultServer: String = "",
 ) {
     /** The account signed in on a server, if the login tells or the server has told. */
     fun account(server: String): String? {
@@ -121,6 +126,8 @@ object Store {
             json.getJSONArray("topics").objects().map {
                 Topic(it.getString("server"), it.getString("name"), it.getInt("color"), it.getInt("symbol"), it.getLong("since"), it.optInt("tone"), it.optString("ackTopic"), it.optLong("ackSince"), it.optString("myName"), it.optString("ackServer"), it.optInt("beatEvery"), it.optLong("lastBeat"),
                     it.optJSONObject("seen")?.let { o -> o.keys().asSequence().associateWith { id -> o.getLong(id) } }.orEmpty())
+                    .let { topic -> if (json.has("plainLooks")) topic else topic.withPlainLook() }
+                    .copy(label = it.optString("label"))
             },
             json.getJSONArray("alerts").objects().map {
                 Alert(
@@ -143,6 +150,7 @@ object Store {
             json.optJSONArray("outbox")?.objects()?.map { Outgoing(it.getString("server"), it.getString("topic"), it.getString("body")) }.orEmpty(),
             json.optJSONObject("homeWifi")?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } }.orEmpty(),
             json.optLong("statsSince"),
+            json.optString("defaultServer"),
         ).normalized()
         // Logins saved by earlier versions were not encrypted yet: write them again.
         val stored = json.optJSONObject("logins")
@@ -160,9 +168,11 @@ object Store {
         val json = JSONObject()
             .put("logins", JSONObject(next.logins.mapValues { Secret.encrypt(it.value) }))
             .put("name", next.name)
+            .put("plainLooks", true)
             .put("homeWifi", JSONObject(next.homeWifi))
             .put("floodDismissedAt", next.floodDismissedAt)
             .put("statsSince", next.statsSince)
+            .put("defaultServer", next.defaultServer)
             .put("outbox", JSONArray(next.outbox.map {
                 JSONObject().put("server", it.server).put("topic", it.topic).put("body", it.body)
             }))
@@ -173,7 +183,7 @@ object Store {
             .put("topics", JSONArray(next.topics.map {
                 JSONObject().put("server", it.server).put("name", it.name).put("color", it.color)
                     .put("symbol", it.symbol).put("since", it.since).put("tone", it.tone).put("ackTopic", it.ackTopic).put("ackSince", it.ackSince).put("myName", it.myName).put("ackServer", it.ackServer).put("beatEvery", it.beatEvery).put("lastBeat", it.lastBeat)
-                    .put("seen", JSONObject(it.seen))
+                    .put("seen", JSONObject(it.seen)).put("label", it.label)
             }))
             .put("alerts", JSONArray(next.alerts.map {
                 JSONObject().put("key", it.key).put("topicId", it.topicId).put("title", it.title)
@@ -190,7 +200,7 @@ object Store {
     /** Without a back channel there is no acknowledging, so nothing can be "in progress". */
     private fun State.normalized(): State {
         val shared = topics.filter { it.ackTopic.isNotEmpty() }.map { it.id }.toSet()
-        return copy(alerts = alerts.map {
+        return copy(homeWifi = homeWifi.filterKeys(::homeWifiPossible), alerts = alerts.map {
             if (it.status == Status.WORKING && it.topicId !in shared && it.topicId != OWN_TOPIC) it.copy(status = Status.OPEN, ackBy = "", ackAt = 0, firstAckAt = 0, takenFrom = "")
             else it
         })

@@ -1,7 +1,13 @@
 package click.netzport.ntfyre
 
 /** What a topic can look and sound like. Topics store the index, so only append. */
-val palette = listOf(0xFFF59E0B, 0xFF10B981, 0xFF3B82F6, 0xFFEF4444, 0xFF8B5CF6, 0xFFEC4899, 0xFF14B8A6)
+val palette = listOf(
+    0xFFEAB308, 0xFF16A34A, 0xFF3B82F6, 0xFFEF4444, 0xFFA855F7, 0xFFEC4899, 0xFF06B6D4,
+    0xFFF97316, 0xFF84CC16, 0xFF4F46E5,
+)
+
+/** The colors in the order of the rainbow, from red to violet, with pink closing the circle. */
+val rainbow = listOf(3, 7, 0, 8, 1, 6, 2, 9, 4, 5)
 
 val icons = listOf(
     R.drawable.sym_notifications_active,
@@ -32,6 +38,8 @@ val icons = listOf(
     R.drawable.sym_monitor_heart,
     R.drawable.sym_update,
     R.drawable.sym_schedule,
+    R.drawable.sym_ntfyre,
+    R.drawable.sym_ntfy,
 )
 
 val tones = listOf(
@@ -42,4 +50,20 @@ val tones = listOf(
     "Sonar" to R.raw.sonar,
 )
 
+/** The message prompt: what a topic shows until another icon is chosen. */
+const val DEFAULT_ICON = 29
+
+/** The icons in the order they are offered: the default one first. */
+val iconOrder = listOf(DEFAULT_ICON) + (0 until DEFAULT_ICON)
+
 fun <T> List<T>.pick(index: Int): T = this[index.mod(size)]
+
+/**
+ * Topics used to store any number, taken modulo the 7 colors and 28 icons of that time. Turned
+ * into plain indexes, they keep their look when the lists grow. An icon still equal to the one
+ * made up from the name was never chosen, so it becomes the default.
+ */
+fun Topic.withPlainLook() = copy(
+    color = color.mod(7),
+    symbol = if (symbol == name.hashCode().mod(1000)) DEFAULT_ICON else symbol.mod(28),
+)

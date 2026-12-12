@@ -49,7 +49,7 @@ object Notifier {
             .setColor(palette.pick(topic?.color ?: 0).toInt())
             .setContentTitle(if (alert.count > 1) "${alert.title} (${alert.count}×)" else alert.title)
             .setContentText(alert.message)
-            .setSubText(topic?.name)
+            .setSubText(topic?.shownName)
             .setGroup(alert.topicId)
             .setSilent(silent)
             .setStyle(NotificationCompat.BigTextStyle().bigText(alert.message))
@@ -81,7 +81,7 @@ object Notifier {
         val summary = NotificationCompat.Builder(context, channel)
             .setSmallIcon(icons.pick(topic?.symbol ?: 0))
             .setColor(palette.pick(topic?.color ?: 0).toInt())
-            .setContentTitle(topic?.name ?: "Ntfyre")
+            .setContentTitle(topic?.shownName ?: "Ntfyre")
             .setContentText(
                 if (Flood.silenced(state.history.filter { it.topicId == topicId }, System.currentTimeMillis()).isNotEmpty())
                     "${open.size} open • flood protection active"
@@ -97,6 +97,8 @@ object Notifier {
             .build()
         manager(context).notify(topicId, SUMMARY, summary)
     }
+
+    fun cancelSummary(context: Context, topicId: String) = manager(context).cancel(topicId, SUMMARY)
 
     fun cancel(context: Context, key: String) {
         Siren.stop(key)

@@ -1,6 +1,8 @@
 package click.netzport.ntfyre
 
 import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Random
 
 /*
  * What happens to an alert, and whether a message from the back channel counts. Free of
@@ -39,6 +41,30 @@ fun Alert.woken(now: Long) = copy(status = Status.OPEN, mutedUntil = 0, rangAt =
  * since then, which includes this message and any other of the same second.
  */
 fun Topic.heard(id: String, time: Long) = copy(since = time, seen = (seen + (id to time)).filterValues { it >= time })
+
+/**
+ * The topic listens to another [server] or [name]; its alerts and history come along. What was
+ * sent there before [now], in seconds, is not fetched. A back channel that lived on the server
+ * left behind is switched off, as nothing says that it may be written on the new one.
+ */
+fun State.moved(id: String, server: String, name: String, now: Long): State {
+    val old = topics.find { it.id == id } ?: return this
+    val keepsBack = !old.losesBackChannel(server)
+    val next = old.copy(
+        server = server, name = name, since = now, seen = emptyMap(), lastBeat = 0,
+        ackTopic = if (keepsBack) old.ackTopic else "",
+        ackServer = if (keepsBack && old.ackServer != server) old.ackServer else "",
+        ackSince = if (keepsBack) old.ackSince else 0,
+    )
+    if (next.id == id || topics.any { it.id == next.id }) return this
+    return copy(
+        topics = topics.map { if (it.id == id) next else it },
+        alerts = alerts.map { if (it.topicId == id) it.copy(topicId = next.id, key = next.id + it.key.removePrefix(id)) else it },
+        history = history.map { if (it.topicId == id) it.copy(topicId = next.id) else it },
+    )
+}
+
+fun Topic.losesBackChannel(newServer: String) = ackTopic.isNotEmpty() && ackServer.isEmpty() && newServer != server
 
 /** Whether a message has been dealt with before, even if its alert is gone by now. */
 fun State.isReplay(topicId: String, key: String, id: String) =
@@ -86,6 +112,18 @@ fun incidentName(server: String, ackServer: String, id: String): String {
 
 const val OWN_TOPIC = "ntfyre"
 
+/** Without the letters and digits that are easily mistaken for each other. */
+private const val UNMISTAKABLE = "abcdefghjkmnpqrstuvwxyz23456789"
+
+/** A back channel name for the public server: whoever knows it may write there, so nobody may guess it. */
+fun publicBackChannel(topic: String, random: Random = SecureRandom()) =
+    "ack-${topic.take(23)}-" + String(CharArray(12) { UNMISTAKABLE[random.nextInt(UNMISTAKABLE.length)] })
+
+const val PUBLIC_SERVER = "https://ntfy.sh"
+
+/** Home Wi-Fi is for servers that exist only there; the public one is reachable from anywhere. */
+fun homeWifiPossible(server: String) = server != PUBLIC_SERVER
+
 /** The app's alert about receiving nothing: a new one, or the current one moved up to [priority]. */
 fun outageAlert(old: Alert?, priority: Int, message: String, now: Long, title: String = "Not receiving alerts"): Alert =
     if (old == null || old.status == Status.DONE) Alert(
@@ -99,3 +137,22 @@ fun outageAlert(old: Alert?, priority: Int, message: String, now: Long, title: S
  * nowhere. Anything more urgent with that tag is a real message.
  */
 fun isHeartbeat(priority: Int, tags: List<String>) = priority == 1 && "heartbeat" in tags
+
+/** "server" or "https://server" -> the server's URL, or null if it is none. Empty means ntfy.sh. */
+fun serverUrl(input: String): String? {
+    val host = input.trim().removePrefix("https://").removeSuffix("/").ifEmpty { "ntfy.sh" }
+    if (':' == host.last() || "//" in host || host.any { it.isWhitespace() }) return null
+    return "https://$host"
+}
+
+/**
+ * "name", "server/name" or "https://server/name" -> server and topic name. A name on its own
+ * is looked for on [defaultServer]; if that is no server, there is no telling where to go.
+ */
+fun parseTopic(input: String, defaultServer: String): Pair<String, String>? {
+    val text = input.trim().removeSuffix("/").removePrefix("https://")
+    val name = text.substringAfterLast('/')
+    if (!name.matches(Regex("[-_A-Za-z0-9]{1,64}"))) return null
+    val server = serverUrl(if ('/' in text) text.substringBeforeLast('/') else defaultServer)
+    return server?.let { it to name }
+}

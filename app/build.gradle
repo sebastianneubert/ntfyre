@@ -54,6 +54,8 @@ android {
             applicationIdSuffix findProperty("idSuffix")
         }
     }
+    // A second copy installed next to the app gets its own icon.
+    if (findProperty("idSuffix")) sourceSets.debug.res.srcDir "src/demo/res"
     buildFeatures {
         compose true
         resValues true

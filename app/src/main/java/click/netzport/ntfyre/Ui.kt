@@ -1,16 +1,6 @@
 package click.netzport.ntfyre
 
-import androidx.compose.material3.Switch
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.compose.rememberLauncherForActivityResult
-import android.Manifest
-import java.util.Locale
-import java.util.UUID
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.material3.FilterChip
-import androidx.compose.foundation.text.selection.SelectionContainer
 import android.util.Base64
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -38,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -45,9 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** The list an alert is shown in. */
 private val Alert.tab
@@ -63,8 +52,6 @@ private val tabs = listOf(
     Tab("Closed", Status.DONE, R.drawable.sym_check_circle),
 )
 
-private const val PUBLIC_SERVER = "https://ntfy.sh"
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun App() {
@@ -73,12 +60,10 @@ fun App() {
         val state by Store.state.collectAsState()
         val connected by ListenService.connected.collectAsState()
         var tab by remember { mutableIntStateOf(0) }
-        var showTopics by remember { mutableStateOf(false) }
+        // The pages of the settings, the last one on top; empty shows the alerts.
+        var settings by rememberSaveable { mutableStateOf(listOf<Page>()) }
         var showStats by remember { mutableStateOf(false) }
-        var showAbout by rememberSaveable { mutableStateOf(false) }
         var signIn by remember { mutableStateOf<String?>(null) }
-        // Topic id -> the page of its settings last looked at.
-        var pages by rememberSaveable { mutableStateOf(mapOf<String, Int>()) }
         val errors by ListenService.errors.collectAsState()
         val refused = state.topics.filter { errors[it.id] in listOf(401, 403) }.map { it.server }.distinct()
         // Ask for the login as soon as a server refuses, without the user having to look for it.
@@ -104,18 +89,21 @@ fun App() {
         val above = (if (Flood.silenced(state.history, time, after = state.floodDismissedAt).isNotEmpty()) 1 else 0) +
             refused.size + (if (problems.isEmpty()) 0 else 1) + 1
 
-        Box(Modifier.fillMaxSize().background(Ink)) {
+        val openTopics = { settings = listOf(Page(Screen.MENU), Page(Screen.TOPICS)) }
+
+        // Screen readers must not find the alerts behind the settings.
+        Box(Modifier.fillMaxSize().background(Ink).then(if (settings.isEmpty()) Modifier else Modifier.clearAndSetSemantics {})) {
             Backdrop()
             CompositionLocalProvider(LocalContentColor provides Scheme.onBackground) {
                 Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                    Header(state.topics.size, connected.size, health, onStats = { showStats = true }, onTopics = { showTopics = true })
+                    Header(state.topics.size, connected.size, health, onStats = { showStats = true }, onSettings = { settings = listOf(Page(Screen.MENU)) })
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 130.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        if (problems.isNotEmpty()) item(key = "health") { HealthCard(problems) { showTopics = true } }
+                        if (problems.isNotEmpty()) item(key = "health") { HealthCard(problems, openTopics) }
                         val silenced = Flood.silenced(state.history, time, after = state.floodDismissedAt)
                         if (silenced.isNotEmpty()) item(key = "flood") { FloodCard(silenced, state.topics) }
                         items(refused) { server ->
@@ -128,7 +116,7 @@ fun App() {
                         }
                         if (state.topics.isEmpty()) item {
                             Box(Modifier.fillMaxWidth().padding(top = 80.dp), contentAlignment = Alignment.Center) {
-                                Button(onClick = { showTopics = true }) { Text("Subscribe to a topic") }
+                                Button(onClick = openTopics) { Text("Subscribe to a topic") }
                             }
                         } else if (shown.isEmpty()) item {
                             if (tab == 0) Quiet(state.history, health.clear)
@@ -154,14 +142,7 @@ fun App() {
                 }
             }
         }
-        if (showTopics) Sheet("Topics", onClose = { showTopics = false }) {
-            Topics(
-                state.topics, connected, pages,
-                onPage = { id, page -> pages = pages + (id to page) },
-                onAbout = { showTopics = false; showAbout = true },
-            ) { signIn = it }
-        }
-        if (showAbout) Sheet("About", onClose = { showAbout = false }) { About() }
+        SettingsScreen(settings, state, connected, onNavigate = { settings = it }, onSignIn = { signIn = it })
         if (showStats) Sheet("Statistics", onClose = { showStats = false }) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp)) {
                 Statistics(state.history, state.topics, state.alerts, state.statsSince)
@@ -236,7 +217,7 @@ private fun JumpBar(shown: List<Alert>, list: LazyListState, above: Int) {
 }
 
 @Composable
-private fun Header(topics: Int, connected: Int, health: Health, onStats: () -> Unit, onTopics: () -> Unit) {
+private fun Header(topics: Int, connected: Int, health: Health, onStats: () -> Unit, onSettings: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(
@@ -268,8 +249,8 @@ private fun Header(topics: Int, connected: Int, health: Health, onStats: () -> U
         FilledTonalIconButton(onClick = onStats, modifier = Modifier.padding(end = 8.dp).size(52.dp)) {
             Icon(painterResource(R.drawable.sym_bar_chart), "Statistics")
         }
-        FilledTonalIconButton(onClick = onTopics, modifier = Modifier.size(52.dp)) {
-            Icon(painterResource(R.drawable.sym_tune), "Topics")
+        FilledTonalIconButton(onClick = onSettings, modifier = Modifier.size(52.dp)) {
+            Icon(painterResource(R.drawable.sym_tune), "Settings")
         }
     }
 }
@@ -434,7 +415,7 @@ private fun FloodCard(silenced: List<Event>, topics: List<Topic>) {
                         Column(Modifier.weight(1f)) {
                             Text(event.title.ifEmpty { "(title not recorded)" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
-                                topics.find { it.id == event.topicId }?.name.orEmpty(),
+                                topics.find { it.id == event.topicId }?.shownName.orEmpty(),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Muted,
                             )
@@ -478,7 +459,7 @@ private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = n
                 Text(alert.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Text(
                     listOfNotNull(
-                        topic?.name, ago(alert.time),
+                        topic?.shownName, ago(alert.time),
                         "${alert.count}×".takeIf { alert.count > 1 },
                         "reopened".takeIf { alert.reopened && alert.status != Status.DONE },
                         "muted forever".takeIf { alert.status == Status.MUTED && !snoozed },
@@ -565,7 +546,7 @@ private fun ClosedRow(alert: Alert, topic: Topic?) {
         }
         if (expanded) Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (alert.message.isNotEmpty()) Text(alert.message, color = Muted)
-            Detail("Topic", topic?.name ?: "removed")
+            Detail("Topic", topic?.shownName ?: "removed")
             Detail("Alerted", moment(alert.openedAt))
             // Alerts closed before this was recorded have no closing time.
             Detail("Open for", if (alert.closedAt > 0) span(alert.closedAt - alert.openedAt) else "not recorded")
@@ -685,441 +666,11 @@ private fun Pill(label: String, primary: Boolean = false, icon: Int? = null, onC
 }
 
 @Composable
-private fun Badge(topic: Topic?, modifier: Modifier = Modifier) {
+fun Badge(topic: Topic?, modifier: Modifier = Modifier) {
     Box(
         modifier.size(44.dp).clip(CircleShape).background(Color(palette.pick(topic?.color ?: 0))),
         contentAlignment = Alignment.Center,
     ) { Icon(painterResource(icons.pick(topic?.symbol ?: 0)), null, tint = Color.White) }
-}
-
-/** Optional topic with write access; only with it can alerts be acknowledged. */
-@Composable
-private fun BackChannelSetting(topic: Topic, onChange: (Topic) -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboardManager.current
-    val state by Store.state.collectAsState()
-    var public by remember(topic.id) { mutableStateOf(topic.ackHost == PUBLIC_SERVER) }
-    val server = if (public) PUBLIC_SERVER else topic.server
-    // On the public server everybody who knows a name can use it, so make it one nobody guesses.
-    var name by remember(topic.id, public) {
-        mutableStateOf(if (public) "ack-${topic.name.take(23)}-${UUID.randomUUID()}" else "${topic.name.take(60)}-ack")
-    }
-    var problem by remember(topic.id, public) { mutableStateOf<Int?>(null) }
-    var failed by remember(topic.id, public) { mutableStateOf(false) }
-    var checking by remember(topic.id) { mutableStateOf(false) }
-    fun host(url: String) = url.substringAfter("://")
-
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Back channel (optional)", style = MaterialTheme.typography.labelLarge)
-        Text(
-            "A second topic you may write to. It adds \"Ack\" and shares it with everyone using the same one.",
-            style = MaterialTheme.typography.bodySmall,
-            color = Muted,
-        )
-        if (topic.ackTopic.isNotEmpty()) {
-            Text("On ${host(topic.ackHost)}", fontWeight = FontWeight.Bold)
-            Text(topic.ackTopic, style = MaterialTheme.typography.bodyMedium)
-            val pings by Pinger.pings.collectAsState()
-            val listening by ListenService.backConnected.collectAsState()
-            val ping = pings[Pinger.key(topic)]
-            Text(
-                when {
-                    topic.id !in listening -> "Not connected, nothing to test."
-                    ping?.waiting == true -> "Test message sent, waiting …"
-                    ping?.lost == true -> "Test message did not come back."
-                    ping?.roundTrip != null -> "Test message came back after %.1f s.".format(Locale.US, ping.roundTrip / 1000.0)
-                    else -> "A silent test message goes out every hour."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = if (ping?.lost == true) MaterialTheme.colorScheme.error else Muted,
-            )
-            Row {
-                TextButton(
-                    enabled = topic.id in listening && ping?.waiting != true,
-                    onClick = { Pinger.test(context, topic) },
-                ) { Text("Test now") }
-                TextButton(onClick = { clipboard.setText(AnnotatedString(topic.ackTopic)) }) { Text("Copy name") }
-                TextButton(onClick = { onChange(topic.copy(ackTopic = "", ackServer = "")) }) { Text("Turn off") }
-            }
-            return@Column
-        }
-        if (topic.server != PUBLIC_SERVER) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = !public, onClick = { public = false }, label = { Text(host(topic.server)) })
-            FilterChip(selected = public, onClick = { public = true }, label = { Text(host(PUBLIC_SERVER)) })
-        }
-        Text(
-            "On ${host(server)}. To join others, paste their name here." +
-                if (public) " The server sees who acknowledges." else "",
-            style = MaterialTheme.typography.bodySmall,
-            color = Muted,
-        )
-        OutlinedTextField(
-            name, { name = it.trim(); problem = null; failed = false },
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
-            label = { Text("Topic for acknowledgements") },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        if (failed) Text(
-            when (problem) {
-                null -> "Server not reachable."
-                401, 403 -> "No write access ($problem)."
-                else -> "Server answered $problem."
-            },
-            color = MaterialTheme.colorScheme.error,
-            style = MaterialTheme.typography.bodySmall,
-        )
-        // Rights can only be given on the server itself, so hand over the command for it.
-        if (failed && !public && (problem == 401 || problem == 403)) {
-            val command = "ntfy access ${state.account(server) ?: "USER"} $name rw"
-            Text("Run this on your server, then check again. With Docker, put \"docker exec CONTAINER\" in front.", style = MaterialTheme.typography.bodySmall)
-            SelectionContainer { Text(command, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
-            TextButton(onClick = { clipboard.setText(AnnotatedString(command)) }) { Text("Copy command") }
-        }
-        Button(
-            enabled = !checking && !(server == topic.server && name == topic.name) && name.matches(Regex("[-_A-Za-z0-9]{1,64}")),
-            onClick = {
-                checking = true
-                failed = false
-                scope.launch {
-                    // Writing a test message is the only sure way to know that writing is allowed.
-                    val code = withContext(Dispatchers.IO) { BackChannel.post(server, name, "{\"ntfyre\":\"hello\"}") }
-                    checking = false
-                    problem = code
-                    failed = code != 200
-                    if (code == 200) onChange(
-                        topic.copy(ackTopic = name, ackServer = if (server == topic.server) "" else server, ackSince = System.currentTimeMillis() / 1000),
-                    )
-                }
-            },
-        ) { Text(if (checking) "Checking …" else "Check write access and enable") }
-    }
-}
-
-/** For a server that only exists at home: elsewhere, not reaching it is nothing to warn about. */
-@Composable
-private fun HomeWifiSetting(server: String) {
-    val context = LocalContext.current
-    val state by Store.state.collectAsState()
-    val home = state.homeWifi[server]
-    // Permissions are granted elsewhere; bumping this reads them again.
-    var asked by remember { mutableIntStateOf(0) }
-    fun save(name: String?) {
-        Store.update(context) { it.copy(homeWifi = if (name == null) it.homeWifi - server else it.homeWifi + (server to name)) }
-        Watch.evaluate(context)
-    }
-    val background = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        asked++
-        Watch.evaluate(context)
-    }
-    val location = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        asked++
-        if (it[Manifest.permission.ACCESS_FINE_LOCATION] == true) save(Wifi.name(context).orEmpty())
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Only reachable at home", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-            Switch(checked = home != null, onCheckedChange = { on ->
-                when {
-                    !on -> save(null)
-                    Wifi.granted(context, Manifest.permission.ACCESS_FINE_LOCATION) -> save(Wifi.name(context).orEmpty())
-                    else -> location.launch(
-                        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
-                    )
-                }
-            })
-        }
-        Text(
-            "Away from this Wi-Fi, no connection to ${server.substringAfter("://")} is fine and raises no alarm. " +
-                "Its alerts do not arrive there.",
-            style = MaterialTheme.typography.bodySmall,
-            color = Muted,
-        )
-        if (home == null || !Wifi.allowedAlways(context)) Text(
-            "Android asks for your location. Choose \"While using the app\", not \"Only this time\", " +
-                "then allow it all the time.",
-            style = MaterialTheme.typography.bodySmall,
-            color = Muted,
-        )
-        if (home != null) {
-            OutlinedTextField(
-                home, { save(it) }, singleLine = true, label = { Text("Name of the home Wi-Fi") },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (asked >= 0 && !Wifi.allowedAlways(context)) Button(onClick = {
-                background.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-            }) { Text("Allow location all the time") }
-        }
-    }
-}
-
-/** For senders that sign in regularly: their silence is then worth an alarm. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun HeartbeatSetting(topic: Topic, onChange: (Topic) -> Unit) {
-    val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Expect a sign of life", style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(0 to "Off", 5 to "5 min", 15 to "15 min", 60 to "1 h", 1440 to "24 h").forEach { (minutes, label) ->
-                FilterChip(
-                    selected = topic.beatEvery == minutes,
-                    onClick = {
-                        onChange(topic.copy(beatEvery = minutes))
-                        Watch.evaluate(context)
-                    },
-                    label = { Text(label) },
-                )
-            }
-        }
-        if (topic.beatEvery > 0) {
-            val login = if (Store.state.value.logins[topic.server] != null) "-u USER:PASSWORD " else ""
-            val command = "curl $login-H \"Tags: heartbeat\" -H \"Priority: 1\" -d alive ${topic.server}/${topic.name}"
-            Text(
-                (if (topic.lastBeat > 0) "Last one ${ago(topic.lastBeat)}. " else "None received yet. ") +
-                    "Missing for twice that long, it counts as a failure. Your monitoring sends it like this:",
-                style = MaterialTheme.typography.bodySmall,
-                color = Muted,
-            )
-            SelectionContainer { Text(command, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
-            TextButton(onClick = { clipboard.setText(AnnotatedString(command)) }) { Text("Copy command") }
-        }
-    }
-}
-
-private val pageNames = listOf("Look", "Alerts", "Names")
-
-/** Everything about one topic, in three pages. Changes apply immediately. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun TopicEditor(topic: Topic, page: Int, onPage: (Int) -> Unit, onChange: (Topic) -> Unit, onClose: () -> Unit) {
-    val context = LocalContext.current
-    DisposableEffect(Unit) { onDispose { Siren.stopPreview() } }
-    Column {
-        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Badge(topic)
-                Text(topic.name, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = onClose) { Text("Back") }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                pageNames.forEachIndexed { index, label ->
-                    FilterChip(
-                        selected = index == page,
-                        onClick = {
-                            Siren.stopPreview()
-                            onPage(index)
-                        },
-                        label = { Text(label) },
-                    )
-                }
-            }
-        }
-        // Each page starts at its own top.
-        key(page) {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                when (page) {
-                    0 -> {
-                        Text("Color", style = MaterialTheme.typography.labelLarge)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            palette.forEachIndexed { index, color ->
-                                val selected = index == topic.color.mod(palette.size)
-                                Box(
-                                    Modifier.size(40.dp).clip(CircleShape).background(Color(color))
-                                        .border(if (selected) 4.dp else 0.dp, if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent, CircleShape)
-                                        .clickable { onChange(topic.copy(color = index)) },
-                                )
-                            }
-                        }
-                        Text("Icon", style = MaterialTheme.typography.labelLarge)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            icons.forEachIndexed { index, icon ->
-                                val selected = index == topic.symbol.mod(icons.size)
-                                FilledIconToggleButton(checked = selected, onCheckedChange = { onChange(topic.copy(symbol = index)) }) {
-                                    Icon(painterResource(icon), null)
-                                }
-                            }
-                        }
-                    }
-                    1 -> {
-                        Text("Alarm tone (priority 5)", style = MaterialTheme.typography.labelLarge)
-                        Column {
-                            tones.forEachIndexed { index, (name, _) ->
-                                fun choose() {
-                                    onChange(topic.copy(tone = index))
-                                    Siren.preview(context, index)
-                                }
-                                Row(Modifier.fillMaxWidth().clickable { choose() }, verticalAlignment = Alignment.CenterVertically) {
-                                    RadioButton(selected = index == topic.tone.mod(tones.size), onClick = { choose() })
-                                    Text(name)
-                                }
-                            }
-                        }
-                        BackChannelSetting(topic, onChange)
-                        HomeWifiSetting(topic.server)
-                        HeartbeatSetting(topic, onChange)
-                    }
-                    else -> {
-                        val state by Store.state.collectAsState()
-                        OutlinedTextField(
-                            value = topic.myName,
-                            onValueChange = { onChange(topic.copy(myName = it.take(40))) },
-                            label = { Text("Your name in this topic") },
-                            placeholder = { Text(state.userName(topic.copy(myName = ""))) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Topics(
-    topics: List<Topic>,
-    connected: Set<String>,
-    pages: Map<String, Int>,
-    onPage: (String, Int) -> Unit,
-    onAbout: () -> Unit,
-    onSignIn: (String) -> Unit,
-) {
-    val context = LocalContext.current
-    var input by remember { mutableStateOf("") }
-    val errors by ListenService.errors.collectAsState()
-    var editing by remember { mutableStateOf<String?>(null) }
-    fun change(change: (List<Topic>) -> List<Topic>) {
-        Store.update(context) { it.copy(topics = change(it.topics)) }
-        ListenService.sync(context)
-    }
-    topics.find { it.id == editing }?.let { topic ->
-        TopicEditor(
-            topic,
-            page = pages[topic.id] ?: 0,
-            onPage = { onPage(topic.id, it) },
-            onChange = { next -> change { list -> list.map { if (it.id == next.id) next else it } } },
-        ) { editing = null }
-        return
-    }
-    Column(
-        Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Section("Channels")
-        topics.forEach { topic ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Badge(topic, Modifier.clickable { editing = topic.id })
-                Column(Modifier.weight(1f).clickable { editing = topic.id }) {
-                    Text(topic.name, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        when {
-                            topic.id in connected -> "connected"
-                            errors[topic.id] in listOf(401, 403) -> "login required"
-                            errors[topic.id] != null -> "server error ${errors[topic.id]}"
-                            else -> "connecting …"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-                if (errors[topic.id] in listOf(401, 403)) Button(onClick = { onSignIn(topic.server) }) { Text("Sign in") }
-                TextButton(onClick = { change { list -> list.filterNot { it.id == topic.id } } }) { Text("Remove") }
-            }
-        }
-        if (topics.isNotEmpty()) Text(
-            "Tap a topic to choose color, icon and alarm tone.",
-            style = MaterialTheme.typography.labelSmall,
-        )
-        val parsed = parse(input)
-        OutlinedTextField(
-            value = input,
-            onValueChange = { input = it },
-            label = { Text("Topic or https://server/topic") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(
-                capitalization = KeyboardCapitalization.None,
-                autoCorrectEnabled = false,
-                keyboardType = KeyboardType.Uri,
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Button(
-            enabled = parsed != null && topics.none { it.id == "${parsed.first}/${parsed.second}" },
-            onClick = {
-                val (server, name) = parsed!!
-                val seed = name.hashCode().mod(1000)
-                change { it + Topic(server, name, seed, seed, System.currentTimeMillis() / 1000) }
-                input = ""
-            },
-        ) { Text("Subscribe") }
-        HorizontalDivider(color = Line)
-        Section("Names")
-        val state by Store.state.collectAsState()
-        OutlinedTextField(
-            value = state.name,
-            onValueChange = { name -> Store.update(context) { it.copy(name = name.take(40)) } },
-            label = { Text("Your name in all topics") },
-            placeholder = { Text(state.copy(name = "").userName()) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        HorizontalDivider(color = Line)
-        Section("Maintenance")
-        Maintenance()
-        TextButton(onClick = onAbout, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("About Ntfyre") }
-    }
-}
-
-@Composable
-private fun Section(title: String) {
-    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-}
-
-/** Clearing out what has piled up. Both ask first. */
-@Composable
-private fun Maintenance() {
-    val context = LocalContext.current
-    val state by Store.state.collectAsState()
-    var reset by remember { mutableStateOf(false) }
-    var clean by remember { mutableStateOf(false) }
-    val closed = state.alerts.count { it.status == Status.DONE }
-    Column {
-        OutlinedButton(onClick = { reset = true }) { Text("Reset stats") }
-        OutlinedButton(onClick = { clean = true }, enabled = closed > 0) { Text("Clean closed messages") }
-    }
-    if (reset) Confirm(
-        "Reset stats?",
-        "History and response times start again. Alerts and topics stay.",
-        action = "Reset",
-        onDismiss = { reset = false },
-    ) { Alerts.resetStats(context) }
-    if (clean) Confirm(
-        "Clean $closed closed ${if (closed == 1) "message" else "messages"}?",
-        "They are deleted and no longer count in the response times. Alerts muted forever stay.",
-        action = "Clean",
-        onDismiss = { clean = false },
-    ) { Alerts.cleanClosed(context) }
-}
-
-@Composable
-private fun Confirm(title: String, text: String, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(text) },
-        confirmButton = {
-            TextButton(onClick = {
-                onDismiss()
-                onConfirm()
-            }) { Text(action) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
 }
 
 /** Access token, or user name and password. Stored in the app's private storage. */
@@ -1156,13 +707,4 @@ private fun SignIn(server: String, onDismiss: () -> Unit, onSave: (String) -> Un
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
-}
-
-/** "name", "server/name" or "https://server/name" -> server and topic name. */
-private fun parse(input: String): Pair<String, String>? {
-    val text = input.trim().removeSuffix("/").removePrefix("https://")
-    val name = text.substringAfterLast('/')
-    val host = text.substringBeforeLast('/', "ntfy.sh")
-    if (!name.matches(Regex("[-_A-Za-z0-9]{1,64}")) || host.isEmpty() || ':' == host.last() || "//" in host) return null
-    return "https://$host" to name
 }

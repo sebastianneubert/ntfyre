@@ -22,7 +22,7 @@ object Alerts {
         if (event != "message") return
 
         val time = json.optLong("time") * 1000
-        val title = json.optString("title").ifEmpty { topic.name }
+        val title = json.optString("title").ifEmpty { topic.shownName }
         val message = json.optString("message")
         val priority = json.optInt("priority", 3)
         val tags = json.optJSONArray("tags")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty()
@@ -156,6 +156,18 @@ object Alerts {
     fun mute(context: Context, key: String, until: Long) {
         set(context, key, Status.MUTED, until)
         schedule(context)
+    }
+
+    /** Subscribes a topic elsewhere. Notifications carry the old keys, so they are raised anew. */
+    fun move(context: Context, id: String, server: String, name: String) {
+        Store.state.value.alerts.filter { it.topicId == id }.forEach { Notifier.cancel(context, it.key) }
+        Notifier.cancelSummary(context, id)
+        Store.update(context) { it.moved(id, server, name, System.currentTimeMillis() / 1000) }
+        val moved = "$server/$name"
+        Store.state.value.alerts.filter { it.topicId == moved && it.status == Status.OPEN }
+            .forEach { Notifier.show(context, it, silent = true) }
+        ListenService.sync(context)
+        Watch.evaluate(context)
     }
 
     fun cleanClosed(context: Context) {

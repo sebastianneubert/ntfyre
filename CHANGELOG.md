@@ -8,11 +8,20 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- The settings of a topic are split into "Look", "Alerts" and "Names"; the choice is remembered per topic.
-- The topics overview has the sections "Channels", "Names" and "Maintenance".
+- The settings fill the screen, with a menu for "Topics", "General" and "Maintenance". Each topic has an
+  overview that shows what is set and leads to a page per setting.
+- Removing a topic asks first.
+- "Only reachable at home" is for your own servers and switched off for ntfy.sh.
+- Ten topic colors in the order of the rainbow instead of seven; the teal that looked like the green is
+  now cyan. Two new icons: the Ntfyre flame and a message prompt. The message prompt is
+  the default for every topic without an icon of its own choosing.
 
 ### Added
 
+- The name made up for a back channel on ntfy.sh ends in 12 random characters instead of a UUID.
+- A display name per topic, and server and topic can be changed afterwards. Alerts and history come
+  along.
+- A default server under "General": topics added by name alone are looked for there.
 - "Reset stats" empties the history and starts the response times again.
 - "Clean closed messages" deletes the closed alerts, without them coming back on the next reconnect.
   Alerts muted forever stay.

@@ -1,0 +1,5 @@
+<!-- A blue flame, so that a second copy on the phone cannot be mistaken for the real one. -->
+<resources>
+    <color name="flame_start">#FF4FD8FF</color>
+    <color name="flame_end">#FF3D5AFE</color>
+</resources>
