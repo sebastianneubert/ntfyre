@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+private const val FLICK = 800f // pixels per second
+
 class SwipeAction(val label: String, val icon: Int, val color: Color, val run: () -> Unit)
 
 /** A card that can be swiped right or left to act on it. */
@@ -38,15 +40,16 @@ fun Swipeable(right: SwipeAction?, left: SwipeAction?, content: @Composable () -
         }
     }
     Box(
-        Modifier.onSizeChanged { width = it.width }.draggable(drag, Orientation.Horizontal, onDragStopped = {
-            // A third of the card has to be passed, so that scrolling does not act by accident.
+        Modifier.onSizeChanged { width = it.width }.draggable(drag, Orientation.Horizontal, onDragStopped = { velocity ->
+            // A quarter of the card, or a flick, so that scrolling does not act by accident.
+            val x = offset.value
             val action = when {
-                offset.value > width / 3f -> right
-                offset.value < -width / 3f -> left
+                x > width / 4f || (x > width / 12f && velocity > FLICK) -> right
+                x < -width / 4f || (x < -width / 12f && velocity < -FLICK) -> left
                 else -> null
             }
-            offset.animateTo(0f)
             action?.run?.invoke()
+            scope.launch { offset.animateTo(0f) }
         }),
     ) {
         val action = if (offset.value > 0) right else if (offset.value < 0) left else null

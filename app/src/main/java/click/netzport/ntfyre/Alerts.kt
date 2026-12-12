@@ -73,15 +73,24 @@ object Alerts {
         ring?.let { Notifier.show(context, it, silent) }
     }
 
+    /** Acknowledge: tell the others over the back channel. */
     fun work(context: Context, key: String) {
+        val state = Store.state.value
+        val alert = state.alerts.find { it.key == key } ?: return
+        val topic = state.topics.find { it.id == alert.topicId }?.takeIf { it.ackTopic.isNotEmpty() } ?: return
+        val by = state.userName(topic.server)
+        acknowledged(context, key, by, System.currentTimeMillis())
+        BackChannel.ack(context, topic, alert, by)
+    }
+
+    /** Marks an alert as being worked on and stops its ringing. */
+    fun acknowledged(context: Context, key: String, by: String, at: Long) {
         Store.update(context) { state ->
-            state.copy(alerts = state.alerts.map { alert ->
-                if (alert.key != key) alert
-                else alert.copy(ackBy = state.userName(state.topics.find { it.id == alert.topicId }?.server), ackAt = System.currentTimeMillis())
-            })
+            state.copy(alerts = state.alerts.map { if (it.key == key) it.copy(ackBy = by, ackAt = at) else it })
         }
         set(context, key, Status.WORKING, 0)
     }
+
     fun done(context: Context, key: String, by: String? = null) = set(context, key, Status.DONE, 0, by)
     fun reopen(context: Context, key: String) = set(context, key, Status.OPEN, 0)
     fun mute(context: Context, key: String, until: Long) {

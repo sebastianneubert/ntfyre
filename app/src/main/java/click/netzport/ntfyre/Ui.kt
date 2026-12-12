@@ -32,6 +32,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** The list an alert is shown in. */
 private val Alert.tab
@@ -197,7 +200,7 @@ private fun Dock(selected: Int, alerts: List<Alert>, modifier: Modifier, onSelec
 private fun SwipeableAlert(alert: Alert, topic: Topic?) {
     val context = LocalContext.current
     Swipeable(
-        right = if (alert.status == Status.WORKING) null
+        right = if (alert.status == Status.WORKING || topic?.ackTopic.isNullOrEmpty()) null
         else SwipeAction("Ack", R.drawable.sym_front_hand, Color(0xFF2563EB)) { Alerts.work(context, alert.key) },
         left = SwipeAction("Close", R.drawable.sym_check, Color(0xFF059669)) { Alerts.done(context, alert.key) },
     ) { AlertCard(alert, topic) }
@@ -326,7 +329,7 @@ private fun AlertCard(alert: Alert, topic: Topic?) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (alert.status == Status.OPEN || snoozed) Pill("Ack", primary = !snoozed, icon = R.drawable.sym_front_hand) {
+            if (!topic?.ackTopic.isNullOrEmpty() && (alert.status == Status.OPEN || snoozed)) Pill("Ack", primary = !snoozed, icon = R.drawable.sym_front_hand) {
                 Alerts.work(context, alert.key)
             }
             if (alert.status == Status.OPEN || alert.status == Status.MUTED) Box {
@@ -478,6 +481,52 @@ private fun Badge(topic: Topic?, modifier: Modifier = Modifier) {
     ) { Icon(painterResource(icons.pick(topic?.symbol ?: 0)), null, tint = Color.White) }
 }
 
+/** Optional topic with write access; only with it can alerts be acknowledged. */
+@Composable
+private fun BackChannelSetting(topic: Topic, onChange: (Topic) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var name by remember(topic.id) { mutableStateOf(topic.ackTopic.ifEmpty { topic.name.take(60) + "-ack" }) }
+    var problem by remember(topic.id) { mutableStateOf<String?>(null) }
+    var checking by remember(topic.id) { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Back channel (optional)", style = MaterialTheme.typography.labelLarge)
+        Text(
+            "A second topic you may write to. It adds \"Ack\" and shares it with everyone using it.",
+            style = MaterialTheme.typography.bodySmall,
+            color = Muted,
+        )
+        if (topic.ackTopic.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("On: ${topic.ackTopic}", Modifier.weight(1f))
+            TextButton(onClick = { onChange(topic.copy(ackTopic = "")) }) { Text("Turn off") }
+        } else {
+            OutlinedTextField(
+                name, { name = it.trim(); problem = null }, singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
+                label = { Text("Topic for acknowledgements") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            Button(
+                enabled = !checking && name != topic.name && name.matches(Regex("[-_A-Za-z0-9]{1,64}")),
+                onClick = {
+                    checking = true
+                    scope.launch {
+                        // Writing a test message is the only sure way to know that writing is allowed.
+                        val code = withContext(Dispatchers.IO) { BackChannel.post(topic.server, name, "{\"ntfyre\":\"hello\"}") }
+                        checking = false
+                        if (code == 200) onChange(topic.copy(ackTopic = name, ackSince = System.currentTimeMillis() / 1000))
+                        else problem = when (code) {
+                            401, 403 -> "No write access to this topic ($code)."
+                            null -> "Server not reachable."
+                            else -> "Server answered $code."
+                        }
+                    }
+                },
+            ) { Text(if (checking) "Checking …" else "Check write access and enable") }
+        }
+    }
+}
+
 /** Color, icon and alarm tone of one topic. Changes apply immediately. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -513,6 +562,7 @@ private fun TopicEditor(topic: Topic, onChange: (Topic) -> Unit, onClose: () -> 
                 }
             }
         }
+        BackChannelSetting(topic, onChange)
         Text("Alarm tone (priority 5)", style = MaterialTheme.typography.labelLarge)
         Column {
             tones.forEachIndexed { index, (name, _) ->

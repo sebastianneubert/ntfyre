@@ -40,53 +40,70 @@ class ListenService : Service() {
 
         Alerts.wake(this)
         val state = Store.state.value
-        // A job is identified by topic and login, so that a new login reconnects at once.
-        val wanted = state.topics.associateBy { it.id + " " + state.logins[it.server].hashCode() }
+        // A job is identified by topic, stream and login, so that a change reconnects at once.
+        val wanted = state.topics.flatMap { topic ->
+            val login = state.logins[topic.server].hashCode()
+            listOfNotNull(
+                "${topic.id} alerts $login" to (topic.id to false),
+                ("${topic.id} ack:${topic.ackTopic} $login" to (topic.id to true)).takeIf { topic.ackTopic.isNotEmpty() },
+            )
+        }.toMap()
         (jobs.keys - wanted.keys).toList().forEach { job ->
             jobs.remove(job)?.cancel()
-            val id = job.substringBefore(' ')
-            connections.remove(id)?.let { scope.launch { it.disconnect() } }
-            connected.update { it - id }
-            errors.update { it - id }
+            connections.remove(job)?.let { scope.launch { it.disconnect() } }
+            if (" alerts " in job) {
+                val id = job.substringBefore(' ')
+                connected.update { it - id }
+                errors.update { it - id }
+            }
         }
-        (wanted.keys - jobs.keys).forEach { job -> jobs[job] = scope.launch { listen(wanted.getValue(job).id) } }
+        (wanted.keys - jobs.keys).forEach { job ->
+            val (id, ack) = wanted.getValue(job)
+            jobs[job] = scope.launch { listen(job, id, ack) }
+        }
         if (wanted.isEmpty()) stopSelf()
         return START_STICKY
     }
 
-    private suspend fun CoroutineScope.listen(id: String) {
+    /** Follows the alerts of a topic, or with [ack] its back channel. */
+    private suspend fun CoroutineScope.listen(job: String, id: String, ack: Boolean) {
         var wait = 1_000L
         while (true) {
             ensureActive()
             val topic = Store.state.value.topics.find { it.id == id } ?: return
+            val name = if (ack) topic.ackTopic else topic.name
             try {
-                val url = URL("${topic.server}/${topic.name}/json?since=${topic.since}")
+                val url = URL("${topic.server}/$name/json?since=${if (ack) topic.ackSince else topic.since}")
                 val connection = url.openConnection() as HttpURLConnection
                 connection.connectTimeout = 15_000
                 connection.readTimeout = 100_000 // server sends a keepalive every 45 s
                 Store.state.value.logins[topic.server]?.let { connection.setRequestProperty("Authorization", it) }
-                connections[id] = connection
+                connections[job] = connection
                 val code = connection.responseCode
                 if (code != 200) {
                     ensureActive()
-                    errors.update { it + (id to code) }
+                    if (!ack) errors.update { it + (id to code) }
                     throw java.io.IOException("HTTP $code")
                 }
                 connection.inputStream.bufferedReader().use { reader ->
-                    connected.update { it + id }
-                    errors.update { it - id }
-                    rememberAccount(topic.server)
+                    if (!ack) {
+                        connected.update { it + id }
+                        errors.update { it - id }
+                        rememberAccount(topic.server)
+                    }
+                    BackChannel.flush(this@ListenService)
                     wait = 1_000L
                     while (true) {
                         val line = reader.readLine() ?: break
                         ensureActive()
-                        Alerts.receive(this@ListenService, topic, JSONObject(line))
+                        if (ack) BackChannel.receive(this@ListenService, topic, JSONObject(line))
+                        else Alerts.receive(this@ListenService, topic, JSONObject(line))
                     }
                 }
             } catch (e: Exception) {
-                android.util.Log.w("Ntfyre", "connection to $id failed: ${e.message}")
+                android.util.Log.w("Ntfyre", "connection to $job failed: ${e.message}")
             }
-            connected.update { it - id }
+            if (!ack) connected.update { it - id }
             delay(wait)
             wait = (wait * 2).coerceAtMost(60_000L)
         }

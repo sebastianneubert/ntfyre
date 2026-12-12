@@ -17,6 +17,9 @@ data class Topic(
     val symbol: Int,
     val since: Long,
     val tone: Int = 0,
+    /** Topic with write access for sharing acknowledgements; empty means there is no "Ack". */
+    val ackTopic: String = "",
+    val ackSince: Long = 0,
 ) {
     val id get() = "$server/$name"
 }
@@ -49,6 +52,9 @@ data class Alert(
 /** One received message, kept for 30 days. */
 data class Event(val time: Long, val priority: Int, val topicId: String, val silent: Boolean = false, val title: String = "")
 
+/** A message still to be sent over a back channel. */
+data class Outgoing(val server: String, val topic: String, val body: String)
+
 data class State(
     val topics: List<Topic> = emptyList(),
     val alerts: List<Alert> = emptyList(),
@@ -61,6 +67,7 @@ data class State(
     val accounts: Map<String, String> = emptyMap(),
     /** The flood card was swiped away; only silencing after this brings it back. */
     val floodDismissedAt: Long = 0,
+    val outbox: List<Outgoing> = emptyList(),
 ) {
     /** The account signed in on a server, if the login tells or the server has told. */
     fun account(server: String): String? {
@@ -88,7 +95,7 @@ object Store {
         val json = JSONObject(raw)
         state.value = State(
             json.getJSONArray("topics").objects().map {
-                Topic(it.getString("server"), it.getString("name"), it.getInt("color"), it.getInt("symbol"), it.getLong("since"), it.optInt("tone"))
+                Topic(it.getString("server"), it.getString("name"), it.getInt("color"), it.getInt("symbol"), it.getLong("since"), it.optInt("tone"), it.optString("ackTopic"), it.optLong("ackSince"))
             },
             json.getJSONArray("alerts").objects().map {
                 Alert(
@@ -105,13 +112,14 @@ object Store {
             json.optString("name"),
             json.optJSONObject("accounts")?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } }.orEmpty(),
             json.optLong("floodDismissedAt"),
-        )
+            json.optJSONArray("outbox")?.objects()?.map { Outgoing(it.getString("server"), it.getString("topic"), it.getString("body")) }.orEmpty(),
+        ).normalized()
     }
 
     @Synchronized
     fun update(context: Context, change: (State) -> State) {
         load(context)
-        val next = change(state.value).let { s -> s.copy(
+        val next = change(state.value).normalized().let { s -> s.copy(
             alerts = s.alerts.sortedByDescending { it.time }.take(300),
             history = s.history.filter { it.time > System.currentTimeMillis() - 30L * 86_400_000 }.takeLast(3000),
         ) }
@@ -120,13 +128,16 @@ object Store {
             .put("logins", JSONObject(next.logins))
             .put("name", next.name)
             .put("floodDismissedAt", next.floodDismissedAt)
+            .put("outbox", JSONArray(next.outbox.map {
+                JSONObject().put("server", it.server).put("topic", it.topic).put("body", it.body)
+            }))
             .put("accounts", JSONObject(next.accounts))
             .put("history", JSONArray(next.history.map {
                 JSONObject().put("time", it.time).put("priority", it.priority).put("topicId", it.topicId).put("silent", it.silent).put("title", it.title)
             }))
             .put("topics", JSONArray(next.topics.map {
                 JSONObject().put("server", it.server).put("name", it.name).put("color", it.color)
-                    .put("symbol", it.symbol).put("since", it.since).put("tone", it.tone)
+                    .put("symbol", it.symbol).put("since", it.since).put("tone", it.tone).put("ackTopic", it.ackTopic).put("ackSince", it.ackSince)
             }))
             .put("alerts", JSONArray(next.alerts.map {
                 JSONObject().put("key", it.key).put("topicId", it.topicId).put("title", it.title)
@@ -136,6 +147,15 @@ object Store {
                     .put("closedAt", it.closedAt).put("closedBy", it.closedBy)
             }))
         prefs(context).edit().putString("state", json.toString()).apply()
+    }
+
+    /** Without a back channel there is no acknowledging, so nothing can be "in progress". */
+    private fun State.normalized(): State {
+        val shared = topics.filter { it.ackTopic.isNotEmpty() }.map { it.id }.toSet()
+        return copy(alerts = alerts.map {
+            if (it.status == Status.WORKING && it.topicId !in shared) it.copy(status = Status.OPEN, ackBy = "", ackAt = 0)
+            else it
+        })
     }
 
     private fun prefs(context: Context) = context.getSharedPreferences("ntfyre", Context.MODE_PRIVATE)

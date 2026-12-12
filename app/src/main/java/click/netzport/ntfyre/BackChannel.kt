@@ -1,0 +1,61 @@
+package click.netzport.ntfyre
+
+import android.content.Context
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Shares acknowledgements with everyone subscribed to the same topic, through a second
+ * topic the user may write to. Messages have the lowest priority, so that other ntfy
+ * clients are not disturbed.
+ */
+object BackChannel {
+    fun ack(context: Context, topic: Topic, alert: Alert, by: String) {
+        val body = JSONObject().put("ntfyre", "ack").put("incident", alert.key.removePrefix("${topic.id}#")).put("by", by)
+        Store.update(context) { it.copy(outbox = it.outbox + Outgoing(topic.server, topic.ackTopic, body.toString())) }
+        flush(context)
+    }
+
+    /** Sends what is waiting; what fails stays for the next connection. */
+    fun flush(context: Context) {
+        Thread { send(context.applicationContext) }.start()
+    }
+
+    @Synchronized
+    private fun send(context: Context) {
+        Store.state.value.outbox.forEach { message ->
+            val code = post(message.server, message.topic, message.body)
+            if (code == 200) Store.update(context) { it.copy(outbox = it.outbox - message) }
+        }
+    }
+
+    /** HTTP status of publishing to a topic, or null if the server cannot be reached. */
+    fun post(server: String, topic: String, body: String): Int? = runCatching {
+        val connection = URL("$server/$topic").openConnection() as HttpURLConnection
+        connection.connectTimeout = 10_000
+        connection.readTimeout = 10_000
+        connection.requestMethod = "POST"
+        connection.doOutput = true
+        connection.setRequestProperty("Priority", "1")
+        Store.state.value.logins[server]?.let { connection.setRequestProperty("Authorization", it) }
+        connection.outputStream.use { it.write(body.toByteArray()) }
+        connection.responseCode
+    }.getOrNull()
+
+    /** An acknowledgement from the back channel, possibly our own echoed back. */
+    fun receive(context: Context, topic: Topic, json: JSONObject) {
+        if (json.optString("event") != "message") return
+        val time = json.optLong("time")
+        val message = runCatching { JSONObject(json.getString("message")) }.getOrNull()
+        Store.update(context) { state ->
+            state.copy(topics = state.topics.map { if (it.id == topic.id) it.copy(ackSince = time) else it })
+        }
+        if (message?.optString("ntfyre") != "ack") return
+        val key = "${topic.id}#${message.optString("incident")}"
+        val alert = Store.state.value.alerts.find { it.key == key } ?: return
+        // An older acknowledgement belongs to an earlier round of the same incident.
+        if (alert.status == Status.DONE || alert.status == Status.WORKING || time * 1000 < alert.openedAt) return
+        Alerts.acknowledged(context, key, message.optString("by"), time * 1000)
+    }
+}

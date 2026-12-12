@@ -56,7 +56,7 @@ object Notifier {
             .setContentIntent(open)
             // Swiping the notification away stops the siren; the alert stays open.
             .setDeleteIntent(action(context, alert.key, "silence"))
-            .addAction(0, "Ack", action(context, alert.key, "work"))
+            .apply { if (!topic?.ackTopic.isNullOrEmpty()) addAction(0, "Ack", action(context, alert.key, "work")) }
             .addAction(0, "Mute 1 h", action(context, alert.key, "mute"))
             .addAction(0, "Close", action(context, alert.key, "done"))
             .apply {
