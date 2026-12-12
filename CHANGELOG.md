@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A "[RESOLVED]" message from Grafana or Alertmanager closes its alert instead of raising another one.
+  Changing numbers in "[FIRING:2]" count as the same alert.
+
 ## [0.2.1] - 2026-12-12
 
 ### Added
