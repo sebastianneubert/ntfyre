@@ -1,0 +1,157 @@
+package click.netzport.ntfyre
+
+/*
+ * Would an alert reach this phone and be noticed? Kept free of Android code so that it
+ * can be tested; Watch gathers the facts and reports the result.
+ */
+
+/** From best to worst. */
+enum class Level { OK, DEGRADED, SILENT, BLIND }
+
+enum class Cause(val level: Level) {
+    FULL_SCREEN(Level.DEGRADED),
+    BATTERY(Level.DEGRADED),
+    BACKGROUND(Level.DEGRADED),
+    BACK_CHANNEL(Level.DEGRADED),
+    WIFI_NAME(Level.DEGRADED),
+    NOTIFICATIONS_OFF(Level.SILENT),
+    CHANNEL_BLOCKED(Level.SILENT),
+    ALARM_VOLUME(Level.SILENT),
+    TOTAL_SILENCE(Level.SILENT),
+    REFUSED(Level.BLIND),
+    OFFLINE(Level.BLIND),
+}
+
+/** How long things take; tests shrink them. */
+data class Timing(
+    /** The server sends something every 45 s. */
+    val stale: Long = 120_000,
+    /** Shorter gaps happen whenever the network changes. */
+    val gone: Long = 5 * 60_000,
+    /** Time to connect before a freshly started service is judged. */
+    val grace: Long = 60_000,
+    /** From one step of the escalation to the next. */
+    val step: Long = 10 * 60_000,
+)
+
+/** One connection: the alerts of a topic, or its back channel. */
+data class Stream(
+    val topic: String,
+    val back: Boolean,
+    val lastSeen: Long,
+    val refused: Boolean = false,
+    /** Its server is only reachable on a Wi-Fi the phone is not on, so silence is expected. */
+    val away: Boolean = false,
+)
+
+/** [ssid] is null if the name of the current Wi-Fi cannot be read; then assume the worst: at home. */
+fun isAway(home: String, onWifi: Boolean, ssid: String?) = home.isNotBlank() && (!onWifi || (ssid != null && ssid != home))
+
+/** What the phone allows. */
+data class Device(
+    val notifications: Boolean = true,
+    val channels: Boolean = true,
+    val alarmVolume: Boolean = true,
+    val totalSilence: Boolean = false,
+    val fullScreen: Boolean = true,
+    val batteryExempt: Boolean = true,
+    val backgroundFree: Boolean = true,
+    /** False if a home Wi-Fi is set but its name cannot be read. */
+    val wifiName: Boolean = true,
+)
+
+data class Reason(val cause: Cause, val topics: List<String> = emptyList())
+
+/** [fresh] is false as long as a stream has been quiet for a while, even if that is no problem yet. */
+data class Health(
+    val reasons: List<Reason> = emptyList(),
+    val fresh: Boolean = true,
+    val pending: Boolean = false,
+    /** Topics that are out of reach on purpose. */
+    val away: List<String> = emptyList(),
+) {
+    val level: Level get() = reasons.maxOfOrNull { it.cause.level } ?: Level.OK
+
+    /** Safe to say that all is quiet. */
+    val clear: Boolean get() = level == Level.OK && fresh && away.isEmpty()
+
+    companion object {
+        fun assess(streams: List<Stream>, device: Device, now: Long, listeningSince: Long, timing: Timing = Timing()): Health {
+            val starting = now - listeningSince < timing.grace
+            val here = streams.filter { !it.away }
+            val gone = here.filter { !it.refused && now - it.lastSeen > timing.gone }
+            val judged = if (starting) emptyList() else gone
+            fun topics(list: List<Stream>) = list.map { it.topic }.distinct()
+            fun reason(cause: Cause, list: List<Stream>) = Reason(cause, topics(list)).takeIf { list.isNotEmpty() }
+            fun reason(cause: Cause, applies: Boolean) = Reason(cause).takeIf { applies }
+
+            return Health(
+                reasons = listOfNotNull(
+                    reason(Cause.REFUSED, here.filter { it.refused && !it.back }),
+                    reason(Cause.OFFLINE, judged.filter { !it.back }),
+                    reason(Cause.NOTIFICATIONS_OFF, !device.notifications),
+                    reason(Cause.CHANNEL_BLOCKED, !device.channels),
+                    reason(Cause.ALARM_VOLUME, !device.alarmVolume),
+                    reason(Cause.TOTAL_SILENCE, device.totalSilence),
+                    reason(Cause.BACK_CHANNEL, judged.filter { it.back }),
+                    reason(Cause.WIFI_NAME, !device.wifiName),
+                    reason(Cause.FULL_SCREEN, !device.fullScreen),
+                    reason(Cause.BATTERY, !device.batteryExempt),
+                    reason(Cause.BACKGROUND, !device.backgroundFree),
+                ),
+                fresh = here.none { now - it.lastSeen > timing.stale },
+                pending = starting && gone.isNotEmpty(),
+                away = topics(streams.filter { it.away }),
+            )
+        }
+    }
+}
+
+/** The alarm the app raises about itself, one level up every ten minutes while it receives nothing. */
+data class Escalation(
+    /** Priority reached so far; 0 before the first notification. */
+    val stage: Int,
+    /** Since when the next step is being counted. */
+    val since: Long,
+) {
+    /**
+     * What the escalation is now, judged by what the user did with its alert: an acknowledged or
+     * muted one waits, a closed one starts over. A higher [stage] than before is to be announced.
+     */
+    fun next(status: Status?, closedAt: Long, rangAt: Long, now: Long, step: Long = Timing().step): Escalation = when {
+        status == Status.DONE && closedAt > since -> Escalation(0, closedAt)
+        status == Status.WORKING || status == Status.MUTED -> this
+        else -> {
+            // Back from a mute or handed back: it has just rung, so count from there.
+            val from = if (status == Status.OPEN) maxOf(since, rangAt) else since
+            if (stage < TOP && now - from >= step) Escalation(stage + 1, now) else Escalation(stage, from)
+        }
+    }
+
+    companion object {
+        /** Priority 5: siren and full screen. */
+        const val TOP = 5
+    }
+}
+
+/** An outage in progress, as it is remembered between two looks. */
+data class Outage(val start: Long, val escalation: Escalation) {
+    /** What to do after looking again: keep [outage], announce [raise], [settle] the alert, look again at [wakeAt]. */
+    data class Next(val outage: Outage?, val raise: Int? = null, val settle: Boolean = false, val wakeAt: Long? = null)
+
+    companion object {
+        fun next(current: Outage?, health: Health, streams: List<Stream>, alert: Alert?, now: Long, timing: Timing = Timing()): Next {
+            val blind = health.reasons.filter { it.cause.level == Level.BLIND }.flatMap { it.topics }.toSet()
+            if (blind.isEmpty()) {
+                // While a restarted service is still connecting, nothing has recovered yet.
+                return if (health.pending || current == null) Next(current) else Next(null, settle = true)
+            }
+            val start = current?.start ?: streams.filter { !it.back && it.topic in blind }.minOf { it.lastSeen }
+            val before = current?.escalation ?: Escalation(0, start)
+            val after = before.next(alert?.status, alert?.closedAt ?: 0, alert?.rangAt ?: 0, now, timing.step)
+            // Only for a step still to come: a time in the past would fire at once, over and over.
+            val wakeAt = (after.since + timing.step).takeIf { after.stage < Escalation.TOP && it > now }
+            return Next(Outage(start, after), after.stage.takeIf { it > before.stage }, wakeAt = wakeAt)
+        }
+    }
+}

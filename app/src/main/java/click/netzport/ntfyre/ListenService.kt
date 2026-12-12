@@ -4,6 +4,9 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Handler
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.CoroutineScope
@@ -14,6 +17,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -29,16 +35,63 @@ class ListenService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private var network: Network? = null
+
+    /** On another network the old connections are dead: do not sit out the backoff. */
+    private val networks = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(available: Network) {
+            val before = network
+            network = available
+            if (before == null || before == available) return
+            // The new network gets the same time to connect as a fresh start.
+            since = System.currentTimeMillis()
+            jobs.keys.toList().forEach(::drop)
+            follow()
+            Watch.evaluate(this@ListenService)
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        since = System.currentTimeMillis()
+        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(networks, Handler(mainLooper))
+        scope.launch {
+            Watch.health.map { it.level }.distinctUntilChanged().drop(1).collect { foreground() }
+        }
+        scope.launch {
+            while (true) {
+                delay(30_000)
+                Watch.evaluate(this@ListenService)
+            }
+        }
+    }
+
+    private fun foreground() {
+        val notification = NotificationCompat.Builder(this, Notifier.SERVICE_CHANNEL)
+            .setSmallIcon(R.drawable.ic_bell)
+            .setContentTitle(Watch.title(Watch.health.value.level))
+            .build()
+        startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Store.load(this)
         Notifier.createChannels(this)
-        val notification = NotificationCompat.Builder(this, Notifier.SERVICE_CHANNEL)
-            .setSmallIcon(R.drawable.ic_bell)
-            .setContentTitle("Ntfyre is listening")
-            .build()
-        startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-
+        foreground()
         Alerts.wake(this)
+        follow()
+        Watch.schedule(this)
+        Watch.evaluate(this)
+        return START_STICKY
+    }
+
+    private fun drop(job: String) {
+        jobs.remove(job)?.cancel()
+        connections.remove(job)?.let { scope.launch { it.disconnect() } }
+    }
+
+    /** Opens and closes connections until they match the topics. */
+    private fun follow() {
         val state = Store.state.value
         // A job is identified by topic, stream and login, so that a change reconnects at once.
         val wanted = state.topics.flatMap { topic ->
@@ -49,8 +102,7 @@ class ListenService : Service() {
             )
         }.toMap()
         (jobs.keys - wanted.keys).toList().forEach { job ->
-            jobs.remove(job)?.cancel()
-            connections.remove(job)?.let { scope.launch { it.disconnect() } }
+            drop(job)
             if (" alerts " in job) {
                 val id = job.substringBefore(' ')
                 connected.update { it - id }
@@ -62,7 +114,6 @@ class ListenService : Service() {
             jobs[job] = scope.launch { listen(job, id, ack) }
         }
         if (wanted.isEmpty()) stopSelf()
-        return START_STICKY
     }
 
     /** Follows the alerts of a topic, or with [ack] its back channel. */
@@ -84,6 +135,7 @@ class ListenService : Service() {
                 if (code != 200) {
                     ensureActive()
                     if (!ack) errors.update { it + (id to code) }
+                    Watch.evaluate(this@ListenService)
                     throw java.io.IOException("HTTP $code")
                 }
                 connection.inputStream.bufferedReader().use { reader ->
@@ -92,11 +144,15 @@ class ListenService : Service() {
                         errors.update { it - id }
                         rememberAccount(topic.server)
                     }
+                    Watch.seen(this@ListenService, id, ack)
+                    Watch.evaluate(this@ListenService)
                     BackChannel.flush(this@ListenService)
                     wait = 1_000L
                     while (true) {
                         val line = reader.readLine() ?: break
                         ensureActive()
+                        // Keepalives count too: they prove that the connection still works.
+                        Watch.seen(this@ListenService, id, ack)
                         if (ack) BackChannel.receive(this@ListenService, topic, JSONObject(line))
                         else Alerts.receive(this@ListenService, topic, JSONObject(line))
                     }
@@ -104,6 +160,7 @@ class ListenService : Service() {
             } catch (e: Exception) {
                 android.util.Log.w("Ntfyre", "connection to $job failed: ${e.message}")
             }
+            ensureActive()
             if (!ack) connected.update { it - id }
             delay(wait)
             wait = (wait * 2).coerceAtMost(60_000L)
@@ -125,6 +182,8 @@ class ListenService : Service() {
     }
 
     override fun onDestroy() {
+        since = 0
+        getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networks)
         scope.cancel()
         val open = connections.values.toList()
         Thread { open.forEach { it.disconnect() } }.start()
@@ -132,6 +191,10 @@ class ListenService : Service() {
     }
 
     companion object {
+        /** When the running service started, 0 if it is not running. */
+        @Volatile
+        var since = 0L
+            private set
         val connected = MutableStateFlow(emptySet<String>())
         /** Topic id -> HTTP status of the last refused connection. */
         val errors = MutableStateFlow(emptyMap<String, Int>())
@@ -139,8 +202,10 @@ class ListenService : Service() {
         fun sync(context: Context) {
             Store.load(context)
             val intent = Intent(context, ListenService::class.java)
-            if (Store.state.value.topics.isEmpty()) context.stopService(intent)
-            else context.startForegroundService(intent)
+            if (Store.state.value.topics.isEmpty()) {
+                context.stopService(intent)
+                Watch.stop(context)
+            } else context.startForegroundService(intent)
         }
     }
 }

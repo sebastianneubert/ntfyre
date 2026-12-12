@@ -56,7 +56,7 @@ object Notifier {
             .setContentIntent(open)
             // Swiping the notification away stops the siren; the alert stays open.
             .setDeleteIntent(action(context, alert.key, "silence"))
-            .apply { if (!topic?.ackTopic.isNullOrEmpty()) addAction(0, "Ack", action(context, alert.key, "work")) }
+            .apply { if (Alerts.ackable(Store.state.value, alert)) addAction(0, "Ack", action(context, alert.key, "work")) }
             .addAction(0, "Mute 1 h", action(context, alert.key, "mute"))
             .addAction(0, "Close", action(context, alert.key, "done"))
             .apply {
@@ -81,7 +81,7 @@ object Notifier {
         val summary = NotificationCompat.Builder(context, channel)
             .setSmallIcon(icons.pick(topic?.symbol ?: 0))
             .setColor(palette.pick(topic?.color ?: 0).toInt())
-            .setContentTitle(topic?.name)
+            .setContentTitle(topic?.name ?: "Ntfyre")
             .setContentText(
                 if (Flood.silenced(state.history.filter { it.topicId == topicId }, System.currentTimeMillis()).isNotEmpty())
                     "${open.size} open • flood protection active"

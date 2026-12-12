@@ -12,6 +12,16 @@ class ActionReceiver : BroadcastReceiver() {
             Alerts.wake(context)
             return
         }
+        if (intent.action == "health" || intent.action == "escalate") {
+            Notifier.createChannels(context)
+            // Brings the service back if it has died, then looks at how things are.
+            val started = runCatching { ListenService.sync(context) }.isSuccess
+            if (Store.state.value.topics.isEmpty()) return
+            // A service that cannot even start gets no time to connect.
+            if (started) Watch.evaluate(context) else Watch.evaluate(context, listeningSince = 0)
+            Watch.schedule(context)
+            return
+        }
         val key = intent.data?.schemeSpecificPart ?: return
         when (intent.action) {
             "work" -> Alerts.work(context, key)

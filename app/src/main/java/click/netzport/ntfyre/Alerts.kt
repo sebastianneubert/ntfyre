@@ -79,10 +79,31 @@ object Alerts {
         BackChannel.apply(context, key)
     }
 
+    /** The app's own alert about receiving nothing, and the pseudo topic it lives in. */
+    const val CONNECTION = "$OWN_TOPIC#connection"
+
+    /** Whether there is anybody to tell, or it is the app's own alert. */
+    fun ackable(state: State, alert: Alert) = alert.topicId == OWN_TOPIC ||
+        state.topics.any { it.id == alert.topicId && it.ackTopic.isNotEmpty() }
+
+    /** Raises the app's own alert, or moves it up to [priority]. */
+    fun raise(context: Context, priority: Int, message: String) {
+        val now = System.currentTimeMillis()
+        Store.update(context) { state ->
+            val alert = outageAlert(state.alerts.find { it.key == CONNECTION }, priority, message, now)
+            state.copy(alerts = state.alerts.filter { it.key != CONNECTION } + alert)
+        }
+        Store.state.value.alerts.find { it.key == CONNECTION }?.let { Notifier.show(context, it) }
+    }
+
     /** Acknowledge: tell the others over the back channel. */
     fun work(context: Context, key: String) {
         val state = Store.state.value
         val alert = state.alerts.find { it.key == key } ?: return
+        if (alert.topicId == OWN_TOPIC) {
+            acknowledged(context, key, state.userName(), System.currentTimeMillis(), mine = true)
+            return
+        }
         val topic = state.topics.find { it.id == alert.topicId }?.takeIf { it.ackTopic.isNotEmpty() } ?: return
         val by = state.userName(topic)
         val at = System.currentTimeMillis()
@@ -92,27 +113,18 @@ object Alerts {
 
     /** Marks an alert as being worked on and stops its ringing. */
     fun acknowledged(context: Context, key: String, by: String, at: Long, mine: Boolean = false) {
-        Store.update(context) { state ->
-            state.copy(alerts = state.alerts.map {
-                if (it.key != key) return@map it
-                val takeover = it.status == Status.WORKING && it.ackBy != by
-                it.copy(
-                    ackBy = by,
-                    ackAt = at,
-                    firstAckAt = if (it.firstAckAt > 0) it.firstAckAt else at,
-                    releasedBy = "",
-                    mine = mine,
-                    takenFrom = if (takeover) it.ackBy else "",
-                )
-            })
-        }
-        set(context, key, Status.WORKING, 0)
+        change(context, key) { it.acknowledgedBy(by, at, mine) }
+        Notifier.cancel(context, key)
     }
 
     /** Hand an acknowledged alert back and tell the others. */
     fun release(context: Context, key: String) {
         val state = Store.state.value
         val alert = state.alerts.find { it.key == key && it.status == Status.WORKING } ?: return
+        if (alert.topicId == OWN_TOPIC) {
+            released(context, key, alert.ackBy, System.currentTimeMillis())
+            return
+        }
         val topic = state.topics.find { it.id == alert.topicId }?.takeIf { it.ackTopic.isNotEmpty() } ?: return
         val by = alert.ackBy
         val at = System.currentTimeMillis()
@@ -122,15 +134,7 @@ object Alerts {
 
     /** Puts an alert back among the open ones. Nobody is on it any more, so it rings again. */
     fun released(context: Context, key: String, by: String, at: Long) {
-        Store.update(context) { state ->
-            state.copy(alerts = state.alerts.map {
-                if (it.key != key) it
-                else it.copy(
-                    status = Status.OPEN, ackBy = "", ackAt = 0, takenFrom = "", releasedAt = at, releasedBy = by,
-                    rangAt = System.currentTimeMillis(),
-                )
-            })
-        }
+        change(context, key) { it.handedBack(by, at, System.currentTimeMillis()) }
         Store.state.value.alerts.find { it.key == key }?.let { Notifier.show(context, it) }
     }
 
@@ -149,7 +153,7 @@ object Alerts {
         Store.update(context) { state ->
             due = state.alerts.filter { it.status == Status.MUTED && it.mutedUntil <= now }
                 .sortedByDescending { it.priority }
-                .map { it.copy(status = Status.OPEN, mutedUntil = 0, rangAt = now) }
+                .map { it.woken(now) }
             val byKey = due.associateBy { it.key }
             state.copy(alerts = state.alerts.map { byKey[it.key] ?: it })
         }
@@ -177,19 +181,14 @@ object Alerts {
         set(Calendar.MINUTE, 0)
     }.timeInMillis
 
+    private fun change(context: Context, key: String, to: (Alert) -> Alert) {
+        Store.update(context) { state -> state.copy(alerts = state.alerts.map { if (it.key == key) to(it) else it }) }
+    }
+
     private fun set(context: Context, key: String, status: Status, mutedUntil: Long, by: String? = null) {
-        Store.update(context) { state ->
-            state.copy(alerts = state.alerts.map {
-                if (it.key != key) return@map it
-                val closes = status == Status.DONE || mutedUntil == FOREVER
-                it.copy(
-                    status = status,
-                    mutedUntil = mutedUntil,
-                    closedAt = if (closes) System.currentTimeMillis() else 0,
-                    closedBy = if (closes) by ?: state.userName(state.topics.find { t -> t.id == it.topicId }) else "",
-                )
-            })
-        }
+        val state = Store.state.value
+        val topic = state.topics.find { t -> t.id == state.alerts.find { it.key == key }?.topicId }
+        change(context, key) { it.changedTo(status, mutedUntil, by ?: state.userName(topic), System.currentTimeMillis()) }
         Notifier.cancel(context, key)
     }
 }

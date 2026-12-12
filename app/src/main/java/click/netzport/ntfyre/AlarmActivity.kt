@@ -91,7 +91,7 @@ private fun Alarm(onFinished: () -> Unit) {
                     if (ringing.size > 1) Text("${ringing.size - 1} more ringing", color = Color.White.copy(alpha = 0.7f))
                     Spacer(Modifier.weight(1f))
                     val wide = Modifier.fillMaxWidth().height(60.dp)
-                    if (!topic?.ackTopic.isNullOrEmpty()) Button(
+                    if (Alerts.ackable(state, alert)) Button(
                         onClick = { Alerts.work(context, alert.key) },
                         modifier = wide,
                         colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Ink),
