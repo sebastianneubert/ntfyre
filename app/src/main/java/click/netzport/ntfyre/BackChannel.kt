@@ -44,13 +44,14 @@ object BackChannel {
     }
 
     /** HTTP status of publishing to a topic, or null if the server cannot be reached. */
-    fun post(server: String, topic: String, body: String): Int? = runCatching {
+    fun post(server: String, topic: String, body: String, headers: Map<String, String> = emptyMap()): Int? = runCatching {
         val connection = URL("$server/$topic").openConnection() as HttpURLConnection
         connection.connectTimeout = 10_000
         connection.readTimeout = 10_000
         connection.requestMethod = "POST"
         connection.doOutput = true
         connection.setRequestProperty("Priority", "1")
+        headers.forEach(connection::setRequestProperty)
         Store.state.value.logins[server]?.let { connection.setRequestProperty("Authorization", it) }
         connection.outputStream.use { it.write(body.toByteArray()) }
         connection.responseCode
@@ -61,6 +62,10 @@ object BackChannel {
         if (json.optString("event") != "message") return
         val time = json.optLong("time")
         val message = runCatching { JSONObject(json.getString("message")) }.getOrNull()
+        if (message?.optString("ntfyre") == "ping") {
+            Pinger.returned(context, topic.id, message.optString("nonce"))
+            return
+        }
         Store.update(context) { state ->
             state.copy(topics = state.topics.map { if (it.id == topic.id) it.copy(ackSince = time) else it })
         }

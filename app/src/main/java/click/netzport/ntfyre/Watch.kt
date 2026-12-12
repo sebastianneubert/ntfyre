@@ -57,7 +57,13 @@ object Watch {
             // Out of reach counts as heard, so that coming home starts with the usual five minutes.
             if (away) seen(context, topic.id, back)
             val refused = !back && errors[topic.id] in listOf(401, 403)
-            return Stream(topic.id, back, lastSeen(context, stream(topic.id, back), now), refused, away)
+            val echoLost = back && Pinger.pings.value[topic.id]?.lost == true
+            return Stream(topic.id, back, lastSeen(context, stream(topic.id, back), now), refused, away, echoLost)
+        }
+        // Only a connected back channel can answer; a missing connection is reported as such.
+        Pinger.tick(context, topics) { topic ->
+            topic.id in ListenService.backConnected.value &&
+                home[topic.ackHost]?.let { isAway(it, onWifi, ssid) } != true
         }
         val streams = topics.flatMap { topic ->
             listOfNotNull(read(topic, false), if (topic.ackTopic.isEmpty()) null else read(topic, true))
@@ -112,6 +118,7 @@ object Watch {
             Cause.ALARM_VOLUME -> "Alarm volume is zero"
             Cause.TOTAL_SILENCE -> "Do Not Disturb blocks everything"
             Cause.FULL_SCREEN -> "Full-screen alarms are not allowed"
+            Cause.PING -> "A test message did not come back: $names"
             Cause.WIFI_NAME -> "Cannot check the home Wi-Fi: allow location all the time and keep it on"
             Cause.BATTERY -> "Battery optimisation may stop the app"
             Cause.BACKGROUND -> "Background use is restricted"
@@ -131,7 +138,7 @@ object Watch {
                 if (Build.VERSION.SDK_INT >= 34) Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, own) else null
             Cause.BATTERY -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, own)
             Cause.BACKGROUND, Cause.WIFI_NAME -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, own)
-            Cause.REFUSED, Cause.BACK_CHANNEL -> null
+            Cause.REFUSED, Cause.BACK_CHANNEL, Cause.PING -> null
         }
     }
 

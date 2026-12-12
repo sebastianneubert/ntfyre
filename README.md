@@ -57,6 +57,9 @@ The app tells you when it would miss something: no connection for more than five
 login, notifications switched off, alarm volume at zero. It cannot do that when the phone is off or the
 app has been force-stopped.
 
+With a back channel it also tests the way there and back: a silent message every hour (24 a day, which
+counts towards the limit of ntfy.sh).
+
 If nothing gets through, it raises an alert about that and turns it up every ten minutes: quiet at
 first, the siren after fifty. Acknowledge or mute it to make it wait.
 

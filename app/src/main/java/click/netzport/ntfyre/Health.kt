@@ -14,6 +14,7 @@ enum class Cause(val level: Level) {
     BACKGROUND(Level.DEGRADED),
     BACK_CHANNEL(Level.DEGRADED),
     WIFI_NAME(Level.DEGRADED),
+    PING(Level.DEGRADED),
     NOTIFICATIONS_OFF(Level.SILENT),
     CHANNEL_BLOCKED(Level.SILENT),
     ALARM_VOLUME(Level.SILENT),
@@ -32,6 +33,10 @@ data class Timing(
     val grace: Long = 60_000,
     /** From one step of the escalation to the next. */
     val step: Long = 10 * 60_000,
+    /** How often a test message goes over a back channel; ntfy.sh allows 250 messages a day. */
+    val pingEvery: Long = 60 * 60_000,
+    /** How long it may take to come back. */
+    val pingTimeout: Long = 30_000,
 )
 
 /** One connection: the alerts of a topic, or its back channel. */
@@ -42,6 +47,8 @@ data class Stream(
     val refused: Boolean = false,
     /** Its server is only reachable on a Wi-Fi the phone is not on, so silence is expected. */
     val away: Boolean = false,
+    /** The last test message over this back channel did not come back. */
+    val echoLost: Boolean = false,
 )
 
 /** [ssid] is null if the name of the current Wi-Fi cannot be read; then assume the worst: at home. */
@@ -94,6 +101,7 @@ data class Health(
                     reason(Cause.ALARM_VOLUME, !device.alarmVolume),
                     reason(Cause.TOTAL_SILENCE, device.totalSilence),
                     reason(Cause.BACK_CHANNEL, judged.filter { it.back }),
+                    reason(Cause.PING, here.filter { it.back && it.echoLost && it !in judged }),
                     reason(Cause.WIFI_NAME, !device.wifiName),
                     reason(Cause.FULL_SCREEN, !device.fullScreen),
                     reason(Cause.BATTERY, !device.batteryExempt),
@@ -154,4 +162,42 @@ data class Outage(val start: Long, val escalation: Escalation) {
             return Next(Outage(start, after), after.stage.takeIf { it > before.stage }, wakeAt = wakeAt)
         }
     }
+}
+
+/**
+ * The silent test message of one back channel: it goes out and has to come back, with a
+ * second try. [clock] runs while the phone sleeps and spaces the rounds; [awake] does not,
+ * so a sleeping phone does not count as a lost message.
+ */
+data class Ping(
+    val nonce: String = "",
+    /** 0 while no round is running. */
+    val attempt: Int = 0,
+    val sentAwake: Long = 0,
+    val startedAt: Long? = null,
+    val lost: Boolean = false,
+    /** How long the last message that came back took. */
+    val roundTrip: Long? = null,
+) {
+    val waiting: Boolean get() = attempt > 0
+
+    /** A new round, right now. */
+    fun start(clock: Long, awake: Long, fresh: String) = copy(nonce = fresh, attempt = 1, sentAwake = awake, startedAt = clock)
+
+    /** Without a working connection there is nothing to test: give up the round without a verdict. */
+    fun abandon() = copy(attempt = 0, startedAt = null)
+
+    /** What is due now. Whenever [attempt] rises or a new round starts, [nonce] is to be sent. */
+    fun tick(clock: Long, awake: Long, fresh: () -> String, timing: Timing = Timing()): Ping = when {
+        waiting && awake - sentAwake < timing.pingTimeout -> this
+        waiting && attempt == 1 -> copy(attempt = 2, sentAwake = awake)
+        waiting -> copy(attempt = 0, lost = true)
+        startedAt == null || clock - startedAt >= timing.pingEvery -> start(clock, awake, fresh())
+        else -> this
+    }
+
+    /** A test message arrived. Those of other phones are none of our business. */
+    fun returned(arrived: String, awake: Long): Ping =
+        if (nonce.isEmpty() || arrived != nonce) this
+        else copy(nonce = "", attempt = 0, lost = false, roundTrip = awake - sentAwake)
 }

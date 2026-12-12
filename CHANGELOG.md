@@ -13,6 +13,8 @@ All notable changes to this project are documented here. The format follows
 - While nothing is received, Ntfyre raises an alert of its own that goes up one priority every
   10 minutes, up to the siren after 50. Ack or mute stops it, close starts the count again.
 - "Only reachable at home" per server: away from that Wi-Fi a missing connection raises no alarm.
+- Back channels are tested with a silent message every hour, or with "Test now". If it does not come
+  back after two tries, Ntfyre says so.
 - A watchdog checks every 15 minutes and restarts the service if it has died.
 - A new network reconnects at once.
 - The back channel can be put on the server of the topic or on ntfy.sh, and shows where it is.

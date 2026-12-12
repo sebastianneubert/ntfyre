@@ -4,6 +4,7 @@ import androidx.compose.material3.Switch
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import android.Manifest
+import java.util.Locale
 import java.util.UUID
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.AnnotatedString
@@ -688,6 +689,7 @@ private fun Badge(topic: Topic?, modifier: Modifier = Modifier) {
 /** Optional topic with write access; only with it can alerts be acknowledged. */
 @Composable
 private fun BackChannelSetting(topic: Topic, onChange: (Topic) -> Unit) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     val state by Store.state.collectAsState()
@@ -712,7 +714,25 @@ private fun BackChannelSetting(topic: Topic, onChange: (Topic) -> Unit) {
         if (topic.ackTopic.isNotEmpty()) {
             Text("On ${host(topic.ackHost)}", fontWeight = FontWeight.Bold)
             Text(topic.ackTopic, style = MaterialTheme.typography.bodyMedium)
+            val pings by Pinger.pings.collectAsState()
+            val listening by ListenService.backConnected.collectAsState()
+            val ping = pings[topic.id]
+            Text(
+                when {
+                    topic.id !in listening -> "Not connected, nothing to test."
+                    ping?.waiting == true -> "Test message sent, waiting …"
+                    ping?.lost == true -> "Test message did not come back."
+                    ping?.roundTrip != null -> "Test message came back after %.1f s.".format(Locale.US, ping.roundTrip / 1000.0)
+                    else -> "A silent test message goes out every hour."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (ping?.lost == true) MaterialTheme.colorScheme.error else Muted,
+            )
             Row {
+                TextButton(
+                    enabled = topic.id in listening && ping?.waiting != true,
+                    onClick = { Pinger.test(context, topic) },
+                ) { Text("Test now") }
                 TextButton(onClick = { clipboard.setText(AnnotatedString(topic.ackTopic)) }) { Text("Copy name") }
                 TextButton(onClick = { onChange(topic.copy(ackTopic = "", ackServer = "")) }) { Text("Turn off") }
             }

@@ -88,6 +88,7 @@ class ListenService : Service() {
     private fun drop(job: String) {
         jobs.remove(job)?.cancel()
         connections.remove(job)?.let { scope.launch { it.disconnect() } }
+        if (" ack:" in job) backConnected.update { it - job.substringBefore(' ') }
     }
 
     /** Opens and closes connections until they match the topics. */
@@ -143,6 +144,9 @@ class ListenService : Service() {
                         connected.update { it + id }
                         errors.update { it - id }
                         rememberAccount(topic.server)
+                    } else {
+                        backConnected.update { it + id }
+                        Pinger.retest(id)
                     }
                     Watch.seen(this@ListenService, id, ack)
                     Watch.evaluate(this@ListenService)
@@ -161,7 +165,7 @@ class ListenService : Service() {
                 android.util.Log.w("Ntfyre", "connection to $job failed: ${e.message}")
             }
             ensureActive()
-            if (!ack) connected.update { it - id }
+            if (ack) backConnected.update { it - id } else connected.update { it - id }
             delay(wait)
             wait = (wait * 2).coerceAtMost(60_000L)
         }
@@ -188,6 +192,7 @@ class ListenService : Service() {
         val open = connections.values.toList()
         Thread { open.forEach { it.disconnect() } }.start()
         connected.value = emptySet()
+        backConnected.value = emptySet()
     }
 
     companion object {
@@ -196,6 +201,8 @@ class ListenService : Service() {
         var since = 0L
             private set
         val connected = MutableStateFlow(emptySet<String>())
+        /** Topics whose back channel is connected. */
+        val backConnected = MutableStateFlow(emptySet<String>())
         /** Topic id -> HTTP status of the last refused connection. */
         val errors = MutableStateFlow(emptyMap<String, Int>())
 
