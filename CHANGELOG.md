@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-12
+
 ### Changed
 
 - The settings fill the screen, with a menu for "Topics", "General" and "Maintenance". Each topic has an
