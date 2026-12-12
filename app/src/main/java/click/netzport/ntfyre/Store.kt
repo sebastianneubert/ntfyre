@@ -110,6 +110,7 @@ object Store {
     fun load(context: Context) {
         if (loaded) return
         loaded = true
+        if (context.resources.getBoolean(R.bool.fast_timing)) Timing.current = Timing.FAST
         val raw = prefs(context).getString("state", null) ?: return
         val json = JSONObject(raw)
         state.value = State(

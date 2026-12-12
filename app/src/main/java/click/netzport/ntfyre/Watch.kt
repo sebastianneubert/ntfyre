@@ -19,7 +19,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 object Watch {
     private const val CHANNEL = "health"
     private const val TAG = "health"
-    private const val INTERVAL = 15 * 60_000L
 
     val health = MutableStateFlow(Health())
     private val seen = HashMap<String, Long>()
@@ -87,7 +86,7 @@ object Watch {
         val before = saved.getLong(id, 0).takeIf { it > 0 }
         val base = beatBase(before, away, lastSeen, now)
         if (base != before) saved.edit().putLong(id, base).apply()
-        return senderQuiet(topic.beatEvery * 60_000L, topic.lastBeat, base, now)
+        return senderQuiet(topic.beatEvery * Timing.current.minute, topic.lastBeat, base, now)
     }
 
     private fun forget(context: Context, keep: Set<String>) {
@@ -242,7 +241,7 @@ object Watch {
     }
 
     /** The watchdog: looks again in a quarter of an hour, even if the app is asleep or gone by then. */
-    fun schedule(context: Context) = setAlarm(context, "health", System.currentTimeMillis() + INTERVAL)
+    fun schedule(context: Context) = setAlarm(context, "health", System.currentTimeMillis() + Timing.current.watchdog)
 
     fun stop(context: Context) {
         context.getSystemService(AlarmManager::class.java).cancel(alarm(context, "health"))

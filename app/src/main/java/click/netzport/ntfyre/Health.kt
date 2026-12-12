@@ -38,7 +38,28 @@ data class Timing(
     val pingEvery: Long = 60 * 60_000,
     /** How long it may take to come back. */
     val pingTimeout: Long = 30_000,
-)
+    /** What a minute of the sender's heartbeat period lasts. */
+    val minute: Long = 60_000,
+    /** How often the running service looks. */
+    val check: Long = 30_000,
+    /** How often the watchdog looks, even if nothing else does. */
+    val watchdog: Long = 15 * 60_000,
+) {
+    companion object {
+        /**
+         * For device tests. [stale] and [gone] stay above the 45 s between two keepalives of a
+         * server, or every healthy stream would count as lost.
+         */
+        val FAST = Timing(
+            stale = 50_000, gone = 60_000, grace = 10_000, step = 20_000, pingEvery = 120_000,
+            pingTimeout = 10_000, minute = 3_000, check = 5_000, watchdog = 60_000,
+        )
+
+        /** What the app runs with. */
+        @Volatile
+        var current = Timing()
+    }
+}
 
 /** One connection: the alerts of a topic, or its back channel. */
 data class Stream(
@@ -86,7 +107,7 @@ data class Health(
     val clear: Boolean get() = level == Level.OK && fresh && away.isEmpty()
 
     companion object {
-        fun assess(streams: List<Stream>, device: Device, now: Long, listeningSince: Long, timing: Timing = Timing()): Health {
+        fun assess(streams: List<Stream>, device: Device, now: Long, listeningSince: Long, timing: Timing = Timing.current): Health {
             val starting = now - listeningSince < timing.grace
             val here = streams.filter { !it.away }
             val gone = here.filter { !it.refused && now - it.lastSeen > timing.gone }
@@ -131,7 +152,7 @@ data class Escalation(
      * What the escalation is now, judged by what the user did with its alert: an acknowledged or
      * muted one waits, a closed one starts over. A higher [stage] than before is to be announced.
      */
-    fun next(status: Status?, closedAt: Long, rangAt: Long, now: Long, step: Long = Timing().step): Escalation = when {
+    fun next(status: Status?, closedAt: Long, rangAt: Long, now: Long, step: Long = Timing.current.step): Escalation = when {
         status == Status.DONE && closedAt > since -> Escalation(0, closedAt)
         status == Status.WORKING || status == Status.MUTED -> this
         else -> {
@@ -158,7 +179,7 @@ data class Outage(
     data class Next(val outage: Outage?, val raise: Int? = null, val settle: Boolean = false, val wakeAt: Long? = null)
 
     companion object {
-        fun next(current: Outage?, health: Health, streams: List<Stream>, alert: Alert?, now: Long, timing: Timing = Timing()): Next {
+        fun next(current: Outage?, health: Health, streams: List<Stream>, alert: Alert?, now: Long, timing: Timing = Timing.current): Next {
             val failures = health.reasons.filter { it.cause.level == Level.BLIND }
             val blind = failures.flatMap { it.topics }.toSet()
             val covers = failures.flatMap { reason -> reason.topics.map { "${reason.cause}:$it" } }.toSet()
@@ -206,7 +227,7 @@ data class Ping(
     fun abandon() = if (waiting) copy(attempt = 0, startedAt = null) else this
 
     /** What is due now. Whenever [attempt] rises or a new round starts, [nonce] is to be sent. */
-    fun tick(clock: Long, awake: Long, fresh: () -> String, timing: Timing = Timing()): Ping = when {
+    fun tick(clock: Long, awake: Long, fresh: () -> String, timing: Timing = Timing.current): Ping = when {
         waiting && awake - sentAwake < timing.pingTimeout -> this
         waiting && attempt == 1 -> copy(attempt = 2, sentAwake = awake)
         waiting -> copy(attempt = 0, lost = true)
@@ -224,7 +245,7 @@ data class Ping(
  * From when on a sender has to be heard. While the topic is out of reach or has no connection,
  * nothing can arrive, so the sender gets its full time again afterwards.
  */
-fun beatBase(before: Long?, away: Boolean, lastSeen: Long, now: Long, timing: Timing = Timing()): Long =
+fun beatBase(before: Long?, away: Boolean, lastSeen: Long, now: Long, timing: Timing = Timing.current): Long =
     if (before == null || away || now - lastSeen > timing.gone) now else before
 
 /** A sender that signs in every [period] counts as quiet after twice that. */

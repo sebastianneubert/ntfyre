@@ -60,7 +60,7 @@ class ListenService : Service() {
         }
         scope.launch {
             while (true) {
-                delay(30_000)
+                delay(Timing.current.check)
                 Watch.evaluate(this@ListenService)
             }
         }

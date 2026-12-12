@@ -60,6 +60,6 @@ object Pinger {
         // Neither stored on the server nor pushed through Google: only whoever listens now gets it.
         Thread { BackChannel.post(topic.ackHost, topic.ackTopic, body, mapOf("Cache" to "no", "Firebase" to "no")) }.start()
         // Look again once the time is up, without waiting for the next regular check.
-        Handler(Looper.getMainLooper()).postDelayed({ Watch.evaluate(app) }, Timing().pingTimeout + 500)
+        Handler(Looper.getMainLooper()).postDelayed({ Watch.evaluate(app) }, Timing.current.pingTimeout + 500)
     }
 }
