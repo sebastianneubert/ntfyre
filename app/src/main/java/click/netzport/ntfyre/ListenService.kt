@@ -1,0 +1,112 @@
+package click.netzport.ntfyre
+
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
+
+/** Holds one streaming connection per topic (ntfy /json endpoint). */
+class ListenService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val jobs = mutableMapOf<String, Job>()
+    private val connections = ConcurrentHashMap<String, HttpURLConnection>()
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        Store.load(this)
+        Notifier.createChannels(this)
+        val notification = NotificationCompat.Builder(this, Notifier.SERVICE_CHANNEL)
+            .setSmallIcon(R.drawable.ic_bell)
+            .setContentTitle("Ntfyre is listening")
+            .build()
+        startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+
+        val state = Store.state.value
+        // A job is identified by topic and login, so that a new login reconnects at once.
+        val wanted = state.topics.associateBy { it.id + " " + state.logins[it.server].hashCode() }
+        (jobs.keys - wanted.keys).toList().forEach { job ->
+            jobs.remove(job)?.cancel()
+            val id = job.substringBefore(' ')
+            connections.remove(id)?.let { scope.launch { it.disconnect() } }
+            connected.update { it - id }
+            errors.update { it - id }
+        }
+        (wanted.keys - jobs.keys).forEach { job -> jobs[job] = scope.launch { listen(wanted.getValue(job).id) } }
+        if (wanted.isEmpty()) stopSelf()
+        return START_STICKY
+    }
+
+    private suspend fun CoroutineScope.listen(id: String) {
+        var wait = 1_000L
+        while (true) {
+            ensureActive()
+            val topic = Store.state.value.topics.find { it.id == id } ?: return
+            try {
+                val url = URL("${topic.server}/${topic.name}/json?since=${topic.since}")
+                val connection = url.openConnection() as HttpURLConnection
+                connection.connectTimeout = 15_000
+                connection.readTimeout = 100_000 // server sends a keepalive every 45 s
+                Store.state.value.logins[topic.server]?.let { connection.setRequestProperty("Authorization", it) }
+                connections[id] = connection
+                val code = connection.responseCode
+                if (code != 200) {
+                    ensureActive()
+                    errors.update { it + (id to code) }
+                    throw java.io.IOException("HTTP $code")
+                }
+                connection.inputStream.bufferedReader().use { reader ->
+                    connected.update { it + id }
+                    errors.update { it - id }
+                    wait = 1_000L
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        ensureActive()
+                        Alerts.receive(this@ListenService, topic, JSONObject(line))
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("Ntfyre", "connection to $id failed: ${e.message}")
+            }
+            connected.update { it - id }
+            delay(wait)
+            wait = (wait * 2).coerceAtMost(60_000L)
+        }
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        val open = connections.values.toList()
+        Thread { open.forEach { it.disconnect() } }.start()
+        connected.value = emptySet()
+    }
+
+    companion object {
+        val connected = MutableStateFlow(emptySet<String>())
+        /** Topic id -> HTTP status of the last refused connection. */
+        val errors = MutableStateFlow(emptyMap<String, Int>())
+
+        fun sync(context: Context) {
+            Store.load(context)
+            val intent = Intent(context, ListenService::class.java)
+            if (Store.state.value.topics.isEmpty()) context.stopService(intent)
+            else context.startForegroundService(intent)
+        }
+    }
+}

@@ -1,0 +1,72 @@
+package click.netzport.ntfyre
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.core.app.NotificationCompat
+
+object Notifier {
+    const val SERVICE_CHANNEL = "service"
+
+    fun createChannels(context: Context) {
+        // Silent on purpose: Siren provides sound and vibration.
+        val alarm = NotificationChannel("siren", "Alarm (priority 5)", NotificationManager.IMPORTANCE_HIGH).apply {
+            setSound(null, null)
+            enableVibration(false)
+        }
+        manager(context).deleteNotificationChannel("alarm")
+        manager(context).createNotificationChannels(listOf(
+            alarm,
+            NotificationChannel("high", "Important (priority 4)", NotificationManager.IMPORTANCE_HIGH),
+            NotificationChannel("normal", "Normal (priority 3)", NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel("quiet", "Quiet (priority 1–2)", NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(SERVICE_CHANNEL, "Connection", NotificationManager.IMPORTANCE_MIN),
+        ))
+    }
+
+    fun show(context: Context, alert: Alert) {
+        val channel = when (alert.priority) {
+            5 -> "siren"
+            4 -> "high"
+            3 -> "normal"
+            else -> "quiet"
+        }
+        val topic = Store.state.value.topics.find { it.id == alert.topicId }
+        val open = PendingIntent.getActivity(
+            context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, channel)
+            .setSmallIcon(icons.pick(topic?.symbol ?: 0))
+            .setColor(palette.pick(topic?.color ?: 0).toInt())
+            .setContentTitle(if (alert.count > 1) "${alert.title} (${alert.count}×)" else alert.title)
+            .setContentText(alert.message)
+            .setSubText(topic?.name)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(alert.message))
+            .setContentIntent(open)
+            // Swiping the notification away stops the siren; the alert stays open.
+            .setDeleteIntent(action(context, alert.key, "silence"))
+            .addAction(0, "I'm on it", action(context, alert.key, "work"))
+            .addAction(0, "Mute 1 h", action(context, alert.key, "mute"))
+            .addAction(0, "Done", action(context, alert.key, "done"))
+            .build()
+        if (alert.priority == 5) Siren.start(context, alert.key, topic?.tone ?: 0)
+        manager(context).notify(alert.key, 1, notification)
+    }
+
+    fun cancel(context: Context, key: String) {
+        Siren.stop(key)
+        manager(context).cancel(key, 1)
+    }
+
+    private fun action(context: Context, key: String, name: String): PendingIntent {
+        val intent = Intent(context, ActionReceiver::class.java)
+            .setAction(name)
+            .setData(Uri.fromParts("alert", key, null))
+        return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    private fun manager(context: Context) = context.getSystemService(NotificationManager::class.java)
+}

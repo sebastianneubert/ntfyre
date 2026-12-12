@@ -1,0 +1,414 @@
+package click.netzport.ntfyre
+
+import android.util.Base64
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+
+private class Tab(val label: String, val status: Status, val icon: Int)
+
+private val tabs = listOf(
+    Tab("Open", Status.OPEN, R.drawable.sym_notifications_active),
+    Tab("In progress", Status.WORKING, R.drawable.sym_build),
+    Tab("Done", Status.DONE, R.drawable.sym_check_circle),
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun App() {
+    val context = LocalContext.current
+    MaterialTheme(Scheme) {
+        val state by Store.state.collectAsState()
+        val connected by ListenService.connected.collectAsState()
+        var tab by remember { mutableIntStateOf(0) }
+        var showTopics by remember { mutableStateOf(false) }
+        var signIn by remember { mutableStateOf<String?>(null) }
+        val errors by ListenService.errors.collectAsState()
+        val refused = state.topics.filter { errors[it.id] in listOf(401, 403) }.map { it.server }.distinct()
+        // Ask for the login as soon as a server refuses, without the user having to look for it.
+        LaunchedEffect(refused) { if (refused.isNotEmpty()) signIn = refused.first() }
+        val wanted = tabs[tab].status
+        val shown = state.alerts.filter {
+            it.status == wanted || (wanted == Status.DONE && it.status == Status.MUTED)
+        }.sortedWith(compareByDescending<Alert> { if (wanted == Status.OPEN) it.priority else 0 }.thenByDescending { it.time })
+
+        Box(Modifier.fillMaxSize().background(Ink)) {
+            Backdrop()
+            CompositionLocalProvider(LocalContentColor provides Scheme.onBackground) {
+                Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                    Header(state.topics.size, connected.size) { showTopics = true }
+                    LazyColumn(
+                        Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 130.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(refused) { server ->
+                            Panel(Modifier.fillMaxWidth()) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("${server.removePrefix("https://")} needs a login.", Modifier.weight(1f))
+                                    Button(onClick = { signIn = server }) { Text("Sign in") }
+                                }
+                            }
+                        }
+                        if (state.topics.isEmpty()) item {
+                            Box(Modifier.fillMaxWidth().padding(top = 80.dp), contentAlignment = Alignment.Center) {
+                                Button(onClick = { showTopics = true }) { Text("Subscribe to a topic") }
+                            }
+                        } else if (shown.isEmpty()) item {
+                            if (tab == 0) Quiet(state.history)
+                            else Text(
+                                if (tab == 1) "Nothing in progress." else "Nothing done yet.",
+                                Modifier.fillMaxWidth().padding(top = 80.dp),
+                                color = Muted,
+                                textAlign = TextAlign.Center,
+                            )
+                        } else item {
+                            Text(
+                                "${shown.size} ${tabs[tab].label.lowercase()}",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(start = 4.dp),
+                            )
+                        }
+                        items(shown, key = { it.key }) { AlertCard(it, state.topics.find { t -> t.id == it.topicId }) }
+                        if (tab == 0 && state.topics.isNotEmpty()) item { Statistics(state.history, state.topics) }
+                    }
+                }
+                Dock(tab, state.alerts, Modifier.align(Alignment.BottomCenter)) { tab = it }
+            }
+        }
+        if (showTopics) ModalBottomSheet(onDismissRequest = { showTopics = false }) {
+            Topics(state.topics, connected) { signIn = it }
+        }
+        signIn?.let { server ->
+            SignIn(server, onDismiss = { signIn = null }) { header ->
+                Store.update(context) { it.copy(logins = it.logins + (server to header)) }
+                ListenService.sync(context)
+                signIn = null
+            }
+        }
+    }
+}
+
+@Composable
+private fun Header(topics: Int, connected: Int, onTopics: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                "Ntfyre",
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    brush = Brush.linearGradient(listOf(Color(0xFFFFB020), Color(0xFFFF5C7A))),
+                ),
+                fontWeight = FontWeight.ExtraBold,
+            )
+            Text(
+                if (topics == 0) "No topics yet" else "$connected of $topics connected",
+                style = MaterialTheme.typography.labelMedium,
+                color = Muted,
+            )
+        }
+        FilledTonalIconButton(onClick = onTopics, modifier = Modifier.size(52.dp)) {
+            Icon(painterResource(R.drawable.sym_tune), "Topics")
+        }
+    }
+}
+
+/** Floating pill navigation. */
+@Composable
+private fun Dock(selected: Int, alerts: List<Alert>, modifier: Modifier, onSelect: (Int) -> Unit) {
+    Row(
+        modifier.navigationBarsPadding().padding(horizontal = 32.dp, vertical = 12.dp).fillMaxWidth()
+            .clip(CircleShape).background(Panel).border(1.dp, Line, CircleShape).padding(6.dp),
+    ) {
+        tabs.forEachIndexed { index, tab ->
+            val active = index == selected
+            val count = if (tab.status == Status.DONE) 0 else alerts.count { it.status == tab.status }
+            Column(
+                Modifier.weight(1f).clip(CircleShape)
+                    .background(if (active) Scheme.primaryContainer else Color.Transparent)
+                    .border(1.dp, if (active) Accent.copy(alpha = 0.7f) else Color.Transparent, CircleShape)
+                    .clickable { onSelect(index) }.padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                BadgedBox(badge = { if (count > 0) Badge { Text("$count") } }) {
+                    Icon(painterResource(tab.icon), null)
+                }
+                Text(tab.label, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AlertCard(alert: Alert, topic: Topic?) {
+    val context = LocalContext.current
+    var expanded by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    val color = Color(palette.pick(topic?.color ?: 0))
+    val shape = RoundedCornerShape(24.dp)
+    val quiet = alert.status == Status.DONE || alert.status == Status.MUTED
+    val strength = if (quiet) 0.22f else 0.6f
+    Column(
+        Modifier.fillMaxWidth().clip(shape)
+            .background(Panel)
+            .background(Brush.linearGradient(listOf(color.copy(alpha = strength), Color(0xFF1C2A55).copy(alpha = strength + 0.25f), Color(0xFF123A40).copy(alpha = strength + 0.2f))))
+            .border(1.dp, if (alert.priority == 5 && !quiet) color else Line, shape)
+            .clickable { expanded = !expanded }
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.size(52.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
+                Icon(painterResource(icons.pick(topic?.symbol ?: 0)), null, Modifier.size(28.dp), tint = lerp(color, Color.Black, 0.25f))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(alert.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text(
+                    listOfNotNull(
+                        topic?.name, ago(alert.time),
+                        "${alert.count}×".takeIf { alert.count > 1 },
+                        "muted".takeIf { alert.status == Status.MUTED },
+                        "urgent".takeIf { alert.priority >= 4 },
+                    ).joinToString(" • "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = 0.72f),
+                )
+            }
+        }
+        if (alert.message.isNotEmpty()) Text(
+            alert.message,
+            maxLines = if (expanded) Int.MAX_VALUE else 3,
+            overflow = TextOverflow.Ellipsis,
+            color = Color.White.copy(alpha = 0.9f),
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            when (alert.status) {
+                Status.OPEN -> Pill("I'm on it", primary = true) { Alerts.work(context, alert.key) }
+                Status.WORKING -> Pill("Done", primary = true) { Alerts.done(context, alert.key) }
+                else -> Pill("Reopen") { Alerts.reopen(context, alert.key) }
+            }
+            if (!quiet) Box {
+                Pill("Mute") { menu = true }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    listOf(
+                        "1 hour" to { System.currentTimeMillis() + 3_600_000 },
+                        "Until tomorrow 8:00" to { Alerts.tomorrowMorning() },
+                        "Forever" to { FOREVER },
+                    ).forEach { (label, until) ->
+                        DropdownMenuItem(text = { Text(label) }, onClick = {
+                            menu = false
+                            Alerts.mute(context, alert.key, until())
+                        })
+                    }
+                }
+            }
+            if (alert.status == Status.OPEN) Pill("Done") { Alerts.done(context, alert.key) }
+        }
+    }
+}
+
+@Composable
+private fun Pill(label: String, primary: Boolean = false, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = if (primary) Color.White else Color.White.copy(alpha = 0.08f),
+            contentColor = if (primary) Ink else Color.White,
+        ),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+    ) { Text(label, fontWeight = FontWeight.SemiBold) }
+}
+
+@Composable
+private fun Badge(topic: Topic?, modifier: Modifier = Modifier) {
+    Box(
+        modifier.size(44.dp).clip(CircleShape).background(Color(palette.pick(topic?.color ?: 0))),
+        contentAlignment = Alignment.Center,
+    ) { Icon(painterResource(icons.pick(topic?.symbol ?: 0)), null, tint = Color.White) }
+}
+
+/** Color, icon and alarm tone of one topic. Changes apply immediately. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TopicEditor(topic: Topic, onChange: (Topic) -> Unit, onClose: () -> Unit) {
+    val context = LocalContext.current
+    DisposableEffect(Unit) { onDispose { Siren.stopPreview() } }
+    Column(
+        Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Badge(topic)
+            Text(topic.name, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            TextButton(onClick = onClose) { Text("Back") }
+        }
+        Text("Color", style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            palette.forEachIndexed { index, color ->
+                val selected = index == topic.color.mod(palette.size)
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(Color(color))
+                        .border(if (selected) 4.dp else 0.dp, if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent, CircleShape)
+                        .clickable { onChange(topic.copy(color = index)) },
+                )
+            }
+        }
+        Text("Icon", style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            icons.forEachIndexed { index, icon ->
+                val selected = index == topic.symbol.mod(icons.size)
+                FilledIconToggleButton(checked = selected, onCheckedChange = { onChange(topic.copy(symbol = index)) }) {
+                    Icon(painterResource(icon), null)
+                }
+            }
+        }
+        Text("Alarm tone (priority 5)", style = MaterialTheme.typography.labelLarge)
+        Column {
+            tones.forEachIndexed { index, (name, _) ->
+                fun choose() {
+                    onChange(topic.copy(tone = index))
+                    Siren.preview(context, index)
+                }
+                Row(Modifier.fillMaxWidth().clickable { choose() }, verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = index == topic.tone.mod(tones.size), onClick = { choose() })
+                    Text(name)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Topics(topics: List<Topic>, connected: Set<String>, onSignIn: (String) -> Unit) {
+    val context = LocalContext.current
+    var input by remember { mutableStateOf("") }
+    val errors by ListenService.errors.collectAsState()
+    var editing by remember { mutableStateOf<String?>(null) }
+    fun change(change: (List<Topic>) -> List<Topic>) {
+        Store.update(context) { it.copy(topics = change(it.topics)) }
+        ListenService.sync(context)
+    }
+    topics.find { it.id == editing }?.let { topic ->
+        TopicEditor(topic, { next -> change { list -> list.map { if (it.id == next.id) next else it } } }) { editing = null }
+        return
+    }
+    Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        topics.forEach { topic ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Badge(topic, Modifier.clickable { editing = topic.id })
+                Column(Modifier.weight(1f).clickable { editing = topic.id }) {
+                    Text(topic.name, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        when {
+                            topic.id in connected -> "connected"
+                            errors[topic.id] in listOf(401, 403) -> "login required"
+                            errors[topic.id] != null -> "server error ${errors[topic.id]}"
+                            else -> "connecting …"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+                if (errors[topic.id] in listOf(401, 403)) Button(onClick = { onSignIn(topic.server) }) { Text("Sign in") }
+                TextButton(onClick = { change { list -> list.filterNot { it.id == topic.id } } }) { Text("Remove") }
+            }
+        }
+        if (topics.isNotEmpty()) Text(
+            "Tap a topic to choose color, icon and alarm tone.",
+            style = MaterialTheme.typography.labelSmall,
+        )
+        val parsed = parse(input)
+        OutlinedTextField(
+            value = input,
+            onValueChange = { input = it },
+            label = { Text("Topic or https://server/topic") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.None,
+                autoCorrectEnabled = false,
+                keyboardType = KeyboardType.Uri,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Button(
+            enabled = parsed != null && topics.none { it.id == "${parsed.first}/${parsed.second}" },
+            onClick = {
+                val (server, name) = parsed!!
+                val seed = name.hashCode().mod(1000)
+                change { it + Topic(server, name, seed, seed, System.currentTimeMillis() / 1000) }
+                input = ""
+            },
+        ) { Text("Subscribe") }
+    }
+}
+
+/** Access token, or user name and password. Stored in the app's private storage. */
+@Composable
+private fun SignIn(server: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var user by remember { mutableStateOf("") }
+    var secret by remember { mutableStateOf("") }
+    val plain = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Sign in") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(server.removePrefix("https://"), style = MaterialTheme.typography.labelMedium)
+                OutlinedTextField(
+                    user, { user = it }, singleLine = true, keyboardOptions = plain,
+                    label = { Text("User (empty for a token)") },
+                )
+                OutlinedTextField(
+                    secret, { secret = it }, singleLine = true,
+                    keyboardOptions = plain.copy(keyboardType = KeyboardType.Password),
+                    visualTransformation = PasswordVisualTransformation(),
+                    label = { Text("Password or access token") },
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = secret.isNotBlank(), onClick = {
+                onSave(
+                    if (user.isBlank()) "Bearer ${secret.trim()}"
+                    else "Basic " + Base64.encodeToString("${user.trim()}:$secret".toByteArray(), Base64.NO_WRAP),
+                )
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** "name", "server/name" or "https://server/name" -> server and topic name. */
+private fun parse(input: String): Pair<String, String>? {
+    val text = input.trim().removeSuffix("/").removePrefix("https://")
+    val name = text.substringAfterLast('/')
+    val host = text.substringBeforeLast('/', "ntfy.sh")
+    if (!name.matches(Regex("[-_A-Za-z0-9]{1,64}")) || host.isEmpty() || ':' == host.last() || "//" in host) return null
+    return "https://$host" to name
+}

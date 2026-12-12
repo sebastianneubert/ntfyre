@@ -1,0 +1,157 @@
+package click.netzport.ntfyre
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private const val HOUR = 3_600_000L
+private const val DAY = 24 * HOUR
+
+/** The current time, refreshed so that "quiet for ..." keeps counting. */
+@Composable
+fun now(): Long {
+    val time by produceState(System.currentTimeMillis()) {
+        while (true) {
+            delay(15_000)
+            value = System.currentTimeMillis()
+        }
+    }
+    return maxOf(time, System.currentTimeMillis())
+}
+
+private fun duration(millis: Long): String = when {
+    millis < 60_000 -> "<1 min"
+    millis < HOUR -> "${millis / 60_000} min"
+    millis < 2 * DAY -> "${millis / HOUR} h"
+    else -> "${millis / DAY} days"
+}
+
+@Composable
+fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(24.dp)
+    Column(
+        modifier.clip(shape).background(Panel.copy(alpha = 0.9f)).border(1.dp, Line, shape).padding(16.dp),
+        content = content,
+    )
+}
+
+/** Big headline for a calm home screen. */
+@Composable
+fun Quiet(history: List<Event>) {
+    val last = history.maxOfOrNull { it.time }
+    Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("All quiet", style = MaterialTheme.typography.titleMedium, color = Muted)
+        Text(
+            last?.let { duration(now() - it) } ?: "—",
+            fontSize = 64.sp,
+            lineHeight = 72.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(if (last == null) "no alerts yet" else "without a new alert", color = Muted)
+    }
+}
+
+@Composable
+fun Statistics(history: List<Event>, topics: List<Topic>) {
+    val time = now()
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Tile("Last 24 h", history.count { time - it.time < DAY }, Modifier.weight(1f))
+            Tile("Last 7 days", history.count { time - it.time < 7 * DAY }, Modifier.weight(1f))
+            Tile("Urgent, 7 days", history.count { time - it.time < 7 * DAY && it.priority >= 4 }, Modifier.weight(1f))
+        }
+        Activity(history, time)
+        val perTopic = topics.map { topic ->
+            topic to history.count { it.topicId == topic.id && time - it.time < 7 * DAY }
+        }.filter { it.second > 0 }.sortedByDescending { it.second }
+        if (perTopic.isNotEmpty()) Panel(Modifier.fillMaxWidth()) {
+            Text("Topics, 7 days", fontWeight = FontWeight.SemiBold)
+            perTopic.forEach { (topic, count) ->
+                Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(topic.name, Modifier.width(96.dp), maxLines = 1, color = Muted)
+                    Box(Modifier.weight(1f)) {
+                        Box(
+                            Modifier.fillMaxWidth(count.toFloat() / perTopic.first().second).height(10.dp)
+                                .clip(RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp)).background(Accent),
+                        )
+                    }
+                    Text("$count", Modifier.padding(start = 12.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Tile(label: String, value: Int, modifier: Modifier) {
+    Panel(modifier) {
+        Text("$value", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = Muted, maxLines = 1)
+    }
+}
+
+/** Alerts over time: one series, so one color and no legend. Tap a bar for its value. */
+@Composable
+private fun Activity(history: List<Event>, time: Long) {
+    var week by remember { mutableStateOf(false) }
+    var picked by remember(week) { mutableStateOf<Int?>(null) }
+    val slots = if (week) 7 else 24
+    val width = if (week) DAY else HOUR
+    val counts = IntArray(slots)
+    history.forEach {
+        val age = (time - it.time).coerceAtLeast(0) / width
+        if (age < slots) counts[slots - 1 - age.toInt()]++
+    }
+    val max = counts.max().coerceAtLeast(1)
+    val format = SimpleDateFormat(if (week) "EEE d" else "HH:mm", Locale.US)
+    fun start(index: Int) = format.format(Date(time - (slots - index) * width))
+
+    Panel(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Activity", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+            FilterChip(selected = !week, onClick = { week = false }, label = { Text("24 h") })
+            FilterChip(selected = week, onClick = { week = true }, label = { Text("7 days") })
+        }
+        Text(
+            picked?.let { "${counts[it]} alerts from ${start(it)}" } ?: "Peak: ${counts.max()} per ${if (week) "day" else "hour"}",
+            style = MaterialTheme.typography.labelMedium,
+            color = Muted,
+        )
+        Row(Modifier.fillMaxWidth().height(96.dp).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            counts.forEachIndexed { index, count ->
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().clickable { picked = index },
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    if (count > 0) Box(
+                        Modifier.fillMaxWidth().fillMaxHeight(count.toFloat() / max)
+                            .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                            .background(if (picked == index) Color.White else Accent),
+                    )
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+            Text(start(0), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = Muted)
+            Text("now", style = MaterialTheme.typography.labelSmall, color = Muted)
+        }
+    }
+}

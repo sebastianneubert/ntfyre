@@ -1,0 +1,105 @@
+package click.netzport.ntfyre
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+
+enum class Status { OPEN, WORKING, DONE, MUTED }
+
+const val FOREVER = Long.MAX_VALUE
+
+data class Topic(
+    val server: String,
+    val name: String,
+    val color: Int,
+    val symbol: Int,
+    val since: Long,
+    val tone: Int = 0,
+) {
+    val id get() = "$server/$name"
+}
+
+data class Alert(
+    val key: String,
+    val topicId: String,
+    val title: String,
+    val message: String,
+    val priority: Int,
+    val time: Long,
+    val count: Int,
+    val status: Status,
+    val mutedUntil: Long,
+    val lastId: String,
+)
+
+/** One received message, kept for 30 days. */
+data class Event(val time: Long, val priority: Int, val topicId: String)
+
+data class State(
+    val topics: List<Topic> = emptyList(),
+    val alerts: List<Alert> = emptyList(),
+    /** Server URL -> value of the Authorization header. */
+    val logins: Map<String, String> = emptyMap(),
+    val history: List<Event> = emptyList(),
+)
+
+/** Single source of truth, persisted as JSON in SharedPreferences. */
+object Store {
+    val state = MutableStateFlow(State())
+    private var loaded = false
+
+    @Synchronized
+    fun load(context: Context) {
+        if (loaded) return
+        loaded = true
+        val raw = prefs(context).getString("state", null) ?: return
+        val json = JSONObject(raw)
+        state.value = State(
+            json.getJSONArray("topics").objects().map {
+                Topic(it.getString("server"), it.getString("name"), it.getInt("color"), it.getInt("symbol"), it.getLong("since"), it.optInt("tone"))
+            },
+            json.getJSONArray("alerts").objects().map {
+                Alert(
+                    it.getString("key"), it.getString("topicId"), it.getString("title"), it.getString("message"),
+                    it.getInt("priority"), it.getLong("time"), it.getInt("count"),
+                    Status.valueOf(it.getString("status")), it.getLong("mutedUntil"), it.getString("lastId"),
+                )
+            },
+            json.optJSONObject("logins")?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } }.orEmpty(),
+            json.optJSONArray("history")?.objects()?.map { Event(it.getLong("time"), it.getInt("priority"), it.getString("topicId")) }
+                // Before there was a history, the cards are the best record available.
+                ?: json.getJSONArray("alerts").objects().map { Event(it.getLong("time"), it.getInt("priority"), it.getString("topicId")) },
+        )
+    }
+
+    @Synchronized
+    fun update(context: Context, change: (State) -> State) {
+        load(context)
+        val next = change(state.value).let { s -> s.copy(
+            alerts = s.alerts.sortedByDescending { it.time }.take(300),
+            history = s.history.filter { it.time > System.currentTimeMillis() - 30L * 86_400_000 }.takeLast(3000),
+        ) }
+        state.value = next
+        val json = JSONObject()
+            .put("logins", JSONObject(next.logins))
+            .put("history", JSONArray(next.history.map {
+                JSONObject().put("time", it.time).put("priority", it.priority).put("topicId", it.topicId)
+            }))
+            .put("topics", JSONArray(next.topics.map {
+                JSONObject().put("server", it.server).put("name", it.name).put("color", it.color)
+                    .put("symbol", it.symbol).put("since", it.since).put("tone", it.tone)
+            }))
+            .put("alerts", JSONArray(next.alerts.map {
+                JSONObject().put("key", it.key).put("topicId", it.topicId).put("title", it.title)
+                    .put("message", it.message).put("priority", it.priority).put("time", it.time)
+                    .put("count", it.count).put("status", it.status.name).put("mutedUntil", it.mutedUntil)
+                    .put("lastId", it.lastId)
+            }))
+        prefs(context).edit().putString("state", json.toString()).apply()
+    }
+
+    private fun prefs(context: Context) = context.getSharedPreferences("ntfyre", Context.MODE_PRIVATE)
+
+    private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
+}
