@@ -133,7 +133,7 @@ fun App() {
                             val topic = state.topics.find { t -> t.id == it.topicId }
                             if (wanted == Status.DONE) ClosedRow(it, topic) else SwipeableAlert(it, topic)
                         }
-                        if (tab == 0 && shown.isEmpty() && state.topics.isNotEmpty()) item { Statistics(state.history, state.topics, state.alerts, state.statsSince) }
+                        if (tab == 0 && shown.isEmpty() && state.topics.isNotEmpty()) item { Statistics(state.history, state.topics, state.alerts) }
                     }
                 }
                 Column(Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -145,7 +145,7 @@ fun App() {
         SettingsScreen(settings, state, connected, onNavigate = { settings = it }, onSignIn = { signIn = it })
         if (showStats) Sheet("Statistics", onClose = { showStats = false }) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp)) {
-                Statistics(state.history, state.topics, state.alerts, state.statsSince)
+                Statistics(state.history, state.topics, state.alerts)
             }
         }
         signIn?.let { server ->

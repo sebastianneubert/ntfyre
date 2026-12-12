@@ -40,7 +40,13 @@ fun Alert.woken(now: Long) = copy(status = Status.OPEN, mutedUntil = 0, rangAt =
  * A message arrived, [time] in the server's seconds. The next connection asks for everything
  * since then, which includes this message and any other of the same second.
  */
-fun Topic.heard(id: String, time: Long) = copy(since = time, seen = (seen + (id to time)).filterValues { it >= time })
+fun Topic.heard(id: String, time: Long) = copy(since = time, seen = (seen + (id to time)).filterValues { it >= time }.newest())
+
+/** Far more than one second brings, but a limit: every entry is saved with every change. */
+const val SEEN_LIMIT = 500
+
+private fun Map<String, Long>.newest() =
+    if (size <= SEEN_LIMIT) this else entries.toList().takeLast(SEEN_LIMIT).associate { it.key to it.value }
 
 /**
  * The topic listens to another [server] or [name]; its alerts and history come along. What was
@@ -56,13 +62,16 @@ fun State.moved(id: String, server: String, name: String, now: Long): State {
         ackServer = if (keepsBack && old.ackServer != server) old.ackServer else "",
         ackSince = if (keepsBack) old.ackSince else 0,
     )
-    if (next.id == id || topics.any { it.id == next.id }) return this
+    if (next.id == id || topics.any { it.id == next.id } || isBackChannel(server, name)) return this
     return copy(
         topics = topics.map { if (it.id == id) next else it },
         alerts = alerts.map { if (it.topicId == id) it.copy(topicId = next.id, key = next.id + it.key.removePrefix(id)) else it },
         history = history.map { if (it.topicId == id) it.copy(topicId = next.id) else it },
     )
 }
+
+/** Subscribing to it would show the acknowledgements as alerts. A channel a move switches off does not count. */
+fun State.isBackChannel(server: String, name: String) = topics.any { it.ackHost == server && it.ackTopic == name }
 
 fun Topic.losesBackChannel(newServer: String) = ackTopic.isNotEmpty() && ackServer.isEmpty() && newServer != server
 
@@ -78,13 +87,94 @@ fun State.withoutClosed(): State {
         // Alerts from before [Topic.seen] existed must not come back either.
         topics = topics.map { topic ->
             val again = closed.filter { it.topicId == topic.id && it.time / 1000 >= topic.since }
-            topic.copy(seen = topic.seen + again.associate { it.lastId to it.time / 1000 })
+            topic.copy(seen = (topic.seen + again.associate { it.lastId to it.time / 1000 }).newest())
         },
     )
 }
 
-/** Statistics start afresh; alerts and topics stay. Alert times are whole seconds, so [now] is cut to one. */
-fun State.withStatsReset(now: Long) = copy(history = emptyList(), statsSince = now / 1000 * 1000)
+/**
+ * Statistics start afresh; alerts and topics stay. The alerts raised so far are marked instead
+ * of comparing times, as theirs come from the server's clock.
+ */
+fun State.withStatsReset() = copy(history = emptyList(), alerts = alerts.map { it.copy(uncounted = true) })
+
+/** A message as it came from the server; [time] is in its seconds. */
+data class Message(
+    val id: String,
+    val sequence: String,
+    val time: Long,
+    val title: String,
+    val text: String,
+    val priority: Int,
+)
+
+/** [ring] is the alert to announce, if any; [silent] if flood protection takes its sound. */
+data class Received(val state: State, val ring: Alert? = null, val silent: Boolean = false)
+
+/** Updates share a sequence id; plain repeats are recognised by identical title. */
+fun alertKey(topicId: String, message: Message) =
+    if (message.sequence != message.id) "$topicId#${message.sequence}" else "$topicId#${message.title.ifEmpty { message.text }}"
+
+/** What a message does to the alerts. */
+fun State.received(topicId: String, message: Message, now: Long): Received {
+    // A connection may still deliver while its topic is being removed or moved.
+    val topic = topics.find { it.id == topicId } ?: return Received(this)
+    val (id, sequence) = message.id to message.sequence
+    val key = alertKey(topicId, message)
+    if (isReplay(topicId, key, id)) return Received(this)
+
+    val time = message.time * 1000
+    val title = message.title.ifEmpty { topic.shownName }
+    val old = alerts.find { it.key == key }
+    val muted = old?.status == Status.MUTED && old.mutedUntil > now
+    val status = when {
+        muted -> Status.MUTED
+        old?.status == Status.WORKING -> Status.WORKING
+        else -> Status.OPEN
+    }
+    // A done alert that returns is reopened. Its return is news, so it may ring at once.
+    val reopened = old?.status == Status.DONE
+    val lastRang = if (old == null || reopened) 0 else old.rangAt
+    val others = alerts.filterNot { it.key == key }
+    val silent = status == Status.OPEN && Flood.silences(
+        message.priority,
+        lastRang,
+        others.filter { it.topicId == topicId }.map { it.rangAt },
+        now,
+    )
+    val alert = Alert(
+        key = key,
+        topicId = topicId,
+        title = title,
+        message = message.text,
+        priority = message.priority,
+        time = time,
+        count = (old?.count ?: 0) + 1,
+        status = status,
+        mutedUntil = if (muted) old!!.mutedUntil else 0,
+        lastId = id,
+        rangAt = if (status == Status.OPEN && !silent) now else lastRang,
+        reopened = reopened || old?.reopened == true,
+        ackBy = if (status == Status.WORKING) old?.ackBy.orEmpty() else "",
+        openedAt = if (old == null || reopened) time else old.openedAt,
+        ackAt = if (status == Status.WORKING) old?.ackAt ?: 0 else 0,
+        // Muted forever stays filed, however often it repeats.
+        closedAt = if (status == Status.MUTED) old?.closedAt ?: 0 else 0,
+        closedBy = if (status == Status.MUTED) old?.closedBy.orEmpty() else "",
+        firstAckAt = if (reopened) 0 else old?.firstAckAt ?: 0,
+        takenFrom = if (status == Status.WORKING) old?.takenFrom.orEmpty() else "",
+        releasedAt = if (reopened) 0 else old?.releasedAt ?: 0,
+        releasedBy = if (reopened || status == Status.WORKING) "" else old?.releasedBy.orEmpty(),
+        mine = status == Status.WORKING && old?.mine == true,
+        uncounted = !reopened && old?.uncounted == true,
+    )
+    val next = copy(
+        alerts = others + alert,
+        history = history + Event(time, message.priority, topicId, silent, title),
+        topics = topics.map { if (it.id == topicId) it.heard(id, message.time) else it },
+    )
+    return Received(next, alert.takeIf { status == Status.OPEN }, silent)
+}
 
 enum class Verdict { IGNORE, ACK, RELEASE }
 
@@ -122,7 +212,7 @@ fun publicBackChannel(topic: String, random: Random = SecureRandom()) =
 const val PUBLIC_SERVER = "https://ntfy.sh"
 
 /** Home Wi-Fi is for servers that exist only there; the public one is reachable from anywhere. */
-fun homeWifiPossible(server: String) = server != PUBLIC_SERVER
+fun homeWifiPossible(server: String) = !isPublic(server)
 
 /** The app's alert about receiving nothing: a new one, or the current one moved up to [priority]. */
 fun outageAlert(old: Alert?, priority: Int, message: String, now: Long, title: String = "Not receiving alerts"): Alert =
@@ -138,21 +228,58 @@ fun outageAlert(old: Alert?, priority: Int, message: String, now: Long, title: S
  */
 fun isHeartbeat(priority: Int, tags: List<String>) = priority == 1 && "heartbeat" in tags
 
-/** "server" or "https://server" -> the server's URL, or null if it is none. Empty means ntfy.sh. */
+private val topicName = Regex("[-_A-Za-z0-9]{1,64}")
+
+fun isTopicName(name: String) = topicName.matches(name)
+
+fun topicId(server: String, name: String) = "$server/$name"
+
+/** A server or topic URL without its scheme, for display. */
+fun hostOf(url: String) = url.substringAfter("://")
+
+/** The server wants a login, or a better one. */
+fun needsLogin(status: Int?) = status == 401 || status == 403
+
+/** Host or IPv6 address, port and path. Nothing that could make a URL mean another server. */
+private val serverAddress = Regex(
+    """([\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*|\[[0-9A-Fa-f:.]+\])\.?(?::(\d{1,5}))?((?:/[A-Za-z0-9._~-]+)*)""",
+)
+
+/**
+ * "server" or "https://server" -> the server's URL in one spelling, or null if it is none.
+ * Empty means ntfy.sh. One spelling matters: whether a server is public is decided by it.
+ */
 fun serverUrl(input: String): String? {
-    val host = input.trim().removePrefix("https://").removeSuffix("/").ifEmpty { "ntfy.sh" }
-    if (':' == host.last() || "//" in host || host.any { it.isWhitespace() }) return null
-    return "https://$host"
+    val text = input.trim().replaceFirst(Regex("^https://", RegexOption.IGNORE_CASE), "").removeSuffix("/")
+    if (text.isEmpty()) return PUBLIC_SERVER
+    val (host, port, path) = serverAddress.matchEntire(text)?.destructured ?: return null
+    val number = port.toIntOrNull()
+    if (number != null && number !in 1..65535) return null
+    val suffix = if (number == null || number == 443) "" else ":$number"
+    return "https://${host.lowercase()}$suffix$path"
 }
+
+/** Also true for a spelling of it that was stored before there was only one. */
+fun isPublic(server: String) = serverUrl(server) == PUBLIC_SERVER
 
 /**
  * "name", "server/name" or "https://server/name" -> server and topic name. A name on its own
  * is looked for on [defaultServer]; if that is no server, there is no telling where to go.
  */
 fun parseTopic(input: String, defaultServer: String): Pair<String, String>? {
-    val text = input.trim().removeSuffix("/").removePrefix("https://")
+    val text = input.trim().removeSuffix("/")
     val name = text.substringAfterLast('/')
-    if (!name.matches(Regex("[-_A-Za-z0-9]{1,64}"))) return null
+    if (!isTopicName(name)) return null
     val server = serverUrl(if ('/' in text) text.substringBeforeLast('/') else defaultServer)
     return server?.let { it to name }
 }
+
+/** ntfy's own rule for user names, and no leading "-" that would pass for an option. */
+private val userName = Regex("[_.+@A-Za-z0-9][-_.+@A-Za-z0-9]*")
+
+/**
+ * The command that grants write access, to be run on the server. [account] may come from the
+ * server itself, so anything a shell could read as more than a name is left out.
+ */
+fun accessCommand(account: String?, topic: String) =
+    "ntfy access ${account?.takeIf(userName::matches) ?: "USER"} $topic rw"

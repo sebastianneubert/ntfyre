@@ -35,7 +35,7 @@ data class Topic(
 ) {
     val shownName get() = label.ifEmpty { name }
     val ackHost get() = ackServer.ifEmpty { server }
-    val id get() = "$server/$name"
+    val id get() = topicId(server, name)
 }
 
 data class Alert(
@@ -69,6 +69,8 @@ data class Alert(
     val releasedBy: String = "",
     /** Acknowledged on this phone. */
     val mine: Boolean = false,
+    /** Raised before the statistics were reset. */
+    val uncounted: Boolean = false,
 )
 
 /** One received message, kept for 30 days. */
@@ -92,8 +94,6 @@ data class State(
     val outbox: List<Outgoing> = emptyList(),
     /** Server -> the only Wi-Fi it can be reached on. */
     val homeWifi: Map<String, String> = emptyMap(),
-    /** The statistics were reset: what was raised before does not count. */
-    val statsSince: Long = 0,
     /** As typed by the user: where a topic given by name alone is looked for. */
     val defaultServer: String = "",
 ) {
@@ -135,7 +135,7 @@ object Store {
                     it.getInt("priority"), it.getLong("time"), it.getInt("count"),
                     Status.valueOf(it.getString("status")), it.getLong("mutedUntil"), it.getString("lastId"), it.optLong("rangAt"), it.optBoolean("reopened"), it.optString("ackBy"), it.optLong("openedAt", it.getLong("time")), it.optLong("ackAt"),
                     it.optLong("closedAt"), it.optString("closedBy"),
-                    it.optLong("firstAckAt", it.optLong("ackAt")), it.optString("takenFrom"), it.optLong("releasedAt"), it.optString("releasedBy"), it.optBoolean("mine"),
+                    it.optLong("firstAckAt", it.optLong("ackAt")), it.optString("takenFrom"), it.optLong("releasedAt"), it.optString("releasedBy"), it.optBoolean("mine"), it.optBoolean("uncounted"),
                 )
             },
             json.optJSONObject("logins")?.let { o ->
@@ -149,7 +149,6 @@ object Store {
             json.optLong("floodDismissedAt"),
             json.optJSONArray("outbox")?.objects()?.map { Outgoing(it.getString("server"), it.getString("topic"), it.getString("body")) }.orEmpty(),
             json.optJSONObject("homeWifi")?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } }.orEmpty(),
-            json.optLong("statsSince"),
             json.optString("defaultServer"),
         ).normalized()
         // Logins saved by earlier versions were not encrypted yet: write them again.
@@ -171,7 +170,6 @@ object Store {
             .put("plainLooks", true)
             .put("homeWifi", JSONObject(next.homeWifi))
             .put("floodDismissedAt", next.floodDismissedAt)
-            .put("statsSince", next.statsSince)
             .put("defaultServer", next.defaultServer)
             .put("outbox", JSONArray(next.outbox.map {
                 JSONObject().put("server", it.server).put("topic", it.topic).put("body", it.body)
@@ -192,7 +190,7 @@ object Store {
                     .put("lastId", it.lastId).put("rangAt", it.rangAt).put("reopened", it.reopened).put("ackBy", it.ackBy).put("openedAt", it.openedAt).put("ackAt", it.ackAt)
                     .put("closedAt", it.closedAt).put("closedBy", it.closedBy)
                     .put("firstAckAt", it.firstAckAt).put("takenFrom", it.takenFrom)
-                    .put("releasedAt", it.releasedAt).put("releasedBy", it.releasedBy).put("mine", it.mine)
+                    .put("releasedAt", it.releasedAt).put("releasedBy", it.releasedBy).put("mine", it.mine).put("uncounted", it.uncounted)
             }))
         prefs(context).edit().putString("state", json.toString()).apply()
     }

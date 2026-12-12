@@ -22,7 +22,6 @@ object Alerts {
         if (event != "message") return
 
         val time = json.optLong("time") * 1000
-        val title = json.optString("title").ifEmpty { topic.shownName }
         val message = json.optString("message")
         val priority = json.optInt("priority", 3)
         val tags = json.optJSONArray("tags")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty()
@@ -38,58 +37,13 @@ object Alerts {
             Watch.evaluate(context)
             return
         }
-        // Updates share a sequence id; plain repeats are recognised by identical title.
-        val key = if (sequence != id) "${topic.id}#$sequence"
-        else "${topic.id}#${json.optString("title").ifEmpty { message }}"
-
-        var ring: Alert? = null
-        var silent = false
+        val received = Message(id, sequence, json.optLong("time"), json.optString("title"), message, priority)
+        var result: Received? = null
         Store.update(context) { state ->
-            val old = state.alerts.find { it.key == key }
-            if (state.isReplay(topic.id, key, id)) return@update state
-            val now = System.currentTimeMillis()
-            val muted = old?.status == Status.MUTED && old.mutedUntil > now
-            val status = when {
-                muted -> Status.MUTED
-                old?.status == Status.WORKING -> Status.WORKING
-                else -> Status.OPEN
-            }
-            // A done alert that returns is reopened. Its return is news, so it may ring at once.
-            val reopened = old?.status == Status.DONE
-            val lastRang = if (old == null || reopened) 0 else old.rangAt
-            val others = state.alerts.filterNot { it.key == key }
-            silent = status == Status.OPEN && Flood.silences(
-                priority,
-                lastRang,
-                others.filter { it.topicId == topic.id }.map { it.rangAt },
-                now,
-            )
-            val alert = Alert(
-                key, topic.id, title, message, priority, time, (old?.count ?: 0) + 1, status,
-                if (muted) old!!.mutedUntil else 0, id,
-                if (status == Status.OPEN && !silent) now else lastRang,
-                reopened || (old?.reopened == true),
-                if (status == Status.WORKING) old?.ackBy.orEmpty() else "",
-                if (old == null || reopened) time else old.openedAt,
-                if (status == Status.WORKING) old?.ackAt ?: 0 else 0,
-                // Muted forever stays filed, however often it repeats.
-                if (status == Status.MUTED) old?.closedAt ?: 0 else 0,
-                if (status == Status.MUTED) old?.closedBy.orEmpty() else "",
-                if (reopened) 0 else old?.firstAckAt ?: 0,
-                if (status == Status.WORKING) old?.takenFrom.orEmpty() else "",
-                if (reopened) 0 else old?.releasedAt ?: 0,
-                if (reopened || status == Status.WORKING) "" else old?.releasedBy.orEmpty(),
-                status == Status.WORKING && old?.mine == true,
-            )
-            if (status == Status.OPEN) ring = alert
-            state.copy(
-                alerts = others + alert,
-                history = state.history + Event(time, priority, topic.id, silent, title),
-                topics = state.topics.map { if (it.id == topic.id) it.heard(id, json.optLong("time")) else it },
-            )
+            state.received(topic.id, received, System.currentTimeMillis()).also { result = it }.state
         }
-        ring?.let { Notifier.show(context, it, silent) }
-        BackChannel.apply(context, key)
+        result?.let { it.ring?.let { alert -> Notifier.show(context, alert, it.silent) } }
+        BackChannel.apply(context, alertKey(topic.id, received))
     }
 
     /** The app's own alert about receiving nothing, and the pseudo topic it lives in. */
@@ -160,12 +114,14 @@ object Alerts {
 
     /** Subscribes a topic elsewhere. Notifications carry the old keys, so they are raised anew. */
     fun move(context: Context, id: String, server: String, name: String) {
+        // The key changes with the topic, so remember which alarms were ringing under the new one.
+        val ringing = Siren.ringing.value.filter { it.startsWith("$id#") }.map { "$server/$name" + it.removePrefix(id) }
         Store.state.value.alerts.filter { it.topicId == id }.forEach { Notifier.cancel(context, it.key) }
         Notifier.cancelSummary(context, id)
         Store.update(context) { it.moved(id, server, name, System.currentTimeMillis() / 1000) }
-        val moved = "$server/$name"
+        val moved = topicId(server, name)
         Store.state.value.alerts.filter { it.topicId == moved && it.status == Status.OPEN }
-            .forEach { Notifier.show(context, it, silent = true) }
+            .forEach { Notifier.show(context, it, silent = true, alarm = it.key in ringing) }
         ListenService.sync(context)
         Watch.evaluate(context)
     }
@@ -176,7 +132,7 @@ object Alerts {
         Store.update(context) { it.withoutClosed() }
     }
 
-    fun resetStats(context: Context) = Store.update(context) { it.withStatsReset(System.currentTimeMillis()) }
+    fun resetStats(context: Context) = Store.update(context) { it.withStatsReset() }
 
     /** Brings back every alert whose mute has run out. Only the most urgent one makes a sound. */
     fun wake(context: Context) {

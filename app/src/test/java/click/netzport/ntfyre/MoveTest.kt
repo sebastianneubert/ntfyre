@@ -24,6 +24,10 @@ class MoveTest {
         assertEquals("disk-ack", state.moved(topic.id, topic.server, "disks", 500).topics.single().ackTopic)
     }
 
+    @Test fun aTopicIsNotMovedOntoItsBackChannel() {
+        assertEquals(state, state.moved(topic.id, topic.server, "disk-ack", 500))
+    }
+
     @Test fun aTopicIsNotMovedOntoAnother() {
         val two = state.copy(topics = state.topics + topic.copy(name = "other"))
         assertEquals(two, two.moved(topic.id, topic.server, "other", 500))
