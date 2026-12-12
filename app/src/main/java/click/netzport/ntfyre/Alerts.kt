@@ -15,8 +15,7 @@ object Alerts {
         val sequence = json.optString("sequence_id").ifEmpty { id }
 
         if (event == "message_delete" || event == "message_clear") {
-            val key = "${topic.id}#$sequence"
-            if (Store.state.value.alerts.any { it.key == key }) done(context, key, by = "sender")
+            Store.state.value.withdrawn(topic.id, sequence)?.let { done(context, it.key, by = "sender") }
             return
         }
         if (event != "message") return

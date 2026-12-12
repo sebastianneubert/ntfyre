@@ -43,9 +43,14 @@ object BackChannel {
 
     @Synchronized
     private fun send(context: Context) {
+        // After a failure the rest for that topic waits, which also keeps the order.
+        val failed = mutableSetOf<Pair<String, String>>()
         Store.state.value.outbox.forEach { message ->
+            val target = message.server to message.topic
+            if (target in failed) return@forEach
             val code = post(message.server, message.topic, message.body)
             if (code == 200) Store.update(context) { it.copy(outbox = it.outbox - message) }
+            else failed += target
         }
     }
 

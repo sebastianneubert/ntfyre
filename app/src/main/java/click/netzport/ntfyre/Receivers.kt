@@ -34,6 +34,7 @@ class ActionReceiver : BroadcastReceiver() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        Watch.repost(context)
         ListenService.sync(context)
     }
 }

@@ -144,12 +144,16 @@ fun BackChannelSetting(topic: Topic, onChange: (Topic) -> Unit) {
             onClick = {
                 checking = true
                 failed = false
+                // The field stays editable meanwhile: enable only what was checked.
+                val checked = name
                 scope.launch {
-                    val code = withContext(Dispatchers.IO) { BackChannel.check(server, name) }
+                    val code = withContext(Dispatchers.IO) { BackChannel.check(server, checked) }
                     checking = false
+                    // Another name by now: the result says nothing about it.
+                    if (checked != name) return@launch
                     problem = code
                     failed = code != 200
-                    if (code == 200) onChange(latest.joined(server, name, System.currentTimeMillis() / 1000))
+                    if (code == 200) onChange(latest.joined(server, checked, System.currentTimeMillis() / 1000))
                 }
             },
         ) { Text(if (checking) "Checking …" else "Check write access and enable") }

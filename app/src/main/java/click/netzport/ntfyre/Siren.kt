@@ -35,7 +35,8 @@ object Siren {
     @Synchronized
     fun start(context: Context, key: String, tone: Int) {
         ringing.value += key
-        if (player != null) return
+        // Set together with everything else, even if the sound fails.
+        if (vibrator != null) return
         watchKeys(context.applicationContext, tone)
         val app = context.applicationContext
         vibrator = app.getSystemService(VibratorManager::class.java).defaultVibrator
@@ -43,8 +44,9 @@ object Siren {
             VibrationEffect.createWaveform(longArrayOf(0, 600, 300, 600, 1000), 0),
             VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM),
         )
+        val sound = MediaPlayer()
         try {
-            player = MediaPlayer().apply {
+            sound.apply {
                 setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
                 setDataSource(app, uri(app, tone))
                 setWakeMode(app, PowerManager.PARTIAL_WAKE_LOCK)
@@ -52,7 +54,9 @@ object Siren {
                 prepare()
                 start()
             }
+            player = sound
         } catch (e: Exception) {
+            sound.release()
             Log.w("Ntfyre", "alarm sound failed: ${e.message}")
         }
     }

@@ -61,6 +61,8 @@ class ListenService : Service() {
         scope.launch {
             while (true) {
                 delay(Timing.current.check)
+                // A publish can fail while the streams stay up.
+                if (Store.state.value.outbox.isNotEmpty()) BackChannel.flush(this@ListenService)
                 Watch.evaluate(this@ListenService)
             }
         }
@@ -88,7 +90,8 @@ class ListenService : Service() {
     private fun drop(job: String) {
         jobs.remove(job)?.cancel()
         connections.remove(job)?.let { scope.launch { it.disconnect() } }
-        if (" ack:" in job) backConnected.update { it - job.substringBefore(' ') }
+        val id = job.substringBefore(' ')
+        if (" ack:" in job) backConnected.update { it - id } else connected.update { it - id }
     }
 
     /** Opens and closes connections until they match the topics. */
@@ -104,11 +107,7 @@ class ListenService : Service() {
         }.toMap()
         (jobs.keys - wanted.keys).toList().forEach { job ->
             drop(job)
-            if (" alerts " in job) {
-                val id = job.substringBefore(' ')
-                connected.update { it - id }
-                errors.update { it - id }
-            }
+            if (" alerts " in job) errors.update { it - job.substringBefore(' ') }
         }
         (wanted.keys - jobs.keys).forEach { job ->
             val (id, ack) = wanted.getValue(job)
@@ -133,8 +132,9 @@ class ListenService : Service() {
                 Store.state.value.logins[server]?.let { connection.setRequestProperty("Authorization", it) }
                 connections[job] = connection
                 val code = connection.responseCode
+                // Dropped while connecting: it must not report itself as connected.
+                ensureActive()
                 if (code != 200) {
-                    ensureActive()
                     if (!ack) errors.update { it + (id to code) }
                     Watch.evaluate(this@ListenService)
                     throw java.io.IOException("HTTP $code")
@@ -193,6 +193,7 @@ class ListenService : Service() {
         Thread { open.forEach { it.disconnect() } }.start()
         connected.value = emptySet()
         backConnected.value = emptySet()
+        errors.value = emptyMap()
     }
 
     companion object {

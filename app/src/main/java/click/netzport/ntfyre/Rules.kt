@@ -98,6 +98,23 @@ fun State.withoutClosed(): State {
  */
 fun State.withStatsReset() = copy(history = emptyList(), alerts = alerts.map { it.copy(uncounted = true) })
 
+const val ALERT_LIMIT = 300
+
+/** The newest first. Beyond [limit] closed alerts go before any that still wait for somebody. */
+fun List<Alert>.limited(limit: Int = ALERT_LIMIT): List<Alert> {
+    val newest = sortedByDescending { it.time }
+    if (newest.size <= limit) return newest
+    return newest.sortedBy { it.status == Status.DONE }.take(limit).sortedByDescending { it.time }
+}
+
+/**
+ * The alert a sender takes back by deleting or clearing [sequence], if it is still to be closed.
+ * A message without a sequence id of its own is known by its message id.
+ */
+fun State.withdrawn(topicId: String, sequence: String): Alert? =
+    alerts.find { it.topicId == topicId && (it.key == "$topicId#$sequence" || it.lastId == sequence) }
+        ?.takeIf { it.status != Status.DONE }
+
 /** A message as it came from the server; [time] is in its seconds. */
 data class Message(
     val id: String,
