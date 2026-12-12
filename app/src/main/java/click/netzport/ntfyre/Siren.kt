@@ -16,20 +16,25 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Log
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * Rings for priority 5 until every such alert has been handled. It plays on the alarm
  * stream itself, because notification sounds are swallowed by Do Not Disturb and silent mode.
  */
 object Siren {
-    private val ringing = mutableSetOf<String>()
+    /** Keys of the alerts that are ringing right now. */
+    val ringing = MutableStateFlow(emptySet<String>())
+    /** While the alarm screen keeps the display on, only the power button can turn it off. */
+    @Volatile
+    var screenHeldUntil = 0L
     private var player: MediaPlayer? = null
     // Android only lets the instance that started a vibration cancel it, so keep it.
     private var vibrator: Vibrator? = null
 
     @Synchronized
     fun start(context: Context, key: String, tone: Int) {
-        ringing += key
+        ringing.value += key
         if (player != null) return
         watchKeys(context.applicationContext, tone)
         val app = context.applicationContext
@@ -87,10 +92,13 @@ object Siren {
         val wasOn = context.getSystemService(PowerManager::class.java).isInteractive
         val audio = context.getSystemService(AudioManager::class.java)
         watched = context
-        // Only the change the button would cause, so that a screen timing out is not a key press.
-        listen(context, if (wasOn) Intent.ACTION_SCREEN_OFF else Intent.ACTION_SCREEN_ON) {
-            // The notification itself may light up the screen right at the start.
-            if (SystemClock.elapsedRealtime() - started > 2_000) keyPressed(context)
+        // A screen timing out is not a key press: going dark only counts if the screen could not have timed out.
+        listen(context, Intent.ACTION_SCREEN_OFF) {
+            if (wasOn || SystemClock.elapsedRealtime() < screenHeldUntil) muteRinging(context)
+        }
+        listen(context, Intent.ACTION_SCREEN_ON) {
+            // The alarm itself lights up the screen right at the start.
+            if (SystemClock.elapsedRealtime() - started > 2_000) muteRinging(context)
         }
         listen(context, "android.media.VOLUME_CHANGED_ACTION") { intent ->
             val stream = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1)
@@ -99,7 +107,7 @@ object Siren {
             if (stream >= 0 && now != before) {
                 // The press meant "be quiet", not "change the volume": put it back.
                 runCatching { audio.setStreamVolume(stream, before, 0) }
-                keyPressed(context)
+                muteRinging(context)
             }
         }
         silence = runCatching {
@@ -129,8 +137,9 @@ object Siren {
         silence = null
     }
 
-    private fun keyPressed(context: Context) {
-        val keys = synchronized(this) { ringing.toList() }
+    /** What a hardware key does: five minutes of quiet. */
+    fun muteRinging(context: Context) {
+        val keys = ringing.value
         val until = System.currentTimeMillis() + KEY_MUTE_MILLIS
         keys.forEach { Alerts.mute(context, it, until) }
     }
@@ -140,8 +149,9 @@ object Siren {
 
     @Synchronized
     fun stop(key: String) {
-        ringing -= key
-        if (ringing.isNotEmpty()) return
+        ringing.value -= key
+        if (ringing.value.isNotEmpty()) return
+        screenHeldUntil = 0
         player?.release()
         player = null
         unwatchKeys()

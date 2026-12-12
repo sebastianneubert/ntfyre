@@ -39,6 +39,11 @@ object Notifier {
         val open = PendingIntent.getActivity(
             context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
+        // Ringing starts first, so that the alarm screen finds the alert.
+        if (alert.priority == 5) Siren.start(context, alert.key, topic?.tone ?: 0)
+        val alarmScreen = PendingIntent.getActivity(
+            context, 1, Intent(context, AlarmActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+        )
         val notification = NotificationCompat.Builder(context, channel)
             .setSmallIcon(icons.pick(topic?.symbol ?: 0))
             .setColor(palette.pick(topic?.color ?: 0).toInt())
@@ -54,8 +59,14 @@ object Notifier {
             .addAction(0, "I'm on it", action(context, alert.key, "work"))
             .addAction(0, "Mute 1 h", action(context, alert.key, "mute"))
             .addAction(0, "Close", action(context, alert.key, "done"))
+            .apply {
+                if (alert.priority == 5) {
+                    // As an alarm it passes Do Not Disturb and may take over a locked or dark screen.
+                    setCategory(NotificationCompat.CATEGORY_ALARM)
+                    setFullScreenIntent(alarmScreen, true)
+                }
+            }
             .build()
-        if (alert.priority == 5) Siren.start(context, alert.key, topic?.tone ?: 0)
         manager(context).notify(alert.key, 1, notification)
         summarize(context, alert.topicId, channel)
     }
