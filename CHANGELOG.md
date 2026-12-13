@@ -6,6 +6,26 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-13
+
+### Added
+
+- A status table on the heartbeat page of a topic: last and next heartbeat, countdown to the alert,
+  interval, last gap, number received and since when the connection is open.
+- The last and next heartbeat in the list of topics and on the page of a topic.
+- A choice of date formats under "General", with the time zone.
+
+### Changed
+
+- "Sign of life" is now called "Heartbeat", and "Back channel" is now "Response channel".
+- Any message of a topic counts as a heartbeat.
+- A heartbeat counts as missing after twice its interval plus two minutes.
+- The alert about a missing heartbeat is called "Missing heartbeat". It shows the name and color of
+  the topic and has a button that leads to it.
+- "Fix" on a problem of a single topic opens that topic.
+- New topics start with the flame as their icon. The bell of the logo sits higher in the flame and
+  is cut out of it in the app icon.
+
 ## [0.3.0] - 2026-12-13
 
 ### Added
