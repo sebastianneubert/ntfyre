@@ -37,7 +37,7 @@ object Notifier {
             3 -> "normal"
             else -> "quiet"
         }
-        val topic = Store.state.value.topics.find { it.id == alert.topicId }
+        val topic = Store.state.value.topics.find { it.id == alert.look }
         val open = PendingIntent.getActivity(
             context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
@@ -47,7 +47,7 @@ object Notifier {
             context, 1, Intent(context, AlarmActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = NotificationCompat.Builder(context, channel)
-            .setSmallIcon(icons.pick(topic?.symbol ?: 0))
+            .setSmallIcon(alert.icon(topic))
             .setColor(palette.pick(topic?.color ?: 0).toInt())
             .setContentTitle(if (alert.count > 1) "${alert.title} (${alert.count}×)" else alert.title)
             .setContentText(alert.message)

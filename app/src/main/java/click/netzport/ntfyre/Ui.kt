@@ -92,6 +92,11 @@ fun App() {
             refused.size + (if (problems.isEmpty()) 0 else 1) + 1
 
         val openTopics = { settings = listOf(Page(Screen.MENU), Page(Screen.TOPICS)) }
+        // The page of one topic, on top of the list; without one, just the list.
+        val openTopic = { id: String? ->
+            openTopics()
+            if (id != null) settings = settings + Page(Screen.TOPIC, id)
+        }
 
         // Screen readers must not find the alerts behind the settings.
         Box(Modifier.fillMaxSize().background(Ink).then(if (settings.isEmpty()) Modifier else Modifier.clearAndSetSemantics {})) {
@@ -105,7 +110,13 @@ fun App() {
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 130.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        if (problems.isNotEmpty()) item(key = "health") { HealthCard(problems, openTopics) }
+                        // A sender with an alert of its own needs no second mention up here.
+                        val alerted = state.alerts.filter { it.about.isNotEmpty() && it.status != Status.DONE }.map { it.about }
+                        val unsaid = problems.filterNot { it.cause == Cause.SENDER_QUIET && alerted.containsAll(it.topics) }
+                        if (unsaid.isNotEmpty()) item(key = "health") {
+                            // A problem of one topic is solved there, not in the list.
+                            HealthCard(unsaid) { reason -> openTopic(reason.topics.singleOrNull()) }
+                        }
                         val silenced = Flood.silenced(state.history, time, after = state.floodDismissedAt)
                         if (silenced.isNotEmpty()) item(key = "flood") { FloodCard(silenced, state.topics) }
                         items(refused) { server ->
@@ -132,8 +143,9 @@ fun App() {
                             ListHeader("${shown.size} ${if (wanted == Status.DONE) "closed" else if (shown.size == 1) "alert" else "alerts"}", shown, wanted)
                         }
                         items(shown, key = { it.key }) {
-                            val topic = state.topics.find { t -> t.id == it.topicId }
-                            if (wanted == Status.DONE) ClosedRow(it, topic) else SwipeableAlert(it, topic)
+                            val topic = state.topics.find { t -> t.id == it.look }
+                            val fix = if (it.about.isEmpty() || topic == null) null else ({ openTopic(topic.id) })
+                            if (wanted == Status.DONE) ClosedRow(it, topic) else SwipeableAlert(it, topic, fix)
                         }
                         if (tab == 0 && shown.isEmpty() && state.topics.isNotEmpty()) item { Statistics(state.history, state.topics, state.alerts) }
                     }
@@ -261,7 +273,7 @@ private fun Header(topics: Int, subscribed: Int, connected: Int, health: Health,
 
 /** What keeps alerts from getting through, each with the way to fix it. */
 @Composable
-private fun HealthCard(reasons: List<Reason>, onTopics: () -> Unit) {
+private fun HealthCard(reasons: List<Reason>, onFix: (Reason) -> Unit) {
     val context = LocalContext.current
     Panel(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -271,7 +283,7 @@ private fun HealthCard(reasons: List<Reason>, onTopics: () -> Unit) {
                     Text(Watch.text(reason), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Muted)
                     TextButton(onClick = {
                         val intent = Watch.fix(context, reason.cause)
-                        if (intent == null) onTopics() else runCatching { context.startActivity(intent) }
+                        if (intent == null) onFix(reason) else runCatching { context.startActivity(intent) }
                     }) { Text("Fix") }
                 }
             }
@@ -310,7 +322,7 @@ private fun Dock(selected: Int, alerts: List<Alert>, modifier: Modifier, onSelec
 
 /** Right to acknowledge, left to close. */
 @Composable
-private fun SwipeableAlert(alert: Alert, topic: Topic?) {
+private fun SwipeableAlert(alert: Alert, topic: Topic?, onFix: (() -> Unit)?) {
     val context = LocalContext.current
     val ack = ackLabel(alert, topic)
     val mine = canRelease(alert, topic)
@@ -325,7 +337,7 @@ private fun SwipeableAlert(alert: Alert, topic: Topic?) {
         val compact = alert.status == Status.WORKING || alert.status == Status.MUTED
         var open by rememberSaveable(alert.key) { mutableStateOf(false) }
         if (compact && !open) CompactRow(alert, topic) { open = true }
-        else AlertCard(alert, topic, onCollapse = if (compact) ({ open = false }) else null)
+        else AlertCard(alert, topic, onCollapse = if (compact) ({ open = false }) else null, onFix = onFix)
     }
 }
 
@@ -346,7 +358,7 @@ private fun CompactRow(alert: Alert, topic: Topic?, onExpand: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         val faded = Modifier.alpha(if (working) 1f else 0.5f)
-        Icon(painterResource(icons.pick(topic?.symbol ?: 0)), null, faded.size(20.dp), tint = color)
+        Icon(painterResource(alert.icon(topic)), null, faded.size(20.dp), tint = color)
         Text(alert.title, faded.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (working) Chip(if (state.unsent(alert)) R.drawable.sym_warning else R.drawable.sym_build, listOfNotNull(
             alert.ackBy.takeIf { it.isNotEmpty() }?.let { if (it.length > 12) it.take(11) + "…" else it },
@@ -434,7 +446,7 @@ private fun FloodCard(silenced: List<Event>, topics: List<Topic>) {
 }
 
 @Composable
-private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = null) {
+private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = null, onFix: (() -> Unit)? = null) {
     val context = LocalContext.current
     var expanded by remember { mutableStateOf(onCollapse != null) }
     var menu by remember { mutableStateOf(false) }
@@ -459,7 +471,7 @@ private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = n
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(faded.size(if (snoozed) 40.dp else 52.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
-                Icon(painterResource(icons.pick(topic?.symbol ?: 0)), null, Modifier.size(28.dp), tint = lerp(color, Color.Black, 0.25f))
+                Icon(painterResource(alert.icon(topic)), null, Modifier.size(28.dp), tint = lerp(color, Color.Black, 0.25f))
             }
             Column(faded.weight(1f)) {
                 Text(alert.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -528,6 +540,7 @@ private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = n
                 Pill("Mute", icon = R.drawable.sym_notifications_off) { menu = true }
                 MuteMenu(menu, onDismiss = { menu = false }) { Alerts.mute(context, alert.key, it) }
             }
+            if (onFix != null) Pill("Fix", icon = R.drawable.sym_build, onClick = onFix)
             Spacer(Modifier.weight(1f))
             if (alert.tab != Status.DONE) Pill("Close", primary = alert.status == Status.WORKING, icon = R.drawable.sym_check) {
                 Alerts.done(context, alert.key)
@@ -547,7 +560,7 @@ private fun ClosedRow(alert: Alert, topic: Topic?) {
     now() // Recompose now and then, so that "5 min ago" stays true.
     Panel(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable { expanded = !expanded }) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(painterResource(icons.pick(topic?.symbol ?: 0)), null, Modifier.size(20.dp), tint = color)
+            Icon(painterResource(alert.icon(topic)), null, Modifier.size(20.dp), tint = color)
             Text(alert.title, Modifier.weight(1f), maxLines = if (expanded) 3 else 1, overflow = TextOverflow.Ellipsis)
             if (forever) Icon(painterResource(R.drawable.sym_notifications_off), "Muted forever", Modifier.size(16.dp), tint = Muted)
             Text(

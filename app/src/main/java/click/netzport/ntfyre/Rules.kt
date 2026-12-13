@@ -57,7 +57,7 @@ fun State.moved(id: String, server: String, name: String, now: Long): State {
     val old = topics.find { it.id == id } ?: return this
     val keepsBack = !old.losesBackChannel(server)
     val next = old.copy(
-        server = server, name = name, since = now, seen = emptyMap(), lastBeat = 0, invite = "",
+        server = server, name = name, since = now, seen = emptyMap(), lastBeat = 0, prevBeat = 0, beats = 0, firstBeat = 0, invite = "",
         ackTopic = if (keepsBack) old.ackTopic else "",
         ackServer = if (keepsBack && old.ackServer != server) old.ackServer else "",
         ackSince = if (keepsBack) old.ackSince else 0,
@@ -94,7 +94,7 @@ fun State.active(): State {
  */
 fun State.switched(id: String, on: Boolean, now: Long): State {
     val old = topics.find { it.id == id }?.takeIf { it.enabled != on } ?: return this
-    val next = if (on) old.copy(enabled = true, since = now / 1000, seen = emptyMap(), lastBeat = 0) else old.copy(enabled = false)
+    val next = if (on) old.copy(enabled = true, since = now / 1000, seen = emptyMap(), lastBeat = 0, prevBeat = 0, beats = 0, firstBeat = 0) else old.copy(enabled = false)
     return copy(
         topics = topics.map { if (it.id == id) next else it },
         alerts = if (!on) alerts else alerts.map {
@@ -297,12 +297,14 @@ const val PUBLIC_SERVER = "https://ntfy.sh"
 fun homeWifiPossible(server: String) = !isPublic(server)
 
 /** The app's alert about receiving nothing: a new one, or the current one moved up to [priority]. */
-fun outageAlert(old: Alert?, priority: Int, message: String, now: Long, title: String = "Not receiving alerts"): Alert =
+fun outageAlert(
+    old: Alert?, priority: Int, message: String, now: Long, title: String = "Not receiving alerts", about: String = "",
+): Alert =
     if (old == null || old.status == Status.DONE) Alert(
         key = Alerts.CONNECTION, topicId = OWN_TOPIC, title = title, message = message,
         priority = priority, time = now, count = 1, status = Status.OPEN, mutedUntil = 0, lastId = "",
-        rangAt = now, openedAt = now,
-    ) else old.copy(title = title, priority = priority, message = message, time = now, rangAt = now)
+        rangAt = now, openedAt = now, about = about,
+    ) else old.copy(title = title, priority = priority, message = message, time = now, rangAt = now, about = about)
 
 /**
  * A sign of life: tagged "heartbeat" and of the lowest priority. It raises no alert and counts
@@ -417,3 +419,12 @@ val testMessages = listOf(
     TestMessage("Test: normal", 3, "Priority 3, a notification."),
     TestMessage("Test: urgent", 4, "Priority 4, a notification with sound."),
 )
+
+/** A sign of life sent at [time]. One that is not newer than the last changes nothing. */
+fun Topic.beaten(time: Long): Topic =
+    if (time <= lastBeat) this
+    else copy(lastBeat = time, prevBeat = lastBeat, beats = beats + 1, firstBeat = if (firstBeat == 0L) time else firstBeat)
+
+/** Any message proves that the sender of [topicId] is there, see [beaten]. */
+fun State.alive(topicId: String, time: Long) =
+    copy(topics = topics.map { if (it.id == topicId) it.beaten(time) else it })

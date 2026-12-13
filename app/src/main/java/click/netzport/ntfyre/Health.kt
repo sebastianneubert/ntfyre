@@ -248,5 +248,37 @@ data class Ping(
 fun beatBase(before: Long?, away: Boolean, lastSeen: Long, now: Long, timing: Timing = Timing.current): Long =
     if (before == null || away || now - lastSeen > timing.gone) now else before
 
-/** A sender that signs in every [period] counts as quiet after twice that. */
-fun senderQuiet(period: Long, lastBeat: Long, base: Long, now: Long) = period > 0 && now - maxOf(lastBeat, base) > 2 * period
+/**
+ * How long a sender that signs in every [period] may stay away: twice that and two minutes on
+ * top, so that the second sign of life is not overtaken by the alert just because it is a bit late.
+ */
+fun quietAfter(period: Long, timing: Timing = Timing.current) = 2 * period + 2 * timing.minute
+
+fun senderQuiet(period: Long, lastBeat: Long, base: Long, now: Long, timing: Timing = Timing.current) =
+    period > 0 && now - maxOf(lastBeat, base) > quietAfter(period, timing)
+
+/** The time until the next sign of life in a few words, rounded up to minutes or hours. */
+fun beatDue(period: Long, lastBeat: Long, now: Long): String {
+    val minutes = (lastBeat + period - now + 59_999) / 60_000
+    return when {
+        now >= lastBeat + period -> "overdue"
+        minutes < 60 -> "next in $minutes min"
+        else -> "next in ${(minutes + 59) / 60} h"
+    }
+}
+
+/** Where a sender stands: on time, late, or gone long enough for the alert. */
+enum class Beat(val label: String) { WAITING("Waiting for the first"), ON_TIME("On time"), OVERDUE("Overdue"), MISSED_TWICE("Missed twice"), MISSING("Missing") }
+
+/** [base] is from when on the sender has to be heard, see [beatBase]. */
+fun beatState(period: Long, lastBeat: Long, base: Long, now: Long): Beat = when {
+    senderQuiet(period, lastBeat, base, now) -> Beat.MISSING
+    lastBeat > 0 && alertNear(period, lastBeat, base, now) -> Beat.MISSED_TWICE
+    lastBeat == 0L -> Beat.WAITING
+    now < lastBeat + period -> Beat.ON_TIME
+    else -> Beat.OVERDUE
+}
+
+/** Whether only the two minutes on top are left before the alert, see [quietAfter]. */
+fun alertNear(period: Long, lastBeat: Long, base: Long, now: Long, timing: Timing = Timing.current) =
+    maxOf(lastBeat, base) + quietAfter(period, timing) - now <= 2 * timing.minute

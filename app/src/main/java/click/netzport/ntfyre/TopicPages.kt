@@ -54,12 +54,14 @@ fun TopicList(
     val errors by ListenService.errors.collectAsState()
     Group {
         state.topics.forEach { topic ->
+            val beat = key(topic.id) { heartbeatLine(topic) }
             Entry(
                 topic.shownName,
                 listOfNotNull(
                     "${hostOf(topic.server)}/${topic.name}".takeIf { topic.label.isNotEmpty() } ?: hostOf(topic.server),
                     connection(topic, connected),
                 ).joinToString(" · "),
+                note = beat?.let { R.drawable.sym_favorite to it },
                 leading = { Badge(topic, Modifier.alpha(if (topic.enabled) 1f else 0.4f)) },
                 titleColor = if (topic.enabled) Scheme.onSurface else Muted,
                 trailing = {
@@ -115,6 +117,7 @@ fun TopicOverview(
             if (topic.ackTopic.isEmpty()) "Off" else "On ${hostOf(topic.ackHost)}",
             R.drawable.sym_chat_bubble,
         ) { onOpen(Screen.BACK_CHANNEL) }
+        val beat = heartbeatLine(topic)
         Entry(
             "Heartbeat",
             when (val minutes = topic.beatEvery) {
@@ -124,6 +127,7 @@ fun TopicOverview(
                 else -> "Every $minutes minutes"
             },
             R.drawable.sym_monitor_heart,
+            note = beat?.let { R.drawable.sym_favorite to it },
         ) { onOpen(Screen.HEARTBEAT) }
         val possible = homeWifiPossible(topic.server)
         Entry(

@@ -106,6 +106,45 @@ class HealthTest {
         assertEquals(Level.BLIND, health.level)
     }
 
+    @Test fun aSenderIsOnTimeThenOverdueThenMissing() {
+        val period = 15 * 60_000L
+        val last = 1_000_000L
+        assertEquals(Beat.ON_TIME, beatState(period, last, 0, last + period - 1))
+        assertEquals(Beat.OVERDUE, beatState(period, last, 0, last + period))
+        assertEquals(Beat.OVERDUE, beatState(period, last, 0, last + 2 * period - 1))
+        assertEquals(Beat.MISSED_TWICE, beatState(period, last, 0, last + 2 * period))
+        assertEquals(Beat.MISSED_TWICE, beatState(period, last, 0, last + quietAfter(period)))
+        assertEquals(Beat.MISSING, beatState(period, last, 0, last + quietAfter(period) + 1))
+        assertEquals(Beat.WAITING, beatState(period, 0, last, last + period))
+    }
+
+    @Test fun onlyNewerBeatsAreCounted() {
+        val topic = Topic("https://ntfy.sh", "t", 0, 0, since = 0).beaten(10).beaten(25).beaten(25).beaten(20)
+        assertEquals(listOf(25L, 10L, 10L), listOf(topic.lastBeat, topic.prevBeat, topic.firstBeat))
+        assertEquals(2, topic.beats)
+    }
+
+    @Test fun theAlertAboutOneTopicTakesItsLookButStaysTheAppsOwn() {
+        val alert = outageAlert(null, 1, "quiet", 10, "Sender is quiet", about = "a")
+        assertEquals(listOf("a", OWN_TOPIC), listOf(alert.look, alert.topicId))
+        // Something else failing as well: it is about no single topic any more.
+        assertEquals(OWN_TOPIC, outageAlert(alert, 2, "more", 20).look)
+    }
+
+    @Test fun anyMessageCountsForItsOwnTopicOnly() {
+        val topics = listOf("a", "b").map { Topic("https://ntfy.sh", it, 0, 0, since = 0) }
+        val next = State(topics, emptyList()).alive(topics[0].id, 10)
+        assertEquals(listOf(10L, 0L), next.topics.map { it.lastBeat })
+    }
+
+    @Test fun theShortLineSaysWhenTheNextBeatIsDue() {
+        val hour = 3_600_000L
+        assertEquals("next in 12 min", beatDue(15 * 60_000, 0, 3 * 60_000 + 1))
+        assertEquals("next in 1 min", beatDue(15 * 60_000, 0, 15 * 60_000 - 1))
+        assertEquals("overdue", beatDue(15 * 60_000, 0, 15 * 60_000))
+        assertEquals("next in 24 h", beatDue(24 * hour, 0, 1))
+    }
+
     @Test fun onlyTheLowestPriorityIsASignOfLife() {
         assertTrue(isHeartbeat(1, listOf("heartbeat")))
         assertFalse(isHeartbeat(4, listOf("heartbeat")))

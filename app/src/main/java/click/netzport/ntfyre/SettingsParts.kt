@@ -33,11 +33,25 @@ fun Entry(
     modifier: Modifier = Modifier,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    /** A further line below [supporting] that starts with a small icon in the color of the text. */
+    note: Pair<Int, String>? = null,
     onClick: (() -> Unit)? = null,
 ) {
     ListItem(
         headlineContent = { Text(title, color = titleColor) },
-        supportingContent = supporting?.let { { Text(it) } },
+        supportingContent = supporting?.let {
+            {
+                Column {
+                    Text(it)
+                    note?.let { (noteIcon, text) ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(painterResource(noteIcon), null, Modifier.size(16.dp))
+                            Text(text)
+                        }
+                    }
+                }
+            }
+        },
         leadingContent = leading ?: icon?.let {
             {
                 Box(Modifier.size(44.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {

@@ -143,7 +143,7 @@ private fun Muted(muted: List<Alert>, topics: List<Topic>) {
                     Text(alert.title, maxLines = 1, fontWeight = FontWeight.SemiBold)
                     Text(
                         listOfNotNull(
-                            topics.find { it.id == alert.topicId }?.shownName,
+                            topics.find { it.id == alert.look }?.shownName,
                             if (alert.mutedUntil == FOREVER) "forever" else "rings in " + countdown(alert.mutedUntil - time),
                         ).joinToString(" • "),
                         style = MaterialTheme.typography.labelMedium,

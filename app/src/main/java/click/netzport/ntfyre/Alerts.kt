@@ -31,7 +31,7 @@ object Alerts {
                 state.copy(topics = state.topics.map {
                     if (it.id != topic.id) it
                     // A server clock running ahead must not buy the sender extra time.
-                    else it.heard(id, json.optLong("time")).copy(lastBeat = maxOf(it.lastBeat, minOf(time, System.currentTimeMillis())))
+                    else it.heard(id, json.optLong("time")).beaten(minOf(time, System.currentTimeMillis()))
                 })
             }
             // Ends a "quiet sender" right away.
@@ -42,6 +42,9 @@ object Alerts {
             Store.update(context) { it.invited(topic.id, id, json.optLong("time"), message) }
             return
         }
+        // An alert counts as a sign of life too. A server clock running ahead must not buy extra time.
+        Store.update(context) { it.alive(topic.id, minOf(time, System.currentTimeMillis())) }
+        if (topic.beatEvery > 0) Watch.evaluate(context)
         val received = Message(id, sequence, json.optLong("time"), json.optString("title"), message, priority)
         if (stateTitle(received.title)?.resolved == true) {
             var close: Alert? = null
@@ -65,10 +68,10 @@ object Alerts {
         state.topics.any { it.id == alert.topicId && it.ackTopic.isNotEmpty() }
 
     /** Raises the app's own alert, or moves it up to [priority]. */
-    fun raise(context: Context, priority: Int, title: String, message: String) {
+    fun raise(context: Context, priority: Int, title: String, message: String, about: String = "") {
         val now = System.currentTimeMillis()
         Store.update(context) { state ->
-            val alert = outageAlert(state.alerts.find { it.key == CONNECTION }, priority, message, now, title)
+            val alert = outageAlert(state.alerts.find { it.key == CONNECTION }, priority, message, now, title, about)
             state.copy(alerts = state.alerts.filter { it.key != CONNECTION } + alert)
         }
         Store.state.value.alerts.find { it.key == CONNECTION }?.let { Notifier.show(context, it) }
