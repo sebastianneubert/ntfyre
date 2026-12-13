@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-13
+
 ### Added
 
 - A switch per topic in the list under "Topics". A topic that is off has no connection, raises
