@@ -7,6 +7,8 @@
 
 An Android app for [ntfy](https://ntfy.sh) alerts that you have to deal with. Unofficial, not part of the ntfy project.
 
+Website with a live demo: <https://sebastianneubert.github.io/ntfyre/>
+
 <p>
   <img src="docs/screenshots/open.png" width="32%" alt="Open alerts">
   <img src="docs/screenshots/stats.png" width="32%" alt="Statistics">

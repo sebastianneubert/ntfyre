@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ntfyre: open source Android alerts for ntfy</title>
+<meta name="description" content="An open source Android app for ntfy alerts that you have to deal with. Acknowledge, mute or close them. Priority 5 rings a siren.">
+<meta property="og:title" content="Ntfyre: alerts that stay until someone deals with them">
+<meta property="og:description" content="Open source Android app for ntfy. No ads, no tracking, no account.">
+<meta property="og:image" content="https://sebastianneubert.github.io/ntfyre/screenshots/open.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{
+  --ink:#0f1117; --panel:#1b1e28; --line:rgba(255,255,255,.12); --text:#eef0f6; --muted:#9aa1b5;
+  --ember:#ffb020; --flare:#ff5c7a; --work:#7c3aed;
+  --display:"Avenir Next","Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;color-scheme:dark}
+body{background:var(--ink);color:var(--text);font:17px/1.6 var(--display);overflow-x:hidden}
+a{color:var(--ember);text-underline-offset:3px}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:0}
+:focus-visible{outline:3px solid var(--ember);outline-offset:3px}
+.wrap{max-width:1120px;margin-inline:auto;padding-inline:24px}
+h1,h2,h3{line-height:1.1;letter-spacing:-.02em}
+h1{font-size:clamp(2.6rem,6vw,4.6rem);font-weight:800}
+h2{font-size:clamp(1.9rem,3.5vw,2.7rem);font-weight:800;margin-bottom:16px}
+h3{font-size:1.25rem}
+p{max-width:62ch}
+.soft{color:var(--muted)}
+
+nav{display:flex;align-items:center;gap:24px;padding-top:22px;padding-bottom:22px;position:relative;z-index:2}
+nav a{color:var(--text);text-decoration:none}
+nav a:hover{text-decoration:underline}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:1.3rem;margin-right:auto}
+.brand img{width:34px;height:34px}
+
+header{position:relative}
+#embers{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.hero{display:grid;grid-template-columns:1fr 340px;gap:64px;align-items:center;padding-top:32px;padding-bottom:80px;position:relative}
+.hero>*{min-width:0}
+.lead{font-size:1.2rem;margin:22px 0 30px;color:#c9cede}
+.actions{display:flex;flex-wrap:wrap;gap:12px}
+.btn{display:inline-block;padding:13px 24px;border-radius:999px;font-weight:700;text-decoration:none;border:1px solid var(--line);color:var(--text)}
+.btn.main{background:linear-gradient(100deg,var(--ember),var(--flare));color:var(--ink);border-color:transparent}
+.btn:hover{filter:brightness(1.12)}
+.facts{margin-top:14px;font-size:.95rem}
+
+.sender{margin-top:40px;background:#090a0e;border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.sender pre{font:13px/1.7 var(--mono);white-space:pre-wrap;word-break:break-word;min-height:4.4em;color:#cfe3d4}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+.row span{margin-right:4px;color:var(--muted);font-size:.95rem}
+.pri{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);font-weight:700}
+.pri[aria-pressed=true]{background:var(--text);color:var(--ink)}
+.send{margin-left:auto;padding:8px 22px;border-radius:999px;background:var(--text);color:var(--ink);font-weight:700}
+#does{margin-top:10px;font-size:.95rem;color:var(--muted);min-height:1.6em}
+
+.phone{width:100%;max-width:340px;height:660px;justify-self:center;border-radius:46px;border:8px solid #2a2e3b;background:var(--ink);position:relative;overflow:hidden;box-shadow:0 30px 90px rgba(0,0,0,.6),0 0 90px rgba(255,120,60,.16)}
+.screen{padding:18px 14px;height:100%;display:flex;flex-direction:column;gap:10px}
+.app{font-weight:800;font-size:1.5rem;background:linear-gradient(90deg,var(--ember),var(--flare));-webkit-background-clip:text;background-clip:text;color:transparent;line-height:1.2}
+.state{font-size:.75rem;color:var(--muted);display:flex;align-items:center;gap:6px}
+.state:before{content:"";width:7px;height:7px;border-radius:50%;background:#34d399}
+#list{flex:1;overflow:hidden;display:flex;flex-direction:column;gap:10px;margin-top:8px}
+#quiet{text-align:center;color:var(--muted);margin-top:110px;font-size:.95rem}
+#quiet b{display:block;font-size:2.8rem;color:var(--text);line-height:1.3}
+#list:has(.alert) #quiet{display:none}
+.alert{border-radius:22px;padding:13px;background:linear-gradient(135deg,#3b4a22,#1c2a55 70%,#123a40);border:1px solid var(--line);flex:none}
+.alert.p5{border-color:var(--flare);background:linear-gradient(135deg,#6b2438,#1c2a55 80%)}
+.alert.work{background:linear-gradient(135deg,#3b1f78,#1c2a55);border-color:var(--work)}
+.alert.muted{opacity:.55}
+.alert h4{font-size:1rem;line-height:1.3}
+.alert small{display:block;color:#c3c8da;font-size:.72rem}
+.alert p{font-size:.85rem;margin:6px 0 10px;line-height:1.45}
+.alert div{display:flex;gap:6px}
+.alert button{border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:4px 12px;font-size:.78rem;font-weight:700}
+.alert button.ack{background:#fff;color:var(--ink)}
+.alert button:last-child{margin-left:auto}
+.toast{position:absolute;left:10px;right:10px;top:10px;background:#e9ebf3;color:var(--ink);border-radius:20px;padding:10px 14px;font-size:.8rem;line-height:1.35;transform:translateY(-140%);visibility:hidden;transition:transform .35s,visibility .35s;z-index:2}
+.toast.on{transform:none;visibility:visible}
+.toast b{display:block}
+.alarm{position:absolute;inset:0;z-index:3;display:none;flex-direction:column;justify-content:center;align-items:center;gap:12px;text-align:center;padding:24px;background:radial-gradient(circle at 50% 35%,#8a2440,var(--ink) 75%)}
+.alarm.on{display:flex}
+.alarm .flame{width:96px;height:96px;border-radius:24px;animation:ring 1s ease-out infinite}
+.alarm h4{font-size:1.5rem;line-height:1.2}
+.alarm button{width:100%;padding:12px;border-radius:999px;border:1px solid var(--line);font-weight:700}
+.alarm button.ack{background:#fff;color:var(--ink)}
+.phone.ringing{animation:shake .5s linear infinite}
+@keyframes shake{0%,100%{transform:none}25%{transform:translateX(-3px) rotate(-.6deg)}75%{transform:translateX(3px) rotate(.6deg)}}
+@keyframes ring{from{box-shadow:0 0 0 0 rgba(255,92,122,.8)}to{box-shadow:0 0 0 34px rgba(255,92,122,0)}}
+
+section{padding-top:80px;padding-bottom:20px}
+.cases{margin-top:32px;border-top:1px solid var(--line)}
+.case{display:grid;grid-template-columns:230px 1fr auto;gap:28px;align-items:center;padding:28px 0;border-bottom:1px solid var(--line)}
+.case p{color:#c9cede}
+.case button{border:1px solid var(--line);border-radius:999px;padding:9px 18px;font-weight:700;white-space:nowrap}
+.case button:hover{border-color:var(--ember);color:var(--ember)}
+
+.ladder{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;align-items:end;margin-top:36px;list-style:none}
+.ladder li{display:flex;flex-direction:column;justify-content:flex-end;font-size:.9rem;line-height:1.4}
+.ladder i{display:block;border-radius:8px 8px 0 0;background:linear-gradient(var(--flare),var(--ember));height:var(--h);margin-bottom:10px;transform-origin:bottom;opacity:var(--o)}
+.ladder b{font-size:1.1rem}
+
+.shots{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:32px}
+.shots img{width:100%;height:auto;border-radius:26px;border:1px solid var(--line);display:block}
+.shots figcaption{margin-top:10px;color:var(--muted);font-size:.95rem}
+
+.two{display:grid;grid-template-columns:1fr 1fr;gap:56px}
+.two>*{min-width:0}
+ul.plain{list-style:none;margin-top:18px}
+ul.plain li{padding:12px 0;border-bottom:1px solid var(--line)}
+pre.code{font:13px/1.8 var(--mono);background:#090a0e;border:1px solid var(--line);border-radius:14px;padding:18px;overflow-x:auto;margin-top:18px}
+ol{margin:18px 0 26px 22px}
+ol li{padding:6px 0}
+footer{margin-top:90px;border-top:1px solid var(--line);padding-top:28px;padding-bottom:40px;color:var(--muted);font-size:.9rem}
+
+@media (max-width:880px){
+  .hero,.two{grid-template-columns:minmax(0,1fr)}
+  .case{grid-template-columns:1fr;gap:10px}
+  .case button{justify-self:start}
+  .shots{grid-template-columns:1fr;max-width:340px}
+  nav a:not(.brand):not(.gh){display:none}
+  .ladder{font-size:.8rem}
+  .ladder span{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<header>
+  <canvas id="embers" aria-hidden="true"></canvas>
+  <nav class="wrap">
+    <a class="brand" href="#"><img src="icon.svg" alt="">Ntfyre</a>
+    <a href="#uses">Use cases</a>
+    <a href="#open">Open source</a>
+    <a href="#install">Install</a>
+    <a class="gh" href="https://github.com/sebastianneubert/ntfyre">GitHub</a>
+  </nav>
+  <div class="wrap hero">
+    <div>
+      <h1>Alerts that stay until someone deals with them.</h1>
+      <p class="lead">Ntfyre is an open source Android app for <a href="https://ntfy.sh">ntfy</a>. Is it important? Take it. If not, make it shut up for a while.</p>
+      <div class="actions">
+        <a class="btn main" href="https://github.com/sebastianneubert/ntfyre/releases/latest">Download the APK</a>
+        <a class="btn" href="https://github.com/sebastianneubert/ntfyre">Read the source</a>
+      </div>
+      <p class="facts soft">Android 12 or newer. Apache 2.0. No ads, no tracking, no account with us.</p>
+
+      <div class="sender" id="sender">
+        <pre id="cmd" aria-label="The command that sends the alert"></pre>
+        <div class="row">
+          <span>Priority</span>
+          <button class="pri" data-p="2" aria-pressed="false">2</button>
+          <button class="pri" data-p="3" aria-pressed="false">3</button>
+          <button class="pri" data-p="4" aria-pressed="true">4</button>
+          <button class="pri" data-p="5" aria-pressed="false">5</button>
+          <button class="send" id="send">Send</button>
+        </div>
+        <div id="does" role="status"></div>
+      </div>
+    </div>
+
+    <div class="phone" id="phone" aria-label="Demo of the app">
+      <div class="screen">
+        <div><div class="app">Ntfyre</div><div class="state">1 of 1 connected</div></div>
+        <div id="list"><div id="quiet">All quiet<b>12 h</b>without a new alert</div></div>
+      </div>
+      <div class="toast" id="toast"><b></b><span></span></div>
+      <div class="alarm" id="alarm" role="alertdialog" aria-label="Priority 5 alarm">
+        <img class="flame" src="icon.svg" alt="">
+        <h4></h4><p></p>
+        <button class="ack" data-do="ack">Ack</button>
+        <button data-do="mute">Mute 5 min</button>
+        <button data-do="close">Close</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="wrap" id="uses">
+    <h2>What people hang on it</h2>
+    <p class="soft">Anything that can call a URL can send an alert. Try one on the phone above.</p>
+    <div class="cases">
+      <div class="case"><h3>Your homelab</h3><p>A disk fills up, a certificate runs out, a backup fails. The alert stays in the list until you close it, so it does not drown between other notifications.</p>
+        <button data-title="Disk almost full" data-msg="/data at 92 %" data-p="4">Try it</button></div>
+      <div class="case"><h3>Grafana and Alertmanager</h3><p>A "[RESOLVED]" message closes the alert it belongs to. No second notification, nothing to clean up.</p>
+        <button data-title="[FIRING:1] High load" data-msg="load5 is 14 on db-1" data-p="3" data-resolve="High load">Try it</button></div>
+      <div class="case"><h3>A small on-call team</h3><p>Tap "Ack" and the others see that you are on it. They can take over, and you can hand it back. It needs nothing but a second ntfy topic.</p>
+        <button data-title="API is down" data-msg="502 from api.example.org" data-p="5">Try it (priority 5)</button></div>
+      <div class="case"><h3>The house</h3><p>Water under the washing machine should wake you up. Priority 5 rings its own siren, also in Do Not Disturb.</p>
+        <button data-title="Water in the cellar" data-msg="Leak sensor 1 is wet" data-p="5">Try it (priority 5)</button></div>
+      <div class="case"><h3>Jobs that must not stay silent</h3><p>Let your monitoring send a sign of life. If it stays away for twice the usual time, Ntfyre raises the alarm itself.</p>
+        <button data-title="No sign of life" data-msg="Nothing from backup for 2 h 1 min." data-p="3">Try it</button></div>
+    </div>
+  </section>
+
+  <section class="wrap">
+    <h2>It tells you when it cannot hear</h2>
+    <p>A silent phone can mean that all is well, or that nothing gets through. While Ntfyre receives nothing, it raises an alert of its own and turns it up every ten minutes, until you acknowledge or mute it.</p>
+    <ol class="ladder" aria-label="How the outage alert gets louder">
+      <li><i style="--h:30px;--o:.35"></i><b>10 min</b><span>priority 1, quiet</span></li>
+      <li><i style="--h:56px;--o:.5"></i><b>20 min</b><span>priority 2, quiet</span></li>
+      <li><i style="--h:88px;--o:.65"></i><b>30 min</b><span>priority 3, notification</span></li>
+      <li><i style="--h:128px;--o:.82"></i><b>40 min</b><span>priority 4, with sound</span></li>
+      <li><i style="--h:178px;--o:1"></i><b>50 min</b><span>priority 5, siren</span></li>
+    </ol>
+    <p class="soft" style="margin-top:22px">It cannot do that when the phone is off or the app was force-stopped. Do not make it the only way you learn that something is on fire.</p>
+  </section>
+
+  <section class="wrap">
+    <h2>The app itself</h2>
+    <div class="shots">
+      <figure><img src="screenshots/open.png" alt="List of open alerts" loading="lazy"><figcaption>Open alerts, the urgent ones first</figcaption></figure>
+      <figure><img src="screenshots/stats.png" alt="Statistics with activity and response times" loading="lazy"><figcaption>Activity and response times</figcaption></figure>
+      <figure><img src="screenshots/closed.png" alt="List of closed alerts" loading="lazy"><figcaption>Who closed what, and when</figcaption></figure>
+    </div>
+  </section>
+
+  <section class="wrap two" id="open">
+    <div>
+      <h2>Open source, all of it</h2>
+      <p>The code is on GitHub under the Apache License 2.0. Read it, build it, change it, send a pull request.</p>
+      <ul class="plain">
+        <li>Connects only to the ntfy servers of your topics, your own or ntfy.sh.</li>
+        <li>Alerts and settings stay on the phone. Logins are stored encrypted.</li>
+        <li>Releases are built in public by GitHub Actions, with checksums.</li>
+        <li><a href="https://github.com/sebastianneubert/ntfyre/issues">Report a bug or ask for a feature</a></li>
+        <li><a href="https://github.com/sebastianneubert/ntfyre/blob/main/CHANGELOG.md">See what changed</a></li>
+      </ul>
+    </div>
+    <div>
+      <h3>Build it yourself</h3>
+      <p class="soft">JDK 17 and the Android SDK (platform 36).</p>
+<pre class="code">git clone https://github.com/sebastianneubert/ntfyre
+cd ntfyre
+./gradlew :app:assembleDebug</pre>
+    </div>
+  </section>
+
+  <section class="wrap" id="install">
+    <h2>Install it</h2>
+    <ol>
+      <li>Get the APK from the latest release, open it on your phone and allow the installation.</li>
+      <li>Allow notifications, and let the app run without battery restrictions.</li>
+      <li>Add a topic. On ntfy.sh anybody who knows the name can read along, so pick one nobody will guess.</li>
+    </ol>
+    <a class="btn main" href="https://github.com/sebastianneubert/ntfyre/releases/latest">Download the APK</a>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p>Unofficial. Ntfyre is not affiliated with or endorsed by the ntfy project. Made by Sebastian Neubert. <a href="https://github.com/sebastianneubert/ntfyre/blob/main/LICENSE">Apache License 2.0</a>.</p>
+</footer>
+
+<script>
+const $ = s => document.querySelector(s);
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const phone = $('#phone'), list = $('#list'), toast = $('#toast'), alarm = $('#alarm');
+const does = {2:'Priority 2: it is listed, nothing to hear.', 3:'Priority 3: a notification.',
+  4:'Priority 4: a notification with sound.', 5:'Priority 5: siren and full screen until you react. (This page stays silent.)'};
+let chosen = {title:'Disk almost full', msg:'/data at 92 %', p:4}, ringing = null, typing = 0, toastTimer = 0, heat = .35;
+
+function command(a){
+  return `curl -H "Title: ${a.title}" \\\n     -H "Priority: ${a.p}" \\\n     -d "${a.msg}" ntfy.sh/your-topic`;
+}
+function show(a, type){
+  const run = ++typing, text = command(a), out = $('#cmd');
+  document.querySelectorAll('.pri').forEach(b => b.setAttribute('aria-pressed', b.dataset.p == a.p));
+  if (!type || still){ out.textContent = text; return Promise.resolve(true); }
+  return new Promise(done => { let i = 0; (function step(){
+    if (run !== typing) return done(false);
+    out.textContent = text.slice(0, i += 2);
+    i < text.length ? setTimeout(step, 16) : done(true);
+  })(); });
+}
+function el(tag, text, cls){ const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; }
+
+function card(a){
+  const box = el('article', '', 'alert' + (a.p == 5 ? ' p5' : ''));
+  const meta = el('small', 'your-topic • just now'), actions = el('div', '');
+  box.dataset.title = a.title;
+  box.append(el('h4', a.title), meta, el('p', a.msg), actions);
+  for (const [name, cls] of [['Ack','ack'], ['Mute',''], ['Close','']]){
+    const b = el('button', name, cls); b.onclick = () => act(box, name.toLowerCase()); actions.append(b);
+  }
+  return box;
+}
+function act(box, what){
+  if (ringing === box) quietDown();
+  clearInterval(box.timer);
+  const meta = box.querySelector('small');
+  box.classList.remove('work','muted');
+  if (what === 'close') box.remove();
+  if (what === 'ack'){ box.classList.add('work'); meta.textContent = 'In progress • you'; }
+  if (what === 'mute'){
+    box.classList.add('muted'); let left = 300;
+    const tick = () => meta.textContent = `muted • rings again in ${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}`;
+    tick(); box.timer = setInterval(() => { if (--left <= 0){ clearInterval(box.timer); box.classList.remove('muted'); meta.textContent = 'back again'; } else tick(); }, 1000);
+  }
+}
+function quietDown(){ ringing = null; alarm.classList.remove('on'); phone.classList.remove('ringing'); heat = .35; }
+
+function deliver(a){
+  $('#does').textContent = does[a.p];
+  const old = [...list.querySelectorAll('.alert')].find(b => b.dataset.title === a.title);
+  if (old){ if (ringing === old) quietDown(); clearInterval(old.timer); old.remove(); }
+  const box = card(a);
+  list.prepend(box);
+  while (list.querySelectorAll('.alert').length > 3) list.querySelector('.alert:last-of-type').remove();
+  clearTimeout(toastTimer); toast.classList.remove('on');
+  if (a.p == 5){
+    ringing = box; heat = 1;
+    alarm.querySelector('h4').textContent = a.title; alarm.querySelector('p').textContent = a.msg;
+    alarm.classList.add('on'); phone.classList.add('ringing');
+  } else if (a.p > 2){
+    toast.querySelector('b').textContent = a.title; toast.querySelector('span').textContent = a.msg;
+    toast.classList.add('on'); toastTimer = setTimeout(() => toast.classList.remove('on'), 2600);
+    heat = a.p == 4 ? .6 : .35;
+  }
+  if (a.resolve) setTimeout(() => {
+    if (!box.isConnected) return;
+    show({title:`[RESOLVED] ${a.resolve}`, msg:'back to normal', p:3}, false);
+    $('#does').textContent = '"[RESOLVED]" arrived and closed the alert.';
+    act(box, 'close');
+  }, 4500);
+}
+alarm.querySelectorAll('button').forEach(b => b.onclick = () => ringing && act(ringing, b.dataset.do));
+document.querySelectorAll('.pri').forEach(b => b.onclick = () => { chosen = {...chosen, p:+b.dataset.p}; delete chosen.resolve; show(chosen, false); });
+$('#send').onclick = () => deliver(chosen);
+document.querySelectorAll('.case button').forEach(b => b.onclick = async () => {
+  chosen = {title:b.dataset.title, msg:b.dataset.msg, p:+b.dataset.p, resolve:b.dataset.resolve};
+  phone.scrollIntoView({block:'center'});
+  if (await show(chosen, true)) deliver(chosen);
+});
+show(chosen, true).then(ok => ok && deliver(chosen));
+
+// Embers behind the hero: the more urgent the alert, the more of them.
+const canvas = $('#embers'), ctx = canvas.getContext('2d');
+if (!still){
+  let sparks = [], seen = true;
+  const size = () => { canvas.width = canvas.clientWidth; canvas.height = canvas.clientHeight; };
+  addEventListener('resize', size); size();
+  new IntersectionObserver(e => seen = e[0].isIntersecting).observe(canvas);
+  (function frame(){
+    requestAnimationFrame(frame);
+    if (!seen) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (sparks.length < heat * 110 && Math.random() < heat)
+      sparks.push({x:Math.random()*canvas.width, y:canvas.height+5, v:.5+Math.random()*1.4*(1+heat), r:.8+Math.random()*2.2, w:Math.random()*6});
+    sparks = sparks.filter(s => (s.y -= s.v) > 0);
+    for (const s of sparks){
+      const life = s.y / canvas.height;
+      ctx.globalAlpha = life * .7;
+      ctx.fillStyle = heat > .8 ? '#ff5c7a' : '#ffb020';
+      ctx.beginPath(); ctx.arc(s.x + Math.sin(s.y/40 + s.w)*9, s.y, s.r*life + .4, 0, 7); ctx.fill();
+    }
+  })();
+}
+</script>
+</body>
+</html>
