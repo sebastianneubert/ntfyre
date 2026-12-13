@@ -125,7 +125,7 @@ class HealthTest {
     }
 
     @Test fun theAlertAboutOneTopicTakesItsLookButStaysTheAppsOwn() {
-        val alert = outageAlert(null, 1, "quiet", 10, "Sender is quiet", about = "a")
+        val alert = outageAlert(null, 1, "quiet", 10, "Missing heartbeat", about = "a")
         assertEquals(listOf("a", OWN_TOPIC), listOf(alert.look, alert.topicId))
         // Something else failing as well: it is about no single topic any more.
         assertEquals(OWN_TOPIC, outageAlert(alert, 2, "more", 20).look)
