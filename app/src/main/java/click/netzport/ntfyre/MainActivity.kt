@@ -63,7 +63,18 @@ fun clock(time: Long): String {
     return SimpleDateFormat(pattern, Locale.US).format(Date(time))
 }
 
-fun moment(time: Long): String = SimpleDateFormat("d MMM, HH:mm", Locale.US).format(Date(time))
+/** The ways to write a full date, the default first. Settings store the index, so only append. */
+val dateFormats = listOf(
+    "dd.MM.yyyy - HH:mm z",
+    "yyyy-MM-dd HH:mm z",
+    "dd/MM/yyyy HH:mm z",
+    "MM/dd/yyyy h:mm a z",
+    "d MMM yyyy, HH:mm z",
+)
+
+/** A full date with its time zone; the British locale names European zones (CET) instead of giving offsets. */
+fun moment(time: Long, format: Int = Store.state.value.dateFormat): String =
+    SimpleDateFormat(dateFormats.pick(format), Locale.UK).format(Date(time))
 
 fun span(millis: Long): String {
     val minutes = millis.coerceAtLeast(0) / 60_000

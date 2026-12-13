@@ -141,6 +141,7 @@ class ListenService : Service() {
                 }
                 connection.inputStream.bufferedReader().use { reader ->
                     if (!ack) {
+                        connectedAt[id] = System.currentTimeMillis()
                         connected.update { it + id }
                         errors.update { it - id }
                         rememberAccount(topic.server)
@@ -202,6 +203,8 @@ class ListenService : Service() {
         var since = 0L
             private set
         val connected = MutableStateFlow(emptySet<String>())
+        /** Topic id -> since when its connection has been open; only valid while in [connected]. */
+        val connectedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
         /** Topics whose back channel is connected. */
         val backConnected = MutableStateFlow(emptySet<String>())
         /** Topic id -> HTTP status of the last refused connection. */

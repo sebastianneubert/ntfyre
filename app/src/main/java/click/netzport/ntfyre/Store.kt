@@ -28,6 +28,11 @@ data class Topic(
     val beatEvery: Int = 0,
     /** When the last one was sent. */
     val lastBeat: Long = 0,
+    /** The one before [lastBeat], 0 if there was none. */
+    val prevBeat: Long = 0,
+    /** How many have arrived, and when the first of them was sent. */
+    val beats: Int = 0,
+    val firstBeat: Long = 0,
     /** Ids and times of the messages that asking for [since] again would bring back. */
     val seen: Map<String, Long> = emptyMap(),
     /** A name of the user's own choosing; empty shows [name]. */
@@ -75,7 +80,12 @@ data class Alert(
     val mine: Boolean = false,
     /** Raised before the statistics were reset. */
     val uncounted: Boolean = false,
-)
+    /** For the app's own alert: the one topic it is about, empty if there is none. */
+    val about: String = "",
+) {
+    /** The topic whose icon, color and name this alert shows. */
+    val look get() = about.ifEmpty { topicId }
+}
 
 /** One received message, kept for 30 days. */
 data class Event(val time: Long, val priority: Int, val topicId: String, val silent: Boolean = false, val title: String = "")
@@ -100,6 +110,8 @@ data class State(
     val homeWifi: Map<String, String> = emptyMap(),
     /** As typed by the user: where a topic given by name alone is looked for. */
     val defaultServer: String = "",
+    /** Index into [dateFormats]. */
+    val dateFormat: Int = 0,
 ) {
     /** The account signed in on a server, if the login tells or the server has told. */
     fun account(server: String): String? {
@@ -129,9 +141,9 @@ object Store {
         state.value = State(
             json.getJSONArray("topics").objects().map {
                 Topic(it.getString("server"), it.getString("name"), it.getInt("color"), it.getInt("symbol"), it.getLong("since"), it.optInt("tone"), it.optString("ackTopic"), it.optLong("ackSince"), it.optString("myName"), it.optString("ackServer"), it.optInt("beatEvery"), it.optLong("lastBeat"),
-                    it.optJSONObject("seen")?.let { o -> o.keys().asSequence().associateWith { id -> o.getLong(id) } }.orEmpty())
+                    seen = it.optJSONObject("seen")?.let { o -> o.keys().asSequence().associateWith { id -> o.getLong(id) } }.orEmpty())
                     .let { topic -> if (json.has("plainLooks")) topic else topic.withPlainLook() }
-                    .copy(label = it.optString("label"), invite = it.optString("invite"), enabled = it.optBoolean("enabled", true))
+                    .copy(prevBeat = it.optLong("prevBeat"), beats = it.optInt("beats"), firstBeat = it.optLong("firstBeat"), label = it.optString("label"), invite = it.optString("invite"), enabled = it.optBoolean("enabled", true))
             },
             json.getJSONArray("alerts").objects().map {
                 Alert(
@@ -139,7 +151,7 @@ object Store {
                     it.getInt("priority"), it.getLong("time"), it.getInt("count"),
                     Status.valueOf(it.getString("status")), it.getLong("mutedUntil"), it.getString("lastId"), it.optLong("rangAt"), it.optBoolean("reopened"), it.optString("ackBy"), it.optLong("openedAt", it.getLong("time")), it.optLong("ackAt"),
                     it.optLong("closedAt"), it.optString("closedBy"),
-                    it.optLong("firstAckAt", it.optLong("ackAt")), it.optString("takenFrom"), it.optLong("releasedAt"), it.optString("releasedBy"), it.optBoolean("mine"), it.optBoolean("uncounted"),
+                    it.optLong("firstAckAt", it.optLong("ackAt")), it.optString("takenFrom"), it.optLong("releasedAt"), it.optString("releasedBy"), it.optBoolean("mine"), it.optBoolean("uncounted"), it.optString("about"),
                 )
             },
             json.optJSONObject("logins")?.let { o ->
@@ -154,7 +166,7 @@ object Store {
             json.optJSONArray("outbox")?.objects()?.map { Outgoing(it.getString("server"), it.getString("topic"), it.getString("body"), it.optString("key")) }.orEmpty(),
             json.optJSONObject("homeWifi")?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } }.orEmpty(),
             json.optString("defaultServer"),
-        ).normalized()
+        ).copy(dateFormat = json.optInt("dateFormat")).normalized()
         // Logins saved by earlier versions were not encrypted yet: write them again.
         val stored = json.optJSONObject("logins")
         if (stored != null && stored.keys().asSequence().any { !Secret.isEncrypted(stored.getString(it)) }) update(context) { it }
@@ -175,6 +187,7 @@ object Store {
             .put("homeWifi", JSONObject(next.homeWifi))
             .put("floodDismissedAt", next.floodDismissedAt)
             .put("defaultServer", next.defaultServer)
+            .put("dateFormat", next.dateFormat)
             .put("outbox", JSONArray(next.outbox.map {
                 JSONObject().put("server", it.server).put("topic", it.topic).put("body", it.body).put("key", it.key)
             }))
@@ -185,10 +198,11 @@ object Store {
             .put("topics", JSONArray(next.topics.map {
                 JSONObject().put("server", it.server).put("name", it.name).put("color", it.color)
                     .put("symbol", it.symbol).put("since", it.since).put("tone", it.tone).put("ackTopic", it.ackTopic).put("ackSince", it.ackSince).put("myName", it.myName).put("ackServer", it.ackServer).put("beatEvery", it.beatEvery).put("lastBeat", it.lastBeat)
+                    .put("prevBeat", it.prevBeat).put("beats", it.beats).put("firstBeat", it.firstBeat)
                     .put("seen", JSONObject(it.seen)).put("label", it.label).put("invite", it.invite).put("enabled", it.enabled)
             }))
             .put("alerts", JSONArray(next.alerts.map {
-                JSONObject().put("key", it.key).put("topicId", it.topicId).put("title", it.title)
+                JSONObject().put("about", it.about).put("key", it.key).put("topicId", it.topicId).put("title", it.title)
                     .put("message", it.message).put("priority", it.priority).put("time", it.time)
                     .put("count", it.count).put("status", it.status.name).put("mutedUntil", it.mutedUntil)
                     .put("lastId", it.lastId).put("rangAt", it.rangAt).put("reopened", it.reopened).put("ackBy", it.ackBy).put("openedAt", it.openedAt).put("ackAt", it.ackAt)

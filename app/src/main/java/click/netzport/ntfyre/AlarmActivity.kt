@@ -72,7 +72,7 @@ private fun Alarm(onFinished: () -> Unit) {
     val alert = state.alerts.find { it.key in ringing }
     LaunchedEffect(alert == null) { if (alert == null) onFinished() }
     if (alert == null) return
-    val topic = state.topics.find { it.id == alert.topicId }
+    val topic = state.topics.find { it.id == alert.look }
     val color = Color(palette.pick(topic?.color ?: 0))
 
     MaterialTheme(Scheme) {
@@ -86,7 +86,7 @@ private fun Alarm(onFinished: () -> Unit) {
                 ) {
                     Spacer(Modifier.weight(1f))
                     Box(Modifier.size(112.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
-                        Icon(painterResource(icons.pick(topic?.symbol ?: 0)), null, Modifier.size(60.dp), tint = color)
+                        Icon(painterResource(alert.icon(topic)), null, Modifier.size(60.dp), tint = color)
                     }
                     Text(topic?.shownName.orEmpty(), color = Color.White.copy(alpha = 0.7f))
                     Text(alert.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)

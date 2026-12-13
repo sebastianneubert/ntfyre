@@ -83,7 +83,7 @@ let the monitoring send one regularly:
     curl -H "Tags: heartbeat" -H "Priority: 1" -d alive ntfy.sh/your-topic
 
 For tools that can only call a webhook, `ntfy.sh/your-topic?tags=heartbeat&priority=1` does the same.
-These messages raise no alert. If none arrives for twice the chosen time, the app raises one itself.
+These messages raise no alert. Any other message on the topic counts as a sign of life too. If none arrives for twice the chosen time plus two minutes, the app raises one itself.
 
 If nothing gets through, it raises an alert about that and turns it up every ten minutes: quiet at
 first, the siren after fifty. Acknowledge or mute it to make it wait.

@@ -8,7 +8,7 @@ import org.junit.Test
  * the app's own (Health, Outage, the rules for alerts); only Android is played.
  */
 class HeartbeatSimulationTest {
-    private val timing = Timing(stale = 200, gone = 500, grace = 100, step = 1_000)
+    private val timing = Timing(stale = 200, gone = 500, grace = 100, step = 1_000, minute = 100)
 
     private class Phone(val timing: Timing) {
         var now = 1_000_000L
@@ -38,7 +38,7 @@ class HeartbeatSimulationTest {
             alert?.let { if (it.status == Status.MUTED && it.mutedUntil <= now) { alert = it.woken(now); note("rings again ${it.priority}") } }
             if (period > 0 && sending && network && !away && (now - lastBeat) >= period) lastBeat = now
             base = beatBase(base, away, lastSeen, now, timing)
-            val quiet = senderQuiet(period, lastBeat, base!!, now)
+            val quiet = senderQuiet(period, lastBeat, base!!, now, timing)
             val streams = listOf(
                 Stream("t", false, lastSeen, refused, away, senderQuiet = quiet),
                 Stream("t", true, lastSeenBack, away = away),
@@ -106,8 +106,8 @@ class HeartbeatSimulationTest {
     )
 
     @Test fun aQuietSenderEscalatesAndItsReturnSettlesIt() = assertEquals(
-        // Last sign of life at 4.1, quiet two periods later, first step one second after that.
-        listOf("9.2 priority 1", "10.2 priority 2", "10.6 closed by itself"),
+        // Last sign of life at 4.1, quiet two periods and two minutes later, first step one second after that.
+        listOf("9.4 priority 1", "10.4 priority 2", "10.6 closed by itself"),
         simulate { period = 2_000; run(5.0); sending = false; run(5.5); sending = true; run(1.0) },
     )
 

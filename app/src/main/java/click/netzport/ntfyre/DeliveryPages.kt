@@ -13,12 +13,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -286,6 +288,64 @@ fun HomeWifiSetting(server: String) {
 
 /** For senders that sign in regularly: their silence is then worth an alarm. */
 @OptIn(ExperimentalLayoutApi::class)
+/** The heartbeat of [topic] in one short line; null where none is expected. */
+@Composable
+fun heartbeatLine(topic: Topic): String? {
+    if (!topic.enabled || topic.beatEvery == 0) return null
+    val now = ticking()
+    if (topic.lastBeat == 0L) return "None received yet"
+    return "Last ${ago(topic.lastBeat)} · ${beatDue(topic.beatEvery * Timing.current.minute, topic.lastBeat, now)}"
+}
+
+/** Everything known about the heartbeat of [topic], one value per row, the countdowns running. */
+@Composable
+fun HeartbeatTable(topic: Topic) {
+    val context = LocalContext.current
+    val connected by ListenService.connected.collectAsState()
+    val now = ticking()
+    val period = topic.beatEvery * Timing.current.minute
+    val since = Watch.beatSince(context, topic).takeIf { it > 0 } ?: now
+    val status = beatState(period, topic.lastBeat, since, now)
+    val alert = maxOf(topic.lastBeat, since) + quietAfter(period)
+    val next = topic.lastBeat + period
+    val red = MaterialTheme.colorScheme.error
+    val statusColor = when (status) {
+        Beat.WAITING -> Scheme.onSurface
+        Beat.ON_TIME -> Color(0xFF22C55E)
+        Beat.OVERDUE -> Color(0xFFEAB308)
+        Beat.MISSED_TWICE, Beat.MISSING -> red
+    }
+    val alertColor = if (alertNear(period, topic.lastBeat, since, now)) red else Scheme.onSurface
+    val rows = listOfNotNull(
+        "Status" to status.label,
+        "Last heartbeat" to if (topic.lastBeat == 0L) "None yet" else "${moment(topic.lastBeat)}\n${ago(topic.lastBeat)}",
+        if (topic.lastBeat == 0L) null
+        else "Next heartbeat" to if (now < next) "in ${countdown(next - now)}" else "${countdown(now - next)} late",
+        "Alert" to if (status == Beat.MISSING) "Due" else "in ${countdown(alert - now)}",
+        "Interval" to "${span(period)}, alert after ${span(quietAfter(period))}",
+        if (topic.prevBeat == 0L) null else "Last gap" to countdown(topic.lastBeat - topic.prevBeat),
+        if (topic.beats == 0) null else "Received" to "${topic.beats} since ${moment(topic.firstBeat)}",
+        "Connected since" to (ListenService.connectedAt[topic.id]?.takeIf { topic.id in connected }?.let(::moment) ?: "Not connected"),
+    )
+    Column {
+        rows.forEachIndexed { index, (name, value) ->
+            if (index > 0) HorizontalDivider(color = Muted.copy(alpha = 0.2f))
+            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Muted)
+                Text(
+                    value, Modifier.weight(1.4f), textAlign = TextAlign.End,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                    color = when (name) {
+                        "Status" -> statusColor
+                        "Alert" -> alertColor
+                        else -> Scheme.onSurface
+                    },
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun HeartbeatSetting(topic: Topic, onChange: (Topic) -> Unit) {
     val context = LocalContext.current
@@ -300,7 +360,7 @@ fun HeartbeatSetting(topic: Topic, onChange: (Topic) -> Unit) {
         }
         Text(
             "Expected heartbeat rate. The sender of this topic is expected to send a message with the tag " +
-                "\"heartbeat\" and priority 1 every $rate. If the heartbeat is missing twice, the app shows an alert.",
+                "\"heartbeat\" and priority 1 every $rate. If the heartbeat is missing twice, the app waits 2 more minutes and then shows an alert. Any other message on the topic counts as a heartbeat too.",
             style = MaterialTheme.typography.bodyMedium,
             color = Muted,
         )
@@ -320,8 +380,7 @@ fun HeartbeatSetting(topic: Topic, onChange: (Topic) -> Unit) {
             val login = if (state.logins[topic.server] != null) "-u USER:PASSWORD " else ""
             val command = "curl $login-H \"Tags: heartbeat\" -H \"Priority: 1\" -d alive ${topic.server}/${topic.name}"
             Text(
-                (if (topic.lastBeat > 0) "Last one ${ago(topic.lastBeat)}. " else "None received yet. ") +
-                    "Your monitoring sends it like this:",
+                "Your monitoring sends it like this:",
                 style = MaterialTheme.typography.bodySmall,
                 color = Muted,
             )

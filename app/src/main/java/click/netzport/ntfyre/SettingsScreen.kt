@@ -185,7 +185,11 @@ private fun SettingsPage(
                 Screen.TONE -> if (topic != null) Tone(topic, ::save)
                 Screen.BACK_CHANNEL -> if (topic != null) Inset { BackChannelSetting(topic, ::save) }
                 Screen.WIFI -> if (topic != null) Inset { HomeWifiSetting(topic.server) }
-                Screen.HEARTBEAT -> if (topic != null) Inset { HeartbeatSetting(topic, ::save) }
+                Screen.HEARTBEAT -> if (topic != null) {
+                    Inset { HeartbeatSetting(topic, ::save) }
+                    // A topic that is switched off expects nothing.
+                    if (topic.enabled && topic.beatEvery > 0) Inset { HeartbeatTable(topic) }
+                }
             }
         }
     }
@@ -199,7 +203,7 @@ private fun SettingsPage(
 @Composable
 private fun Menu(state: State, onOpen: (Page) -> Unit) {
     Group {
-        Entry("General", "Your name and default server", R.drawable.sym_tune, Color(0xFF8B5CF6)) { onOpen(Page(Screen.GENERAL)) }
+        Entry("General", "Your name, default server, date format", R.drawable.sym_tune, Color(0xFF8B5CF6)) { onOpen(Page(Screen.GENERAL)) }
         val count = state.topics.size
         Entry(
             "Topics", if (count == 0) "None yet" else "$count subscribed",
@@ -246,6 +250,34 @@ private fun General(state: State) {
                 ),
                 modifier = Modifier.fillMaxWidth(),
             )
+            DateFormatChoice(state.dateFormat) { chosen -> Store.update(context) { it.copy(dateFormat = chosen) } }
+        }
+    }
+}
+
+/** Each format is offered as the current time written that way. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DateFormatChoice(chosen: Int, onChoose: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val now = remember(open) { System.currentTimeMillis() }
+    ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }) {
+        OutlinedTextField(
+            value = moment(now, chosen),
+            onValueChange = {},
+            readOnly = true,
+            label = { Text("Date format") },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+        )
+        ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            dateFormats.indices.forEach { index ->
+                DropdownMenuItem(text = { Text(moment(now, index)) }, onClick = {
+                    open = false
+                    onChoose(index)
+                })
+            }
         }
     }
 }

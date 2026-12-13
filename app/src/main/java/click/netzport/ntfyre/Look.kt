@@ -67,3 +67,6 @@ fun Topic.withPlainLook() = copy(
     color = color.mod(7),
     symbol = if (symbol == name.hashCode().mod(1000)) DEFAULT_ICON else symbol.mod(28),
 )
+
+/** A quiet sender shows the heartbeat, to tell it from what the topic itself sends. */
+fun Alert.icon(topic: Topic?) = if (about.isNotEmpty()) R.drawable.sym_monitor_heart else icons.pick(topic?.symbol ?: 0)

@@ -76,10 +76,15 @@ object Watch {
         return result
     }
 
+    /** From when on the sender of [topic] has to be heard, 0 before the first look at it. */
+    fun beatSince(context: Context, topic: Topic): Long = prefs(context).getLong(beatKey(topic), 0)
+
+    // The period is part of the key: switching it on or changing it starts the time afresh.
+    private fun beatKey(topic: Topic) = "beat:${topic.id}|${topic.beatEvery}"
+
     private fun quietSender(context: Context, topic: Topic, away: Boolean, lastSeen: Long, now: Long): Boolean {
         val saved = prefs(context)
-        // The period is part of the key: switching it on or changing it starts the time afresh.
-        val id = "beat:${topic.id}|${topic.beatEvery}"
+        val id = beatKey(topic)
         val old = saved.all.keys.filter { it.startsWith("beat:${topic.id}|") && (it != id || topic.beatEvery == 0) }
         if (old.isNotEmpty()) saved.edit().apply { old.forEach(::remove) }.apply()
         if (topic.beatEvery == 0) return false
@@ -127,13 +132,13 @@ object Watch {
     fun title(reasons: List<Reason>): String {
         val level = reasons.maxOfOrNull { it.cause.level } ?: Level.OK
         val failures = reasons.filter { it.cause.level == Level.BLIND }
-        return if (failures.isNotEmpty() && failures.all { it.cause == Cause.SENDER_QUIET }) "Sender is quiet" else title(level)
+        return if (failures.isNotEmpty() && failures.all { it.cause == Cause.SENDER_QUIET }) "Missing heartbeat" else title(level)
     }
 
     fun text(reason: Reason): String {
         val names = reason.topics.joinToString { id -> Store.state.value.topics.find { it.id == id }?.shownName ?: id }
         return when (reason.cause) {
-            Cause.SENDER_QUIET -> "No sign of life from: $names"
+            Cause.SENDER_QUIET -> "No heartbeat from: $names"
             Cause.OFFLINE -> "No connection for over 5 minutes: $names"
             Cause.REFUSED -> "The server refuses: $names"
             Cause.BACK_CHANNEL -> "Response channel not connected: $names"
@@ -225,8 +230,10 @@ object Watch {
             val since = Store.state.value.topics
                 .filter { quiet && it.lastBeat > 0 && it.id in blind.flatMap { reason -> reason.topics } }
                 .minOfOrNull { it.lastBeat } ?: outage!!.start
-            val what = if (quiet) "No sign of life" else "Nothing"
-            Alerts.raise(context, priority, title(blind), "$what from $names for ${span(now - since)}.$refused")
+            val what = if (quiet) "No heartbeat" else "Nothing"
+            // A single quiet sender lends the alert its look, and the alert leads to it.
+            val about = blind.flatMap { it.topics }.distinct().singleOrNull().takeIf { quiet }.orEmpty()
+            Alerts.raise(context, priority, title(blind), "$what from $names for ${span(now - since)}.$refused", about)
         }
         next.wakeAt?.let { setAlarm(context, "escalate", it) }
         if (next.settle) {
