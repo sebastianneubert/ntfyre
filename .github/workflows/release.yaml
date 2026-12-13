@@ -19,6 +19,9 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Only release what is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
       - name: Set up Java
         uses: actions/setup-java@v6
         with:

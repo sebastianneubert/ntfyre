@@ -108,12 +108,16 @@ version is tagged. To run all of it locally:
 
     ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
 
-For a release, write down the changes under `[Unreleased]` in `CHANGELOG.md`, commit, then:
+`main` only changes through pull requests. For a release, the changes have to be written down under
+`[Unreleased]` in `CHANGELOG.md`. Then, on an up to date `main`:
 
-    scripts/release.sh 0.2.0
-    git push origin main 0.2.0
+    scripts/release.sh 0.3.0    # opens a pull request with the changelog section
+    # merge it
+    git pull
+    scripts/release.sh 0.3.0    # tags main
+    git push origin 0.3.0       # builds and publishes the release
 
-The version comes from the git tag. GitHub builds and signs the APK and needs the secrets
+The version comes from the git tag, and only commits on `main` are released. GitHub builds and signs the APK and needs the secrets
 `NTFYRE_KEYSTORE_BASE64` and `NTFYRE_KEYSTORE_PASSWORD` for that. Local release builds read `storeFile`
 and `password` from `~/.config/ntfyre/signing.properties`. Do not lose the key, or installed apps
 cannot be updated.
