@@ -505,6 +505,8 @@ private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = n
                 Icon(painterResource(R.drawable.sym_schedule), "Rings again in", Modifier.size(16.dp), tint = Color.White.copy(alpha = 0.8f))
                 Text(countdown(alert.mutedUntil - time), fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.8f))
             }
+            // Up here: the row of actions below has no room for one more.
+            if (onFix != null) Box(Modifier.align(Alignment.Top)) { Pill("Fix", icon = R.drawable.sym_build, onClick = onFix) }
         }
         if (state.unsent(alert)) Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -540,7 +542,6 @@ private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = n
                 Pill("Mute", icon = R.drawable.sym_notifications_off) { menu = true }
                 MuteMenu(menu, onDismiss = { menu = false }) { Alerts.mute(context, alert.key, it) }
             }
-            if (onFix != null) Pill("Fix", icon = R.drawable.sym_build, onClick = onFix)
             Spacer(Modifier.weight(1f))
             if (alert.tab != Status.DONE) Pill("Close", primary = alert.status == Status.WORKING, icon = R.drawable.sym_check) {
                 Alerts.done(context, alert.key)
