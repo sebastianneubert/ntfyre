@@ -88,7 +88,7 @@ fun BackChannelSetting(topic: Topic, onChange: (Topic) -> Unit) {
                 if (needsLogin(code) && !isPublic(topic.server)) AccessCommand(state.account(topic.server), topic.name)
             }
             if (sharing) Confirm(
-                "Share the back channel?",
+                "Share the response channel?",
                 "Everyone who can read ${topic.name} learns its name. With it they can acknowledge alerts, " +
                     "also falsely, which silences them on your phones.",
                 action = "Share",
@@ -190,13 +190,13 @@ fun Invitation(state: State) {
     AlertDialog(
         // Only an answer closes it: a tap beside it must not lose the invitation.
         onDismissRequest = {},
-        title = { Text("Join back channel?") },
+        title = { Text("Join response channel?") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Somebody writing to ${topic.shownName} offers to share who takes its alerts.")
                 Text("$name on ${hostOf(server)}", fontWeight = FontWeight.Bold)
                 if (topic.ackTopic.isNotEmpty()) Text(
-                    "This replaces the back channel ${topic.ackTopic} on ${hostOf(topic.ackHost)}.",
+                    "This replaces the response channel ${topic.ackTopic} on ${hostOf(topic.ackHost)}.",
                 )
                 if (failed) Text(
                     when (problem) {
@@ -292,7 +292,18 @@ fun HeartbeatSetting(topic: Topic, onChange: (Topic) -> Unit) {
     val clipboard = LocalClipboardManager.current
     val state by Store.state.collectAsState()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Raise an alarm when the sender stays away.", style = MaterialTheme.typography.bodyMedium, color = Muted)
+        val rate = when (val minutes = topic.beatEvery) {
+            0 -> "x minutes"
+            60 -> "hour"
+            1440 -> "24 hours"
+            else -> "$minutes minutes"
+        }
+        Text(
+            "Expected heartbeat rate. The sender of this topic is expected to send a message with the tag " +
+                "\"heartbeat\" and priority 1 every $rate. If the heartbeat is missing twice, the app shows an alert.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = Muted,
+        )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(0 to "Off", 5 to "5 min", 15 to "15 min", 60 to "1 h", 1440 to "24 h").forEach { (minutes, label) ->
                 FilterChip(
@@ -310,7 +321,7 @@ fun HeartbeatSetting(topic: Topic, onChange: (Topic) -> Unit) {
             val command = "curl $login-H \"Tags: heartbeat\" -H \"Priority: 1\" -d alive ${topic.server}/${topic.name}"
             Text(
                 (if (topic.lastBeat > 0) "Last one ${ago(topic.lastBeat)}. " else "None received yet. ") +
-                    "Missing for twice that long, it counts as a failure. Your monitoring sends it like this:",
+                    "Your monitoring sends it like this:",
                 style = MaterialTheme.typography.bodySmall,
                 color = Muted,
             )

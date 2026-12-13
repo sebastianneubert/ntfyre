@@ -42,9 +42,9 @@ enum class Screen(val title: String) {
     TOPIC(""),
     LOOK("Color and icon"),
     TONE("Alarm tone"),
-    BACK_CHANNEL("Back channel"),
+    BACK_CHANNEL("Response channel"),
     WIFI("Home Wi-Fi"),
-    HEARTBEAT("Sign of life"),
+    HEARTBEAT("Heartbeat"),
 }
 
 /** One page of the settings; [topic] is the id of the topic it is about. */

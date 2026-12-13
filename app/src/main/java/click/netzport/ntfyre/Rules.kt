@@ -318,7 +318,7 @@ fun isInvite(priority: Int, tags: List<String>) = priority == 1 && INVITE_TAG in
 
 /** The text of an invitation, readable in any ntfy client. The channel comes last. */
 fun inviteText(server: String, name: String) =
-    "Ntfyre: to see who takes these alerts, join the back channel ${topicId(server, name)}"
+    "Ntfyre: to see who takes these alerts, join the response channel ${topicId(server, name)}"
 
 /**
  * The back channel an invitation offers to [topic], or null if it must not be asked about.

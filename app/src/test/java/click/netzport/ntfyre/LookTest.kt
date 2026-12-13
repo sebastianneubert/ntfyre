@@ -10,7 +10,7 @@ class LookTest {
     }
 
     @Test fun theDefaultIconIsOfferedFirstAndEveryIconOnce() {
-        assertEquals(R.drawable.sym_ntfy, icons[DEFAULT_ICON])
+        assertEquals(R.drawable.sym_ntfyre, icons[DEFAULT_ICON])
         assertEquals(DEFAULT_ICON, iconOrder.first())
         assertEquals(icons.indices.toList(), iconOrder.sorted())
     }

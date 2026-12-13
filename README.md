@@ -53,7 +53,7 @@ Alerts muted forever stay.
 ## Working with others
 
 "Ack" tells the others that you are on it. For that the app needs a second topic it can write to.
-Open the topic under "Settings", "Topics" and switch on "Back channel". Everyone who uses the same one sees who
+Open the topic under "Settings", "Topics" and switch on "Response channel". Everyone who uses the same one sees who
 has the alert, can take it over, and can see when it is handed back.
 
 It can live on your own server or on ntfy.sh. On ntfy.sh the app makes up a name nobody will guess;
@@ -65,7 +65,7 @@ if it is missing:
 
 Sharing sends a quiet message to the alert topic, so it needs write access there. Ntfyre raises no alert
 for it and asks whether to join; only the server of the topic or ntfy.sh is accepted. Whoever can read the
-alert topic learns the back channel and could acknowledge alerts falsely, which silences them. ntfy.sh
+alert topic learns the response channel and could acknowledge alerts falsely, which silences them. ntfy.sh
 keeps messages for 12 hours, and a phone only sees invitations sent after it added the topic.
 
 ## State of things
@@ -74,10 +74,10 @@ The app tells you when it would miss something: no connection for more than five
 login, notifications switched off, alarm volume at zero. It cannot do that when the phone is off or the
 app has been force-stopped.
 
-With a back channel it also tests the way there and back: a silent message every hour (24 a day, which
+With a response channel it also tests the way there and back: a silent message every hour (24 a day, which
 counts towards the limit of ntfy.sh).
 
-To check the whole way from your monitoring to the phone, set "Sign of life" in the topic and
+To check the whole way from your monitoring to the phone, set "Heartbeat" in the topic and
 let the monitoring send one regularly:
 
     curl -H "Tags: heartbeat" -H "Priority: 1" -d alive ntfy.sh/your-topic

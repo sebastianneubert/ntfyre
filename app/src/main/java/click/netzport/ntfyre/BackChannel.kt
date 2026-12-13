@@ -20,7 +20,7 @@ object BackChannel {
     /** Offers the back channel to everybody reading the alerts. Returns like [post]. */
     fun share(topic: Topic): Int? = post(
         topic.server, topic.name, inviteText(topic.ackHost, topic.ackTopic),
-        mapOf("Tags" to INVITE_TAG, "Title" to "Ntfyre back channel"),
+        mapOf("Tags" to INVITE_TAG, "Title" to "Ntfyre response channel"),
     )
 
     fun release(context: Context, topic: Topic, alert: Alert, by: String, at: Long) =

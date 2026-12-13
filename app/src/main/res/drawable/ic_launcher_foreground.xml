@@ -1,11 +1,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
     <group android:pivotX="54" android:pivotY="54" android:scaleX="0.82" android:scaleY="0.82">
-    <path android:pathData="M55,23C56,34 65,39 71,46C76,52 79,57 79,63C79,76 68,85 54,85C40,85 29,76 29,63C29,55 33,48 39,43C39,49 41,53 45,54C43,42 47,31 55,23Z">
+    <path android:pathData="M55,23C56,34 65,39 71,46C76,52 79,57 79,63C79,76 68,85 54,85C40,85 29,76 29,63C29,55 33,48 39,43C39,49 41,53 45,54C43,42 47,31 55,23ZM54 77.22a3.02 3.02 0 0 0 3.02 -3.02h-6.04a3.02 3.02 0 0 0 3.02 3.02zM63.06 68.16v-7.55c0 -4.65 -2.44 -8.48 -6.79 -9.52v-1.05a2.26 2.26 0 0 0 -4.53 0v1.05c-4.36 1.05 -6.79 4.88 -6.79 9.52v7.55l-3.02 3.02v1.51h24.16v-1.51z" android:fillType="evenOdd">
         <aapt:attr name="android:fillColor">
             <gradient android:type="linear" android:startX="36" android:startY="30" android:endX="72" android:endY="84"
                 android:startColor="@color/flame_start" android:endColor="@color/flame_end" />
         </aapt:attr>
     </path>
-    <path android:fillColor="#FFFFFF" android:pathData="M54 80.18a3.43 3.43 0 0 0 3.43 -3.43h-6.86a3.43 3.43 0 0 0 3.43 3.43zM64.3 69.88v-8.58c0 -5.28 -2.77 -9.64 -7.72 -10.82v-1.19a2.57 2.57 0 0 0 -5.15 0v1.19c-4.95 1.19 -7.72 5.54 -7.72 10.82v8.58l-3.43 3.43v1.72h27.46v-1.72z" />
     </group>
 </vector>
