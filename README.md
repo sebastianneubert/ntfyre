@@ -3,6 +3,7 @@
 [![Version](https://img.shields.io/github/v/release/sebastianneubert/ntfyre?label=version)](https://github.com/sebastianneubert/ntfyre/releases/latest)
 [![Release](https://img.shields.io/github/actions/workflow/status/sebastianneubert/ntfyre/release.yaml?label=release)](https://github.com/sebastianneubert/ntfyre/actions/workflows/release.yaml)
 [![Tests](https://img.shields.io/github/actions/workflow/status/sebastianneubert/ntfyre/ci.yaml?branch=main&label=tests)](https://github.com/sebastianneubert/ntfyre/actions/workflows/ci.yaml)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
 An Android app for [ntfy](https://ntfy.sh) alerts that you have to deal with. Unofficial, not part of the ntfy project.
 
