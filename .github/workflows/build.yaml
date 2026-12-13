@@ -1,0 +1,46 @@
+name: Release build
+
+# Slow, and ordinary code rarely breaks it: on pull requests only when the build itself or
+# the manifest changes, everything else is built once it is on main.
+on:
+  pull_request:
+    paths:
+      - 'gradle/**'
+      - 'gradlew'
+      - '*.gradle'
+      - 'app/build.gradle'
+      - 'gradle.properties'
+      - 'app/src/main/AndroidManifest.xml'
+      - '.github/workflows/build.yaml'
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - '!app/src/test/**'
+      - 'gradle/**'
+      - 'gradlew'
+      - '*.gradle'
+      - 'gradle.properties'
+      - '.github/workflows/build.yaml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Release build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      # Unsigned: only to find what the shrinker breaks.
+      - run: ./gradlew :app:assembleRelease
