@@ -9,6 +9,7 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
+import android.os.Build
 import android.os.PowerManager
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
@@ -40,10 +41,14 @@ object Siren {
         watchKeys(context.applicationContext, tone)
         val app = context.applicationContext
         vibrator = app.getSystemService(VibratorManager::class.java).defaultVibrator
-        vibrator?.vibrate(
-            VibrationEffect.createWaveform(longArrayOf(0, 600, 300, 600, 1000), 0),
-            VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM),
-        )
+        val pattern = VibrationEffect.createWaveform(longArrayOf(0, 600, 300, 600, 1000), 0)
+        if (Build.VERSION.SDK_INT >= 33) {
+            vibrator?.vibrate(pattern, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM))
+        } else {
+            // Android 12 takes the usage from audio attributes only.
+            @Suppress("DEPRECATION")
+            vibrator?.vibrate(pattern, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
+        }
         val sound = MediaPlayer()
         try {
             sound.apply {

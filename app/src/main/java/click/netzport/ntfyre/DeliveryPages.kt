@@ -290,6 +290,7 @@ fun HomeWifiSetting(server: String) {
 fun HeartbeatSetting(topic: Topic, onChange: (Topic) -> Unit) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val state by Store.state.collectAsState()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Raise an alarm when the sender stays away.", style = MaterialTheme.typography.bodyMedium, color = Muted)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -305,7 +306,7 @@ fun HeartbeatSetting(topic: Topic, onChange: (Topic) -> Unit) {
             }
         }
         if (topic.beatEvery > 0) {
-            val login = if (Store.state.value.logins[topic.server] != null) "-u USER:PASSWORD " else ""
+            val login = if (state.logins[topic.server] != null) "-u USER:PASSWORD " else ""
             val command = "curl $login-H \"Tags: heartbeat\" -H \"Priority: 1\" -d alive ${topic.server}/${topic.name}"
             Text(
                 (if (topic.lastBeat > 0) "Last one ${ago(topic.lastBeat)}. " else "None received yet. ") +

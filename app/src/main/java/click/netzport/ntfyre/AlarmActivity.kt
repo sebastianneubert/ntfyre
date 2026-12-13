@@ -1,5 +1,6 @@
 package click.netzport.ntfyre
 
+import android.annotation.SuppressLint
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -48,6 +49,8 @@ class AlarmActivity : ComponentActivity() {
     }
 
     // In the foreground the volume keys arrive directly and leave the volume alone.
+    // Lint takes the override of a platform method for one of a library-internal method.
+    @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode != KeyEvent.KEYCODE_VOLUME_UP && event.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN) {
             return super.dispatchKeyEvent(event)

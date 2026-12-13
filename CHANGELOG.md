@@ -12,6 +12,11 @@ All notable changes to this project are documented here. The format follows
   nothing and is left out of the alerts and statistics. Its alerts are kept and come back without
   sound when it is switched on; what was sent in between is not fetched.
 
+### Fixed
+
+- On Android 12 the siren of a priority 5 alert used a vibration call that only exists from
+  Android 13 on.
+
 ## [0.2.2] - 2026-12-12
 
 ### Added
