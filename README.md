@@ -103,8 +103,8 @@ JDK 17 and the Android SDK (platform 36):
     export JAVA_HOME=$(/usr/libexec/java_home -v 17)   # macOS
     ./gradlew :app:assembleDebug
 
-Pull requests that change code run the unit tests and Android lint. The release build follows on
-`main`, or already on the pull request if it changes the build or the manifest. To run all of it locally:
+Pull requests that change code run the unit tests and Android lint; the release build happens when a
+version is tagged. To run all of it locally:
 
     ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
 
