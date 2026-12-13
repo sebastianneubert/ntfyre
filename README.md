@@ -1,5 +1,9 @@
 # Ntfyre
 
+[![Version](https://img.shields.io/github/v/release/sebastianneubert/ntfyre?label=version)](https://github.com/sebastianneubert/ntfyre/releases/latest)
+[![Release](https://img.shields.io/github/actions/workflow/status/sebastianneubert/ntfyre/release.yaml?label=release)](https://github.com/sebastianneubert/ntfyre/actions/workflows/release.yaml)
+[![Tests](https://img.shields.io/github/actions/workflow/status/sebastianneubert/ntfyre/ci.yaml?branch=main&label=tests)](https://github.com/sebastianneubert/ntfyre/actions/workflows/ci.yaml)
+
 An Android app for [ntfy](https://ntfy.sh) alerts that you have to deal with. Unofficial, not part of the ntfy project.
 
 <p>
@@ -97,6 +101,10 @@ JDK 17 and the Android SDK (platform 36):
 
     export JAVA_HOME=$(/usr/libexec/java_home -v 17)   # macOS
     ./gradlew :app:assembleDebug
+
+Every pull request runs the unit tests, Android lint and a release build. To run the same locally:
+
+    ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
 
 For a release, write down the changes under `[Unreleased]` in `CHANGELOG.md`, commit, then:
 
