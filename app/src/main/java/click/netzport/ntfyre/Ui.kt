@@ -57,7 +57,9 @@ private val tabs = listOf(
 fun App() {
     val context = LocalContext.current
     MaterialTheme(Scheme) {
-        val state by Store.state.collectAsState()
+        val all by Store.state.collectAsState()
+        // The alerts, counts and signals know nothing of switched-off topics; the settings do.
+        val state = all.active()
         val connected by ListenService.connected.collectAsState()
         var tab by remember { mutableIntStateOf(0) }
         // The pages of the settings, the last one on top; empty shows the alerts.
@@ -96,7 +98,7 @@ fun App() {
             Backdrop()
             CompositionLocalProvider(LocalContentColor provides Scheme.onBackground) {
                 Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                    Header(state.topics.size, connected.size, health, onStats = { showStats = true }, onSettings = { settings = listOf(Page(Screen.MENU)) })
+                    Header(state.topics.size, all.topics.size, connected.size, health, onStats = { showStats = true }, onSettings = { settings = listOf(Page(Screen.MENU)) })
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
@@ -116,7 +118,7 @@ fun App() {
                         }
                         if (state.topics.isEmpty()) item {
                             Box(Modifier.fillMaxWidth().padding(top = 80.dp), contentAlignment = Alignment.Center) {
-                                Button(onClick = openTopics) { Text("Subscribe to a topic") }
+                                Button(onClick = openTopics) { Text(if (all.topics.isEmpty()) "Subscribe to a topic" else "Switch on a topic") }
                             }
                         } else if (shown.isEmpty()) item {
                             if (tab == 0) Quiet(state.history, health.clear)
@@ -142,7 +144,7 @@ fun App() {
                 }
             }
         }
-        SettingsScreen(settings, state, connected, onNavigate = { settings = it }, onSignIn = { signIn = it })
+        SettingsScreen(settings, all, connected, onNavigate = { settings = it }, onSignIn = { signIn = it })
         if (showStats) Sheet("Statistics", onClose = { showStats = false }) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp)) {
                 Statistics(state.history, state.topics, state.alerts)
@@ -219,7 +221,7 @@ private fun JumpBar(shown: List<Alert>, list: LazyListState, above: Int) {
 }
 
 @Composable
-private fun Header(topics: Int, connected: Int, health: Health, onStats: () -> Unit, onSettings: () -> Unit) {
+private fun Header(topics: Int, subscribed: Int, connected: Int, health: Health, onStats: () -> Unit, onSettings: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(
@@ -241,7 +243,7 @@ private fun Header(topics: Int, connected: Int, health: Health, onStats: () -> U
                     ),
                 )
                 Text(
-                    if (topics == 0) "No topics yet"
+                    if (topics == 0) (if (subscribed == 0) "No topics yet" else "All topics off")
                     else "$connected of $topics connected" + if (health.away.isEmpty()) "" else " · away from home",
                     style = MaterialTheme.typography.labelMedium,
                     color = Muted,

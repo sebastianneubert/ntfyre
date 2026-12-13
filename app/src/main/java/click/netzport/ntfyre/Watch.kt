@@ -44,7 +44,7 @@ object Watch {
     @Synchronized
     fun evaluate(context: Context, listeningSince: Long = ListenService.since.takeIf { it > 0 } ?: System.currentTimeMillis()): Health {
         Store.load(context)
-        val topics = Store.state.value.topics
+        val topics = Store.state.value.active().topics
         val now = System.currentTimeMillis()
         val errors = ListenService.errors.value
         val home = Store.state.value.homeWifi
@@ -67,7 +67,7 @@ object Watch {
             listOfNotNull(read(topic, false), if (topic.ackTopic.isEmpty()) null else read(topic, true))
         }
         val wifiName = home.isEmpty() || (Wifi.allowedAlways(context) && (!onWifi || ssid != null))
-        forget(context, streams.map { stream(it.topic, it.back) }.toSet())
+        forget(context, streams.map { stream(it.topic, it.back) }.toSet(), topics.map { it.id }.toSet())
         // Without topics there is nothing that could get lost.
         val result = if (topics.isEmpty()) Health() else Health.assess(streams, device(context).copy(wifiName = wifiName), now, listeningSince)
         health.value = result
@@ -89,8 +89,13 @@ object Watch {
         return senderQuiet(topic.beatEvery * Timing.current.minute, topic.lastBeat, base, now)
     }
 
-    private fun forget(context: Context, keep: Set<String>) {
-        val old = prefs(context).all.keys.filter { it.startsWith("seen:") && it !in keep }
+    /** Drops what is kept about streams and senders that are not listened to any more. */
+    private fun forget(context: Context, keep: Set<String>, topics: Set<String>) {
+        // A sender's time must start afresh when its topic is switched on again.
+        val old = prefs(context).all.keys.filter {
+            (it.startsWith("seen:") && it !in keep) ||
+                (it.startsWith("beat:") && it.removePrefix("beat:").substringBeforeLast('|') !in topics)
+        }
         if (old.isEmpty()) return
         old.forEach(seen::remove)
         prefs(context).edit().apply { old.forEach(::remove) }.apply()

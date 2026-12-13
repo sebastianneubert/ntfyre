@@ -18,6 +18,7 @@ again when the time is up. Priority 5 sets off a siren, even in Do Not Disturb. 
 messages arrives at once, only the first few make noise.
 
 There is not much to set up. Add a topic and you are done. Color, icon and tone per topic are there if you want them.
+A topic you do not want for a while can be switched off in the list under "Settings", "Topics".
 
 ## Install
 

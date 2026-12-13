@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A switch per topic in the list under "Topics". A topic that is off has no connection, raises
+  nothing and is left out of the alerts and statistics. Its alerts are kept and come back without
+  sound when it is switched on; what was sent in between is not fetched.
+
 ## [0.2.2] - 2026-12-12
 
 ### Added

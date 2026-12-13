@@ -76,13 +76,40 @@ fun State.isBackChannel(server: String, name: String) = topics.any { it.ackHost 
 
 fun Topic.losesBackChannel(newServer: String) = ackTopic.isNotEmpty() && ackServer.isEmpty() && newServer != server
 
+fun State.isOff(topicId: String) = topics.any { it.id == topicId && !it.enabled }
+
+/** What there is to see and hear: without the switched-off topics, their alerts and history. */
+fun State.active(): State {
+    if (topics.all { it.enabled }) return this
+    return copy(
+        topics = topics.filter { it.enabled },
+        alerts = alerts.filterNot { isOff(it.topicId) },
+        history = history.filterNot { isOff(it.topicId) },
+    )
+}
+
+/**
+ * Switches a topic off or on again, at [now] in milliseconds. What was sent while it was off is
+ * not fetched. Alerts are kept, and mutes that ran out meanwhile end without a sound.
+ */
+fun State.switched(id: String, on: Boolean, now: Long): State {
+    val old = topics.find { it.id == id }?.takeIf { it.enabled != on } ?: return this
+    val next = if (on) old.copy(enabled = true, since = now / 1000, seen = emptyMap(), lastBeat = 0) else old.copy(enabled = false)
+    return copy(
+        topics = topics.map { if (it.id == id) next else it },
+        alerts = if (!on) alerts else alerts.map {
+            if (it.topicId == id && it.status == Status.MUTED && it.mutedUntil <= now) it.woken(now) else it
+        },
+    )
+}
+
 /** Whether a message has been dealt with before, even if its alert is gone by now. */
 fun State.isReplay(topicId: String, key: String, id: String) =
     alerts.any { it.key == key && it.lastId == id } || topics.any { it.id == topicId && id in it.seen }
 
 /** Removes the closed alerts. Those muted forever stay, or they would ring again. */
 fun State.withoutClosed(): State {
-    val (closed, kept) = alerts.partition { it.status == Status.DONE }
+    val (closed, kept) = alerts.partition { it.status == Status.DONE && !isOff(it.topicId) }
     return copy(
         alerts = kept,
         // Alerts from before [Topic.seen] existed must not come back either.
@@ -162,7 +189,7 @@ data class Resolved(val state: State, val close: Alert? = null)
  * One that was muted forever stays, or its next round would ring again.
  */
 fun State.resolved(topicId: String, message: Message): Resolved {
-    val topic = topics.find { it.id == topicId } ?: return Resolved(this)
+    val topic = topics.find { it.id == topicId && it.enabled } ?: return Resolved(this)
     if (message.id in topic.seen) return Resolved(this)
     val key = alertKey(topicId, message)
     val alert = alerts.find { it.key == key }
@@ -172,8 +199,8 @@ fun State.resolved(topicId: String, message: Message): Resolved {
 
 /** What a message does to the alerts. */
 fun State.received(topicId: String, message: Message, now: Long): Received {
-    // A connection may still deliver while its topic is being removed or moved.
-    val topic = topics.find { it.id == topicId } ?: return Received(this)
+    // A connection may still deliver while its topic is being removed, moved or switched off.
+    val topic = topics.find { it.id == topicId && it.enabled } ?: return Received(this)
     val (id, sequence) = message.id to message.sequence
     val key = alertKey(topicId, message)
     if (isReplay(topicId, key, id)) return Received(this)
@@ -314,7 +341,7 @@ fun State.offered(topic: Topic, url: String): Pair<String, String>? {
 
 /** An invitation arrived. It raises no alert and counts nowhere; a usable one waits for an answer. */
 fun State.invited(topicId: String, id: String, time: Long, text: String): State {
-    val topic = topics.find { it.id == topicId } ?: return this
+    val topic = topics.find { it.id == topicId && it.enabled } ?: return this
     // Answered before: a new connection brings the last second again.
     if (id in topic.seen) return this
     val offer = offered(topic, text.trim().substringAfterLast(' '))

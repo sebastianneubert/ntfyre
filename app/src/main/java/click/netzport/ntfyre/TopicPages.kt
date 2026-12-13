@@ -17,6 +17,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -25,6 +27,7 @@ import androidx.compose.ui.unit.dp
 private fun connection(topic: Topic, connected: Set<String>): String {
     val errors by ListenService.errors.collectAsState()
     return when {
+        !topic.enabled -> "off"
         topic.id in connected -> "connected"
         needsLogin(errors[topic.id]) -> "login required"
         errors[topic.id] != null -> "server error ${errors[topic.id]}"
@@ -37,7 +40,13 @@ private fun signInButton(status: Int?, onClick: () -> Unit): (@Composable () -> 
     if (needsLogin(status)) ({ Button(onClick = onClick) { Text("Sign in") } }) else null
 
 @Composable
-fun TopicList(state: State, connected: Set<String>, onOpen: (Topic) -> Unit, onSignIn: (String) -> Unit) {
+fun TopicList(
+    state: State,
+    connected: Set<String>,
+    onOpen: (Topic) -> Unit,
+    onSwitch: (Topic, Boolean) -> Unit,
+    onSignIn: (String) -> Unit,
+) {
     if (state.topics.isEmpty()) {
         Text("No topics yet.", Modifier.fillMaxWidth().padding(16.dp), color = Muted)
         return
@@ -51,8 +60,17 @@ fun TopicList(state: State, connected: Set<String>, onOpen: (Topic) -> Unit, onS
                     "${hostOf(topic.server)}/${topic.name}".takeIf { topic.label.isNotEmpty() } ?: hostOf(topic.server),
                     connection(topic, connected),
                 ).joinToString(" · "),
-                leading = { Badge(topic) },
-                trailing = signInButton(errors[topic.id]) { onSignIn(topic.server) },
+                leading = { Badge(topic, Modifier.alpha(if (topic.enabled) 1f else 0.4f)) },
+                titleColor = if (topic.enabled) Scheme.onSurface else Muted,
+                trailing = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        signInButton(errors[topic.id]) { onSignIn(topic.server) }?.invoke()
+                        Switch(
+                            topic.enabled, { onSwitch(topic, it) },
+                            Modifier.semantics { contentDescription = "Receive ${topic.shownName}" },
+                        )
+                    }
+                },
             ) { onOpen(topic) }
         }
     }

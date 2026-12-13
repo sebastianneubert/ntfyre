@@ -98,7 +98,7 @@ class ListenService : Service() {
     private fun follow() {
         val state = Store.state.value
         // A job is identified by topic, stream and login, so that a change reconnects at once.
-        val wanted = state.topics.flatMap { topic ->
+        val wanted = state.active().topics.flatMap { topic ->
             val ackJob = "${topic.id} ack:${topic.ackHost}/${topic.ackTopic} ${state.logins[topic.ackHost].hashCode()}"
             listOfNotNull(
                 "${topic.id} alerts ${state.logins[topic.server].hashCode()}" to (topic.id to false),
@@ -210,7 +210,7 @@ class ListenService : Service() {
         fun sync(context: Context) {
             Store.load(context)
             val intent = Intent(context, ListenService::class.java)
-            if (Store.state.value.topics.isEmpty()) {
+            if (Store.state.value.active().topics.isEmpty()) {
                 context.stopService(intent)
                 Watch.stop(context)
             } else context.startForegroundService(intent)
