@@ -111,12 +111,12 @@ fun TopicOverview(
     }
     Group("Delivery") {
         Entry(
-            "Back channel",
+            "Response channel",
             if (topic.ackTopic.isEmpty()) "Off" else "On ${hostOf(topic.ackHost)}",
-            R.drawable.sym_undo,
+            R.drawable.sym_chat_bubble,
         ) { onOpen(Screen.BACK_CHANNEL) }
         Entry(
-            "Sign of life",
+            "Heartbeat",
             when (val minutes = topic.beatEvery) {
                 0 -> "Off"
                 60 -> "Every hour"
@@ -205,7 +205,7 @@ private fun Move(topic: Topic, state: State, onDismiss: () -> Unit, onMove: (Str
         !valid -> "Not a valid server or topic."
         !changed -> null
         state.topics.any { it.id == topicId(url!!, name) } -> "Already subscribed."
-        state.isBackChannel(url!!, name) -> "That is a back channel."
+        state.isBackChannel(url!!, name) -> "That is a response channel."
         else -> null
     }
     val plain = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false)
@@ -226,7 +226,7 @@ private fun Move(topic: Topic, state: State, onDismiss: () -> Unit, onMove: (Str
                 Text(
                     when {
                         problem != null -> problem
-                        topic.losesBackChannel(url!!) -> "Alerts stay. The back channel is on the old server and is switched off."
+                        topic.losesBackChannel(url!!) -> "Alerts stay. The response channel is on the old server and is switched off."
                         else -> "Alerts stay. New ones come from here."
                     },
                     style = MaterialTheme.typography.bodySmall,
@@ -315,7 +315,7 @@ fun AddTopic(state: State, onDismiss: () -> Unit, onAdd: (String, String) -> Uni
     val problem = parsed?.let { (server, name) ->
         when {
             state.topics.any { it.id == topicId(server, name) } -> "Already subscribed."
-            state.isBackChannel(server, name) -> "That is a back channel."
+            state.isBackChannel(server, name) -> "That is a response channel."
             else -> null
         }
     }

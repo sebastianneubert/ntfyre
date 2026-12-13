@@ -136,7 +136,7 @@ object Watch {
             Cause.SENDER_QUIET -> "No sign of life from: $names"
             Cause.OFFLINE -> "No connection for over 5 minutes: $names"
             Cause.REFUSED -> "The server refuses: $names"
-            Cause.BACK_CHANNEL -> "Back channel not connected: $names"
+            Cause.BACK_CHANNEL -> "Response channel not connected: $names"
             Cause.NOTIFICATIONS_OFF -> "Notifications are turned off"
             Cause.CHANNEL_BLOCKED -> "Important notification categories are blocked"
             Cause.ALARM_VOLUME -> "Alarm volume is zero"

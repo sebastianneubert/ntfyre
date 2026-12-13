@@ -50,11 +50,11 @@ val tones = listOf(
     "Sonar" to R.raw.sonar,
 )
 
-/** The message prompt: what a topic shows until another icon is chosen. */
-const val DEFAULT_ICON = 29
+/** The flame with the bell: what a topic shows until another icon is chosen. */
+const val DEFAULT_ICON = 28
 
-/** The icons in the order they are offered: the default one first. */
-val iconOrder = listOf(DEFAULT_ICON) + (0 until DEFAULT_ICON)
+/** The icons in the order they are offered: the default one first, then the ntfy prompt. */
+val iconOrder = listOf(DEFAULT_ICON, 29) + (0 until DEFAULT_ICON)
 
 fun <T> List<T>.pick(index: Int): T = this[index.mod(size)]
 
