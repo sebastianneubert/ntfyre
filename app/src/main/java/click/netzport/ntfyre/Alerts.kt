@@ -10,6 +10,8 @@ import java.util.Calendar
 /** Rules for what happens to an incoming message and to the user's decision. */
 object Alerts {
     fun receive(context: Context, topic: Topic, json: JSONObject) {
+        // The connection may still deliver while its topic is being switched off.
+        if (Store.state.value.isOff(topic.id)) return
         val event = json.optString("event")
         val id = json.optString("id")
         val sequence = json.optString("sequence_id").ifEmpty { id }
@@ -135,6 +137,21 @@ object Alerts {
         Watch.evaluate(context)
     }
 
+    /** Switches a topic off or on. Off takes its notifications and siren along. */
+    fun switch(context: Context, id: String, on: Boolean) {
+        Store.update(context) { it.switched(id, on, System.currentTimeMillis()) }
+        val own = Store.state.value.alerts.filter { it.topicId == id }
+        if (on) {
+            Notifier.restore(context, own)
+            schedule(context)
+        } else {
+            own.forEach { Notifier.cancel(context, it.key) }
+            Notifier.cancelSummary(context, id)
+        }
+        ListenService.sync(context)
+        Watch.evaluate(context)
+    }
+
     fun cleanClosed(context: Context) {
         // A closed outage alert restarts the escalation; let that be noted while it is still there.
         Watch.evaluate(context)
@@ -149,7 +166,7 @@ object Alerts {
         val now = System.currentTimeMillis()
         var due = emptyList<Alert>()
         Store.update(context) { state ->
-            due = state.alerts.filter { it.status == Status.MUTED && it.mutedUntil <= now }
+            due = state.active().alerts.filter { it.status == Status.MUTED && it.mutedUntil <= now }
                 .sortedByDescending { it.priority }
                 .map { it.woken(now) }
             val byKey = due.associateBy { it.key }
@@ -161,7 +178,7 @@ object Alerts {
 
     /** One system alarm for the next mute that ends. */
     private fun schedule(context: Context) {
-        val next = Store.state.value.alerts
+        val next = Store.state.value.active().alerts
             .filter { it.status == Status.MUTED && it.mutedUntil != FOREVER }
             .minOfOrNull { it.mutedUntil } ?: return
         val alarms = context.getSystemService(AlarmManager::class.java)

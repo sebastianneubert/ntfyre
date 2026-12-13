@@ -73,7 +73,7 @@ object BackChannel {
 
     /** An acknowledgement from the back channel, possibly our own echoed back. */
     fun receive(context: Context, topic: Topic, json: JSONObject) {
-        if (json.optString("event") != "message") return
+        if (json.optString("event") != "message" || Store.state.value.isOff(topic.id)) return
         val time = json.optLong("time")
         val message = runCatching { JSONObject(json.getString("message")) }.getOrNull()
         if (message?.optString("ntfyre") == "ping") {

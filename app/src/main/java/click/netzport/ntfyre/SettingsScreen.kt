@@ -158,7 +158,12 @@ private fun SettingsPage(
         ) {
             when (page.screen) {
                 Screen.MENU -> Menu(state, onOpen)
-                Screen.TOPICS -> TopicList(state, connected, { onOpen(Page(Screen.TOPIC, it.id)) }, onSignIn)
+                Screen.TOPICS -> TopicList(
+                    state, connected,
+                    onOpen = { onOpen(Page(Screen.TOPIC, it.id)) },
+                    onSwitch = { switched, on -> Alerts.switch(context, switched.id, on) },
+                    onSignIn = onSignIn,
+                )
                 Screen.GENERAL -> General(state)
                 Screen.MAINTENANCE -> Maintenance(state)
                 Screen.ABOUT -> About()
@@ -316,7 +321,8 @@ private fun Maintenance(state: State) {
     var reset by rememberSaveable { mutableStateOf(false) }
     var clean by rememberSaveable { mutableStateOf(false) }
     var testing by rememberSaveable { mutableStateOf(false) }
-    val closed = state.alerts.count { it.status == Status.DONE }
+    val listening = state.active()
+    val closed = listening.alerts.count { it.status == Status.DONE }
     Group {
         Entry("Reset stats", "History and response times start again", R.drawable.sym_bar_chart) { reset = true }
         Entry(
@@ -328,16 +334,16 @@ private fun Maintenance(state: State) {
         )
     }
     Group {
-        val none = state.topics.isEmpty()
+        val none = listening.topics.isEmpty()
         Entry(
             "Send test messages",
-            if (none) "Add a topic first" else "Three messages, priority 2 to 4",
+            if (none) "Add or switch on a topic first" else "Three messages, priority 2 to 4",
             R.drawable.sym_bolt,
             modifier = Modifier.alpha(if (none) 0.5f else 1f),
             onClick = if (none) null else ({ testing = true }),
         )
     }
-    if (testing) SendTest(state.topics) { testing = false }
+    if (testing) SendTest(listening.topics) { testing = false }
     if (reset) Confirm(
         "Reset stats?",
         "History and response times start again. Alerts and topics stay.",

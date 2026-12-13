@@ -30,6 +30,7 @@ object Notifier {
 
     /** [alarm] false shows a priority 5 alert without siren and alarm screen. */
     fun show(context: Context, alert: Alert, silent: Boolean = false, alarm: Boolean = true) {
+        if (Store.state.value.isOff(alert.topicId)) return
         val channel = when (alert.priority) {
             5 -> "siren"
             4 -> "high"
@@ -76,9 +77,9 @@ object Notifier {
      * Shows the open alerts again, without sound or siren: a reboot takes all notifications.
      * Not all of them, as Android drops new ones from an app that already shows too many.
      */
-    fun restore(context: Context) {
+    fun restore(context: Context, alerts: List<Alert> = Store.state.value.active().alerts) {
         createChannels(context)
-        Store.state.value.alerts.filter { it.status == Status.OPEN }
+        alerts.filter { it.status == Status.OPEN }
             .sortedByDescending { it.priority }.take(RESTORE_LIMIT)
             .forEach { show(context, it, silent = true, alarm = false) }
     }
