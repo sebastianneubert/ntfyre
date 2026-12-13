@@ -117,12 +117,40 @@ footer p{max-width:none}
 
 @media (max-width:880px){
   .hero,.two{grid-template-columns:minmax(0,1fr)}
-  .case{grid-template-columns:1fr;gap:10px}
-  .case button{justify-self:start}
-  .shots{grid-template-columns:1fr;max-width:340px}
   nav a:not(.brand):not(.gh){display:none}
-  .ladder{font-size:.8rem}
-  .ladder span{display:none}
+  .brand{font-size:1.7rem}
+  .brand img{width:46px;height:46px}
+
+  /* One centred column: headings, text, buttons and pictures share the same axis. */
+  main,.hero,footer{text-align:center}
+  p{margin-inline:auto}
+  h1,h2,h3,p{text-wrap:balance}
+  h1{font-size:clamp(2.2rem,10.5vw,3.6rem)}
+  .hero{gap:40px;padding-top:12px;padding-bottom:40px}
+  .actions{flex-direction:column;align-items:stretch;max-width:340px;margin-inline:auto}
+  section{padding-top:64px}
+
+  .sender{text-align:left;margin-top:32px;padding:14px}
+  .sender pre{font-size:clamp(10px,2.9vw,13px);min-height:5.1em}
+  .row{justify-content:center}
+  .row span{width:100%;text-align:center;margin:0}
+  .pri{flex:1;max-width:56px;height:44px}
+  .send{width:100%;margin:4px 0 0;padding:11px}
+  #does{text-align:center}
+  .phone{height:520px;text-align:left}
+  .alarm{text-align:center}
+
+  .case{grid-template-columns:minmax(0,1fr);gap:12px;justify-items:center}
+
+  /* The steps read downwards, each with its description. */
+  .ladder{grid-template-columns:minmax(0,1fr);gap:10px;max-width:360px;margin-inline:auto;text-align:left}
+  .ladder li{display:grid;grid-template-columns:64px 1fr;column-gap:12px;align-items:center}
+  .ladder i{grid-column:1/-1;height:10px;width:var(--w);border-radius:5px;margin:0 0 4px;background:linear-gradient(90deg,var(--ember),var(--flare))}
+
+  .shots{grid-template-columns:minmax(0,1fr);max-width:320px;margin-inline:auto;gap:36px}
+  .two{gap:44px}
+  pre.code{text-align:left;font-size:clamp(9px,2.5vw,13px);padding:14px}
+  ol{text-align:left;max-width:360px;margin-inline:auto;padding-left:22px}
 }
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
@@ -203,11 +231,11 @@ footer p{max-width:none}
     <h2>It tells you when it cannot hear</h2>
     <p>A silent phone can mean that all is well, or that nothing gets through. While Ntfyre receives nothing, it raises an alert of its own and turns it up every ten minutes, until you acknowledge or mute it.</p>
     <ol class="ladder" aria-label="How the outage alert gets louder">
-      <li><i style="--h:30px;--o:.35"></i><b>10 min</b><span>priority 1, quiet</span></li>
-      <li><i style="--h:56px;--o:.5"></i><b>20 min</b><span>priority 2, quiet</span></li>
-      <li><i style="--h:88px;--o:.65"></i><b>30 min</b><span>priority 3, notification</span></li>
-      <li><i style="--h:128px;--o:.82"></i><b>40 min</b><span>priority 4, with sound</span></li>
-      <li><i style="--h:178px;--o:1"></i><b>50 min</b><span>priority 5, siren</span></li>
+      <li><i style="--w:20%;--h:30px;--o:.35"></i><b>10 min</b><span>priority 1, quiet</span></li>
+      <li><i style="--w:40%;--h:56px;--o:.5"></i><b>20 min</b><span>priority 2, quiet</span></li>
+      <li><i style="--w:60%;--h:88px;--o:.65"></i><b>30 min</b><span>priority 3, notification</span></li>
+      <li><i style="--w:80%;--h:128px;--o:.82"></i><b>40 min</b><span>priority 4, with sound</span></li>
+      <li><i style="--w:100%;--h:178px;--o:1"></i><b>50 min</b><span>priority 5, siren</span></li>
     </ol>
     <p class="soft" style="margin-top:22px">It cannot do that when the phone is off or the app was force-stopped. Do not make it the only way you learn that something is on fire.</p>
   </section>
