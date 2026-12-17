@@ -2,3 +2,6 @@ Ntfyre
 Copyright 2026 Sebastian Neubert
 
 This product includes Google Material Symbols (Apache License 2.0).
+It builds on AndroidX, Jetpack Compose, Material 3, Kotlin, the Android Gradle Plugin and
+Gradle (all Apache License 2.0). Unit tests use JUnit 4 (Eclipse Public License 1.0).
+The alarm tones and beeps were created for Ntfyre and are covered by its license.

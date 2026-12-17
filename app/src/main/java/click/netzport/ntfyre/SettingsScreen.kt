@@ -1,5 +1,9 @@
 package click.netzport.ntfyre
 
+import android.app.NotificationManager
+import android.content.Intent
+import android.provider.Settings
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -40,7 +44,7 @@ enum class Screen(val title: String) {
     MAINTENANCE("Maintenance"),
     ABOUT("About"),
     TOPIC(""),
-    LOOK("Color and icon"),
+    LOOK("Name, color and icon"),
     TONE("Alarm tone"),
     BACK_CHANNEL("Response channel"),
     WIFI("Home Wi-Fi"),
@@ -194,8 +198,7 @@ private fun SettingsPage(
         }
     }
     if (adding) AddTopic(state, onDismiss = { adding = false }) { server, name ->
-        val seed = name.hashCode().mod(1000)
-        change { it + Topic(server, name, seed.mod(palette.size), DEFAULT_ICON, System.currentTimeMillis() / 1000) }
+        change { it + Topic(server, name, DEFAULT_COLOR, DEFAULT_ICON, System.currentTimeMillis() / 1000, tone = DEFAULT_TONE) }
         adding = false
     }
 }
@@ -221,6 +224,13 @@ private fun Menu(state: State, onOpen: (Page) -> Unit) {
 @Composable
 private fun General(state: State) {
     val context = LocalContext.current
+    // Looked up again whenever the user comes back from the Android settings.
+    var checked by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) { checked++; onPauseOrDispose {} }
+    val shown = remember(checked) {
+        context.getSystemService(NotificationManager::class.java).getNotificationChannel(Notifier.SERVICE_CHANNEL)
+            ?.importance != NotificationManager.IMPORTANCE_NONE
+    }
     val server = serverUrl(state.defaultServer)
     Inset {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -251,6 +261,25 @@ private fun General(state: State) {
                 modifier = Modifier.fillMaxWidth(),
             )
             DateFormatChoice(state.dateFormat) { chosen -> Store.update(context) { it.copy(dateFormat = chosen) } }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("Show connection notification")
+                    Text(
+                        "Android needs it to keep the connection open. Hiding it changes nothing: the app keeps " +
+                            "listening. The switch opens the Android settings of this notification.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Muted,
+                    )
+                }
+                // An app cannot switch its own channel; the switch shows what Android has and opens its settings.
+                Switch(checked = shown, onCheckedChange = {
+                    context.startActivity(
+                        Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            .putExtra(Settings.EXTRA_CHANNEL_ID, Notifier.SERVICE_CHANNEL),
+                    )
+                })
+            }
         }
     }
 }

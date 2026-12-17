@@ -9,6 +9,7 @@ import android.net.Uri
 import androidx.core.app.NotificationCompat
 
 object Notifier {
+    /** The notification Android demands for the connection; the user can hide it in the settings of this channel. */
     const val SERVICE_CHANNEL = "service"
     private const val SUMMARY = 2
 
@@ -19,6 +20,9 @@ object Notifier {
             enableVibration(false)
         }
         manager(context).deleteNotificationChannel("alarm")
+        // Tried and dropped: a channel made blocked is not hidden, Android shows the service anyway.
+        manager(context).deleteNotificationChannel("connection")
+        manager(context).deleteNotificationChannel("connection_hidden")
         manager(context).createNotificationChannels(listOf(
             alarm,
             NotificationChannel("high", "Important (priority 4)", NotificationManager.IMPORTANCE_HIGH),
@@ -26,6 +30,16 @@ object Notifier {
             NotificationChannel("quiet", "Quiet (priority 1–2)", NotificationManager.IMPORTANCE_LOW),
             NotificationChannel(SERVICE_CHANNEL, "Connection", NotificationManager.IMPORTANCE_MIN),
         ))
+    }
+
+    /**
+     * The text under the title. A notification cannot show Markdown: with a title of its own, that is
+     * enough; without one, the text goes in without the marks.
+     */
+    fun notificationText(alert: Alert): String = when {
+        !alert.markdown -> alert.message
+        alert.titled -> ""
+        else -> stripMarkdown(alert.message)
     }
 
     /** [alarm] false shows a priority 5 alert without siren and alarm screen. */
@@ -38,6 +52,7 @@ object Notifier {
             else -> "quiet"
         }
         val topic = Store.state.value.topics.find { it.id == alert.look }
+        val body = notificationText(alert)
         val open = openAlert(context, alert.key)
         // Ringing starts first, so that the alarm screen finds the alert.
         if (alert.priority == 5 && alarm) Siren.start(context, alert.key, topic?.tone ?: 0)
@@ -48,11 +63,11 @@ object Notifier {
             .setSmallIcon(alert.icon(topic))
             .setColor(palette.pick(topic?.color ?: 0).toInt())
             .setContentTitle(if (alert.count > 1) "${alert.title} (${alert.count}×)" else alert.title)
-            .setContentText(alert.message)
+            .setContentText(body)
             .setSubText(topic?.shownName)
             .setGroup(alert.topicId)
             .setSilent(silent)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(alert.message))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(open)
             // Swiping the notification away stops the siren; the alert stays open.
             .setDeleteIntent(action(context, alert.key, "silence"))

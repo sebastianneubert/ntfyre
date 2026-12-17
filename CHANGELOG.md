@@ -6,11 +6,46 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Markdown in messages: headings, bold, italic, strike-through, code, code blocks, lists, quotes,
+  rules and web links are formatted in the card of an alert. The notification shows the title only,
+  or, without a title, the text without any marks.
+- The priority of an alert is visible in its card: a tag with five dots and its name next to the
+  age, and a tint and edge in the color of the topic that grow from priority 1 to 5, where the
+  card also glows.
+- Five more icons for topics (sensor, battery, speed, printer, door) and seven more alarm
+  tones (Chime, Pulse, Rising, Digital, Submarine, Radar and a short one composed for Ntfyre).
+- Fire orange, the color of the logo, as a row of shades; it is also what new topics start with.
+- A switch under "General" to show or hide the notification of the connection. It opens the
+  Android settings of that notification and shows its state.
+- Swiping between "Open" and "Closed", which follows the finger and moves the dock along. In the
+  open list only an empty one swipes, as the cards swipe on their own.
+
 ### Changed
 
+- New screenshots in the README and on the website, which also credits the open source parts used
+  (icons, libraries) and says that the sounds were made for Ntfyre.
 - A calmer home screen: a pale green check mark with "All quiet" and how long nothing new came in
   replaces the big number. The statistics shrink to a pale "Notification Stats" line at the bottom.
 - The statistics open at full height, from the line as well as from the icon.
+- Statistics: the activity chart is stacked by topic in the colors of the topics, the five busiest
+  and the rest as "Others"; the bars per topic are stacked by priority in shades of the topic
+  color. A second tap on a bar lets go of it.
+- Name, color and icon of a topic are one setting, with a preview that looks like a card. The alarm
+  tone and your name in the topic moved into the "Channel" group.
+- Colors come in six rows of five shades; the icon grid spreads evenly.
+- The alarm tones are listed in two columns under "Sounds", the one of the app first, and new topics start
+  with it.
+- Icons on light topic colors are black, not white.
+- Tapping a card while the siren rings for it stops the sound without muting the alert.
+- The notification of the connection says that it can be hidden by pressing and holding it.
+
+### Fixed
+
+- The notification of an alert also finds closed and muted alerts, and marks the alert with a white
+  edge that fades out after three seconds.
+- Links in Markdown show where they lead, in grey after the text, as anyone can write to a public topic.
 
 ## [0.5.0] - 2026-12-17
 

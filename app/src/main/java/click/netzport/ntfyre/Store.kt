@@ -82,6 +82,10 @@ data class Alert(
     val uncounted: Boolean = false,
     /** For the app's own alert: the one topic it is about, empty if there is none. */
     val about: String = "",
+    /** The message is written in Markdown. */
+    val markdown: Boolean = false,
+    /** The sender gave the alert a title; otherwise it is called after the topic. */
+    val titled: Boolean = true,
 ) {
     /** The topic whose icon, color and name this alert shows. */
     val look get() = about.ifEmpty { topicId }
@@ -151,7 +155,7 @@ object Store {
                     it.getInt("priority"), it.getLong("time"), it.getInt("count"),
                     Status.valueOf(it.getString("status")), it.getLong("mutedUntil"), it.getString("lastId"), it.optLong("rangAt"), it.optBoolean("reopened"), it.optString("ackBy"), it.optLong("openedAt", it.getLong("time")), it.optLong("ackAt"),
                     it.optLong("closedAt"), it.optString("closedBy"),
-                    it.optLong("firstAckAt", it.optLong("ackAt")), it.optString("takenFrom"), it.optLong("releasedAt"), it.optString("releasedBy"), it.optBoolean("mine"), it.optBoolean("uncounted"), it.optString("about"),
+                    it.optLong("firstAckAt", it.optLong("ackAt")), it.optString("takenFrom"), it.optLong("releasedAt"), it.optString("releasedBy"), it.optBoolean("mine"), it.optBoolean("uncounted"), it.optString("about"), it.optBoolean("markdown"), it.optBoolean("titled", true),
                 )
             },
             json.optJSONObject("logins")?.let { o ->
@@ -208,7 +212,7 @@ object Store {
                     .put("lastId", it.lastId).put("rangAt", it.rangAt).put("reopened", it.reopened).put("ackBy", it.ackBy).put("openedAt", it.openedAt).put("ackAt", it.ackAt)
                     .put("closedAt", it.closedAt).put("closedBy", it.closedBy)
                     .put("firstAckAt", it.firstAckAt).put("takenFrom", it.takenFrom)
-                    .put("releasedAt", it.releasedAt).put("releasedBy", it.releasedBy).put("mine", it.mine).put("uncounted", it.uncounted)
+                    .put("releasedAt", it.releasedAt).put("releasedBy", it.releasedBy).put("mine", it.mine).put("uncounted", it.uncounted).put("markdown", it.markdown).put("titled", it.titled)
             }))
         prefs(context).edit().putString("state", json.toString()).apply()
     }

@@ -9,9 +9,11 @@ An Android app for [ntfy](https://ntfy.sh) alerts that you have to deal with. Un
 Website with a live demo: <https://sebastianneubert.github.io/ntfyre/>
 
 <p>
-  <img src="docs/screenshots/open.png" width="32%" alt="Open alerts">
-  <img src="docs/screenshots/stats.png" width="32%" alt="Statistics">
-  <img src="docs/screenshots/closed.png" width="32%" alt="Closed alerts">
+  <img src="docs/screenshots/open.png" width="19%" alt="Open alerts, tinted by priority">
+  <img src="docs/screenshots/closed.png" width="19%" alt="Closed alerts">
+  <img src="docs/screenshots/stats.png" width="19%" alt="Statistics">
+  <img src="docs/screenshots/look.png" width="19%" alt="Name, color and icon of a topic">
+  <img src="docs/screenshots/quiet.png" width="19%" alt="All quiet">
 </p>
 
 ## Why
@@ -23,8 +25,19 @@ So every alert here stays on the list until you close it. You can mute it for a 
 again when the time is up. Priority 5 sets off a siren, even in Do Not Disturb. If a whole stack of
 messages arrives at once, only the first few make noise.
 
-There is not much to set up. Add a topic and you are done. Color, icon and tone per topic are there if you want them.
+There is not much to set up. Add a topic and you are done. Name, color, icon and alarm tone per topic are there if you want them
+(thirty colors in six rows of shades, a good number of icons, and eleven tones, all of them made for Ntfyre).
 A topic you do not want for a while can be switched off in the list under "Settings", "Topics".
+
+## What you see
+
+- **Priority at a glance.** A card takes the color of its topic, and the higher the priority the stronger it gets: pale at 1,
+  a glow at 5. A tag with five dots and the age sits above the title.
+- **Markdown.** Headings, bold, italic, code, lists, quotes and links are formatted in the card and on the alarm screen.
+  A link shows where it really leads. The notification itself stays plain.
+- **Open and Closed.** Swipe between the two lists. When nothing is open you see "All quiet" and a pale line with the numbers.
+- **Statistics.** Activity by topic in the colors of the topics, per-topic bars split by priority, and how fast alerts are acknowledged and closed.
+- **Calm by default.** A tap on a ringing card stops the siren. The connection notification Android requires can be hidden under "General".
 
 ## Install
 
@@ -125,7 +138,16 @@ cannot be updated.
 
 ## Credits
 
-Icons are Google's Material Symbols (Apache 2.0). Built with [Claude Code](https://claude.com/claude-code).
+Everything is open source or made for this project:
+
+- Icons: [Google Material Symbols](https://fonts.google.com/icons), Apache License 2.0.
+- Libraries: [AndroidX](https://developer.android.com/jetpack/androidx) (Core, Activity), [Jetpack Compose](https://developer.android.com/jetpack/compose) with Material 3, and [Kotlin](https://kotlinlang.org), all Apache License 2.0. For tests, [JUnit 4](https://junit.org/junit4/) (Eclipse Public License 1.0).
+- Build: the Android Gradle Plugin and [Gradle](https://gradle.org), Apache License 2.0.
+- Text: the system font of the phone. The website loads no fonts and no scripts from anywhere else.
+- Sounds: all alarm tones and beeps were created for Ntfyre and are part of its Apache 2.0 license.
+- Built with [Claude Code](https://claude.com/claude-code).
+
+[NOTICE](NOTICE) lists the same.
 
 ## License
 

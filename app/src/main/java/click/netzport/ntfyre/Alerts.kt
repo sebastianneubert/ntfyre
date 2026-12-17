@@ -45,7 +45,8 @@ object Alerts {
         // An alert counts as a sign of life too. A server clock running ahead must not buy extra time.
         Store.update(context) { it.alive(topic.id, minOf(time, System.currentTimeMillis())) }
         if (topic.beatEvery > 0) Watch.evaluate(context)
-        val received = Message(id, sequence, json.optLong("time"), json.optString("title"), message, priority)
+        val received = Message(id, sequence, json.optLong("time"), json.optString("title"), message, priority,
+            markdown = json.optString("content_type").startsWith("text/markdown"))
         if (stateTitle(received.title)?.resolved == true) {
             var close: Alert? = null
             Store.update(context) { state -> state.resolved(topic.id, received).also { close = it.close }.state }

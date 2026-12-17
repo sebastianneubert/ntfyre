@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,7 +91,7 @@ private fun Alarm(onFinished: () -> Unit) {
                     }
                     Text(topic?.shownName.orEmpty(), color = Color.White.copy(alpha = 0.7f))
                     Text(alert.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                    Text(alert.message, textAlign = TextAlign.Center, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                    Text(remember(alert.message, alert.markdown) { if (alert.markdown) markdown(alert.message) else AnnotatedString(alert.message) }, textAlign = TextAlign.Center, maxLines = 6, overflow = TextOverflow.Ellipsis)
                     if (ringing.size > 1) Text("${ringing.size - 1} more ringing", color = Color.White.copy(alpha = 0.7f))
                     Spacer(Modifier.weight(1f))
                     val wide = Modifier.fillMaxWidth().height(60.dp)

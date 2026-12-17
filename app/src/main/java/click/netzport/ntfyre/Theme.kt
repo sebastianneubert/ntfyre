@@ -14,6 +14,10 @@ val Line = Color(0x1FFFFFFF)
 val Muted = Color(0xFF9AA1B5)
 val Accent = Color(0xFF5B8CFF)
 
+/** How strong the color of a topic is for each priority, from min (1) to urgent (5). */
+val priorityShades = listOf(0.25f, 0.4f, 0.6f, 0.8f, 1f)
+val priorityNames = listOf("Min", "Low", "Normal", "High", "Urgent")
+
 /** Someone is taking care of it. */
 val InProgress = Color(0xFF7C3AED)
 

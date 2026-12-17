@@ -72,6 +72,7 @@ class ListenService : Service() {
         val notification = NotificationCompat.Builder(this, Notifier.SERVICE_CHANNEL)
             .setSmallIcon(R.drawable.ic_bell)
             .setContentTitle(Watch.title(Watch.health.value.reasons))
+            .setContentText("Press and hold to hide this notification.")
             .build()
         startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
     }
