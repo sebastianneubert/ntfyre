@@ -65,9 +65,13 @@ header{position:relative}
 #quiet{text-align:center;color:var(--muted);margin-top:110px;font-size:.95rem}
 #quiet b{display:block;font-size:2.8rem;color:var(--text);line-height:1.3}
 #list:has(.alert) #quiet{display:none}
-.alert{border-radius:22px;padding:13px;background:linear-gradient(135deg,#3b4a22,#1c2a55 70%,#123a40);border:1px solid var(--line);flex:none}
-.alert.p5{border-color:var(--flare);background:linear-gradient(135deg,#6b2438,#1c2a55 80%)}
-.alert.work{background:linear-gradient(135deg,#3b1f78,#1c2a55);border-color:var(--work)}
+.alert{--t:255,134,77;--k:.1;border-radius:22px;padding:13px;background:linear-gradient(135deg,rgba(var(--t),var(--k)),rgba(var(--t),calc(var(--k)*.35)) 80%),#161a2c;border:1px solid rgba(var(--t),calc(.25 + var(--k)));flex:none}
+.alert.l1{--k:.08}.alert.l2{--k:.16}.alert.l3{--k:.26}.alert.l4{--k:.38}
+.alert.l5{--k:.5;box-shadow:0 0 22px rgba(var(--t),.35)}
+.alert .tag{display:block;text-align:right;font-size:.68rem;color:#c3c8da;letter-spacing:.02em;margin-bottom:2px}
+.alert .tag i{font-style:normal;letter-spacing:1px;margin-right:4px;color:#fff}
+.alert .tag i s{text-decoration:none;opacity:.3}
+.alert.work{--t:124,58,237;--k:.4}
 .alert.muted{opacity:.55}
 .alert h4{font-size:1rem;line-height:1.3}
 .alert small{display:block;color:#c3c8da;font-size:.72rem}
@@ -313,10 +317,13 @@ function show(a, type){
 function el(tag, text, cls){ const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; }
 
 function card(a){
-  const box = el('article', '', 'alert' + (a.p == 5 ? ' p5' : ''));
+  const box = el('article', '', 'alert l' + a.p);
   const meta = el('small', 'your-topic • just now'), actions = el('div', '');
   box.dataset.title = a.title;
-  box.append(el('h4', a.title), meta, el('p', a.msg), actions);
+  const tag = el('span', ' ' + ['Min','Low','Normal','High','Urgent'][a.p - 1] + ' · just now', 'tag');
+  const dots = el('i', ''); dots.append('●'.repeat(a.p)); const rest = document.createElement('s'); rest.textContent = '●'.repeat(5 - a.p); dots.append(rest);
+  tag.prepend(dots);
+  box.append(tag, el('h4', a.title), meta, el('p', a.msg), actions);
   for (const [name, cls] of [['Ack','ack'], ['Mute',''], ['Close','']]){
     const b = el('button', name, cls); b.onclick = () => act(box, name.toLowerCase()); actions.append(b);
   }
