@@ -45,9 +45,7 @@ fun About() {
         )
         Section(
             stringResource(R.string.license),
-            "Apache License 2.0, provided without any warranty. Do not rely on it as your only way to be alerted.\n" +
-                "Includes AndroidX, Jetpack Compose, Kotlin and Google Material Symbols (all Apache License 2.0).\n" +
-                "The alarm tones were made for Ntfyre.",
+            stringResource(R.string.about_license),
         )
         Column {
             Link(stringResource(R.string.source_code_and_changelog), SOURCE)

@@ -53,37 +53,37 @@ fun BackChannelSetting(topic: Topic, onChange: (Topic) -> Unit) {
     val subscribed = state.topics.any { it.id == topicId(server, name) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            "A second topic you may write to. It adds \"Ack\" and shares it with everyone using the same one.",
+            stringResource(R.string.back_channel_intro),
             style = MaterialTheme.typography.bodySmall,
             color = Muted,
         )
         if (topic.ackTopic.isNotEmpty()) {
-            Text("On ${hostOf(topic.ackHost)}", fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.on_host, hostOf(topic.ackHost)), fontWeight = FontWeight.Bold)
             Text(topic.ackTopic, style = MaterialTheme.typography.bodyMedium)
             val pings by Pinger.pings.collectAsState()
             val listening by ListenService.backConnected.collectAsState()
             val ping = pings[Pinger.key(topic)]
             Text(
                 when {
-                    topic.id !in listening -> "Not connected, nothing to test."
-                    ping?.waiting == true -> "Test message sent, waiting …"
-                    ping?.lost == true -> "Test message did not come back."
-                    ping?.roundTrip != null -> "Test message came back after %.1f s.".format(Locale.US, ping.roundTrip / 1000.0)
-                    else -> "A silent test message goes out every hour."
+                    topic.id !in listening -> stringResource(R.string.ping_not_connected)
+                    ping?.waiting == true -> stringResource(R.string.ping_waiting)
+                    ping?.lost == true -> stringResource(R.string.ping_lost)
+                    ping?.roundTrip != null -> stringResource(R.string.ping_back, ping.roundTrip / 1000.0)
+                    else -> stringResource(R.string.ping_idle)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = if (ping?.lost == true) MaterialTheme.colorScheme.error else Muted,
             )
             Button(enabled = !sending, onClick = { sharing = true }) {
-                Text(if (sending) "Sharing …" else "Share with this topic")
+                Text(stringResource(if (sending) R.string.sharing_busy else R.string.share_with_topic))
             }
             shared.forEach { code ->
                 Text(
                     when (code) {
-                        200 -> "Shared. Ntfyre on the other phones asks whether to join."
-                        null -> "Server not reachable."
-                        401, 403 -> "No write access to ${topic.name} ($code)."
-                        else -> "Server answered $code."
+                        200 -> stringResource(R.string.shared_ok)
+                        null -> stringResource(R.string.server_unreachable)
+                        401, 403 -> stringResource(R.string.no_write_access_topic, topic.name, code)
+                        else -> stringResource(R.string.server_answered, code)
                     },
                     color = if (code == 200) Muted else MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
@@ -91,10 +91,9 @@ fun BackChannelSetting(topic: Topic, onChange: (Topic) -> Unit) {
                 if (needsLogin(code) && !isPublic(topic.server)) AccessCommand(state.account(topic.server), topic.name)
             }
             if (sharing) Confirm(
-                "Share the response channel?",
-                "Everyone who can read ${topic.name} learns its name. With it they can acknowledge alerts, " +
-                    "also falsely, which silences them on your phones.",
-                action = "Share",
+                stringResource(R.string.share_confirm_title),
+                stringResource(R.string.share_confirm_text, topic.name),
+                action = stringResource(R.string.share_action),
                 onDismiss = { sharing = false },
             ) {
                 sending = true
@@ -120,8 +119,8 @@ fun BackChannelSetting(topic: Topic, onChange: (Topic) -> Unit) {
             FilterChip(selected = public, onClick = { public = true }, label = { Text(hostOf(PUBLIC_SERVER)) })
         }
         Text(
-            "On ${hostOf(server)}. To join others, paste their name here." +
-                if (public) " The server sees who acknowledges." else "",
+            stringResource(R.string.join_intro, hostOf(server)) +
+                if (public) stringResource(R.string.join_public_note) else "",
             style = MaterialTheme.typography.bodySmall,
             color = Muted,
         )
@@ -133,9 +132,9 @@ fun BackChannelSetting(topic: Topic, onChange: (Topic) -> Unit) {
         )
         if (failed) Text(
             when (problem) {
-                null -> "Server not reachable."
-                401, 403 -> "No write access ($problem)."
-                else -> "Server answered $problem."
+                null -> stringResource(R.string.server_unreachable)
+                401, 403 -> stringResource(R.string.no_write_access_code, problem!!)
+                else -> stringResource(R.string.server_answered, problem!!)
             },
             color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.bodySmall,
@@ -159,7 +158,7 @@ fun BackChannelSetting(topic: Topic, onChange: (Topic) -> Unit) {
                     if (code == 200) onChange(latest.joined(server, checked, System.currentTimeMillis() / 1000))
                 }
             },
-        ) { Text(if (checking) "Checking …" else "Check write access and enable") }
+        ) { Text(stringResource(if (checking) R.string.checking else R.string.check_write_access)) }
     }
 }
 
@@ -168,7 +167,7 @@ fun BackChannelSetting(topic: Topic, onChange: (Topic) -> Unit) {
 fun AccessCommand(account: String?, topic: String) {
     val clipboard = LocalClipboardManager.current
     val command = accessCommand(account, topic)
-    Text("Run this on your server, then try again. With Docker, put \"docker exec CONTAINER\" in front.", style = MaterialTheme.typography.bodySmall)
+    Text(stringResource(R.string.access_command_help), style = MaterialTheme.typography.bodySmall)
     SelectionContainer { Text(command, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
     TextButton(onClick = { clipboard.setText(AnnotatedString(command)) }) { Text(stringResource(R.string.copy_command)) }
 }
@@ -196,16 +195,16 @@ fun Invitation(state: State) {
         title = { Text(stringResource(R.string.join_response_channel)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Somebody writing to ${topic.shownName} offers to share who takes its alerts.")
-                Text("$name on ${hostOf(server)}", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.invite_offer, topic.shownName))
+                Text(stringResource(R.string.invite_name_on, name, hostOf(server)), fontWeight = FontWeight.Bold)
                 if (topic.ackTopic.isNotEmpty()) Text(
-                    "This replaces the response channel ${topic.ackTopic} on ${hostOf(topic.ackHost)}.",
+                    stringResource(R.string.invite_replaces, topic.ackTopic, hostOf(topic.ackHost)),
                 )
                 if (failed) Text(
                     when (problem) {
-                        null -> "Server not reachable."
-                        401, 403 -> "No write access ($problem)."
-                        else -> "Server answered $problem."
+                        null -> stringResource(R.string.server_unreachable)
+                        401, 403 -> stringResource(R.string.no_write_access_code, problem!!)
+                        else -> stringResource(R.string.server_answered, problem!!)
                     },
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -223,7 +222,7 @@ fun Invitation(state: State) {
                     failed = code != 200
                     if (code == 200) change { it.joined(server, name, System.currentTimeMillis() / 1000) }
                 }
-            }) { Text(if (checking) "Checking …" else "Join") }
+            }) { Text(stringResource(if (checking) R.string.checking else R.string.join)) }
         },
         dismissButton = { TextButton(onClick = { change { it.copy(invite = "") } }) { Text(stringResource(R.string.no)) } },
     )
@@ -264,14 +263,12 @@ fun HomeWifiSetting(server: String) {
             })
         }
         Text(
-            "Away from your Wi-Fi, no connection to ${hostOf(server)} is fine and raises no alarm. " +
-                "Its alerts do not arrive there.",
+            stringResource(R.string.wifi_help, hostOf(server)),
             style = MaterialTheme.typography.bodySmall,
             color = Muted,
         )
         if (home == null || !Wifi.allowedAlways(context)) Text(
-            "Android asks for your location. Choose \"While using the app\", not \"Only this time\", " +
-                "then allow it all the time.",
+            stringResource(R.string.wifi_permission_help),
             style = MaterialTheme.typography.bodySmall,
             color = Muted,
         )
@@ -294,8 +291,8 @@ fun HomeWifiSetting(server: String) {
 fun heartbeatLine(topic: Topic): String? {
     if (!topic.enabled || topic.beatEvery == 0) return null
     val now = ticking()
-    if (topic.lastBeat == 0L) return "None received yet"
-    return "Last ${ago(topic.lastBeat)} · ${beatDue(topic.beatEvery * Timing.current.minute, topic.lastBeat, now)}"
+    if (topic.lastBeat == 0L) return stringResource(R.string.heartbeat_none_received)
+    return stringResource(R.string.heartbeat_last, ago(topic.lastBeat), beatDue(topic.beatEvery * Timing.current.minute, topic.lastBeat, now))
 }
 
 /** Everything known about the heartbeat of [topic], one value per row, the countdowns running. */
@@ -317,28 +314,29 @@ fun HeartbeatTable(topic: Topic) {
         Beat.MISSED_TWICE, Beat.MISSING -> red
     }
     val alertColor = if (alertNear(period, topic.lastBeat, since, now)) red else Scheme.onSurface
+    // The kind says which row gets a color; the name is only text.
     val rows = listOfNotNull(
-        "Status" to status.label,
-        "Last heartbeat" to if (topic.lastBeat == 0L) "None yet" else "${moment(topic.lastBeat)}\n${ago(topic.lastBeat)}",
+        Triple("status", stringResource(R.string.hb_status), stringResource(status.label)),
+        Triple("", stringResource(R.string.hb_last), if (topic.lastBeat == 0L) stringResource(R.string.hb_none_yet) else "${moment(topic.lastBeat)}\n${ago(topic.lastBeat)}"),
         if (topic.lastBeat == 0L) null
-        else "Next heartbeat" to if (now < next) "in ${countdown(next - now)}" else "${countdown(now - next)} late",
-        "Alert" to if (status == Beat.MISSING) "Due" else "in ${countdown(alert - now)}",
-        "Interval" to "${span(period)}, alert after ${span(quietAfter(period))}",
-        if (topic.prevBeat == 0L) null else "Last gap" to countdown(topic.lastBeat - topic.prevBeat),
-        if (topic.beats == 0) null else "Received" to "${topic.beats} since ${moment(topic.firstBeat)}",
-        "Connected since" to (ListenService.connectedAt[topic.id]?.takeIf { topic.id in connected }?.let(::moment) ?: "Not connected"),
+        else Triple("", stringResource(R.string.hb_next), if (now < next) stringResource(R.string.hb_in, countdown(next - now)) else stringResource(R.string.hb_late, countdown(now - next))),
+        Triple("alert", stringResource(R.string.hb_alert), if (status == Beat.MISSING) stringResource(R.string.hb_due) else stringResource(R.string.hb_in, countdown(alert - now))),
+        Triple("", stringResource(R.string.hb_interval), stringResource(R.string.hb_interval_value, span(period), span(quietAfter(period)))),
+        if (topic.prevBeat == 0L) null else Triple("", stringResource(R.string.hb_last_gap), countdown(topic.lastBeat - topic.prevBeat)),
+        if (topic.beats == 0) null else Triple("", stringResource(R.string.hb_received), stringResource(R.string.hb_received_value, topic.beats, moment(topic.firstBeat))),
+        Triple("", stringResource(R.string.hb_connected_since), ListenService.connectedAt[topic.id]?.takeIf { topic.id in connected }?.let(::moment) ?: stringResource(R.string.hb_not_connected)),
     )
     Column {
-        rows.forEachIndexed { index, (name, value) ->
+        rows.forEachIndexed { index, (kind, name, value) ->
             if (index > 0) HorizontalDivider(color = Muted.copy(alpha = 0.2f))
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Muted)
                 Text(
                     value, Modifier.weight(1.4f), textAlign = TextAlign.End,
                     style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                    color = when (name) {
-                        "Status" -> statusColor
-                        "Alert" -> alertColor
+                    color = when (kind) {
+                        "status" -> statusColor
+                        "alert" -> alertColor
                         else -> Scheme.onSurface
                     },
                 )
@@ -354,10 +352,10 @@ fun HeartbeatSetting(topic: Topic, onChange: (Topic) -> Unit) {
     val state by Store.state.collectAsState()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val rate = when (val minutes = topic.beatEvery) {
-            0 -> "x minutes"
-            60 -> "hour"
-            1440 -> "24 hours"
-            else -> "$minutes minutes"
+            0 -> stringResource(R.string.rate_x)
+            60 -> stringResource(R.string.rate_hour)
+            1440 -> stringResource(R.string.rate_24)
+            else -> stringResource(R.string.rate_minutes, minutes)
         }
         Text(
             stringResource(R.string.heartbeat_rate_help, rate),
@@ -365,7 +363,7 @@ fun HeartbeatSetting(topic: Topic, onChange: (Topic) -> Unit) {
             color = Muted,
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(0 to "Off", 5 to "5 min", 15 to "15 min", 60 to "1 h", 1440 to "24 h").forEach { (minutes, label) ->
+            listOf(0 to stringResource(R.string.off), 5 to stringResource(R.string.chip_5), 15 to stringResource(R.string.chip_15), 60 to stringResource(R.string.chip_1h), 1440 to stringResource(R.string.chip_24h)).forEach { (minutes, label) ->
                 FilterChip(
                     selected = topic.beatEvery == minutes,
                     onClick = {
