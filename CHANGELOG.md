@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Tapping the notification of an alert opens the list with that alert in view, opened and
+  highlighted, instead of the app as it was left.
+
 ## [0.4.0] - 2026-12-13
 
 ### Added
