@@ -27,6 +27,7 @@ class MemoryStorage : StateStorage {
         ops.forEach { op ->
             when (op) {
                 is Op.Put -> (if (op.table == Changes.TOPICS) topics else alerts)[op.key] = op.pos to op.json
+                is Op.Clear -> { topics.clear(); alerts.clear(); events.clear(); settings.clear() }
                 is Op.Delete -> (if (op.table == Changes.TOPICS) topics else alerts).remove(op.key)
                 is Op.DropEvents -> repeat(op.count) { events.removeAt(0) }
                 is Op.AddEvent -> events += op.json
@@ -227,5 +228,62 @@ class StorageTest {
         Store.commit { it.copy(name = "Sam") }
         assertEquals("Sam", Store.state.value.name)
         assertTrue(reports.any { "disk full" in it })
+    }
+
+    @Test fun aForcedRewriteLeavesNoDuplicatesAndNoStaleRows() {
+        val storage = MemoryStorage()
+        Store.open(storage, null)
+        Store.commit { full() }
+        Store.commit { it.copy(alerts = listOf(alert("only"))) }
+        storage.alerts["stale"] = 5 to Codec.alert(alert("stale")).toString()
+        Store.commit(force = true) { it }
+        val read = reopen(storage)
+        assertEquals(listOf("only"), read.alerts.map { it.key })
+        assertEquals(full().history, read.history)
+    }
+
+    private class Flaky(val inner: MemoryStorage) : StateStorage {
+        var failing = false
+        override fun read() = inner.read()
+        override fun apply(ops: List<Op>) { if (failing) error("disk full") else inner.apply(ops) }
+    }
+
+    @Test fun whatCouldNotBeWrittenIsWrittenWithTheNextChange() {
+        val storage = Flaky(MemoryStorage())
+        Store.open(storage, null)
+        Store.commit { it.copy(name = "first", alerts = listOf(alert("1"))) }
+        storage.failing = true
+        Store.commit { it.copy(alerts = it.alerts + alert("2")) }
+        storage.failing = false
+        Store.commit { it.copy(name = "third") }
+        val read = reopen(storage.inner)
+        assertEquals(listOf("1", "2"), read.alerts.map { it.key })
+        assertEquals("third", read.name)
+    }
+
+    @Test fun withoutADatabaseTheAppRunsInMemory() {
+        Store.open(null, oldText)
+        Store.commit { it.copy(name = "Changed") }
+        assertEquals("Changed", Store.state.value.name)
+        assertEquals(listOf("t"), Store.state.value.topics.map { it.name })
+    }
+
+    @Test fun theOldTextIsOnlyLetGoOnceTheDatabaseHoldsTheState() {
+        val storage = Flaky(MemoryStorage())
+        storage.failing = true
+        assertEquals("a failed write must keep the old text", false, Store.open(storage, oldText))
+        // In memory the state is there, and the next change writes it all.
+        assertEquals("Sam", Store.state.value.name)
+        storage.failing = false
+        Store.commit { it.copy(name = "Later") }
+        Store.state.value = State()
+        assertEquals("the stored state is now complete", true, Store.open(storage, oldText))
+        assertEquals("Later", Store.state.value.name)
+        assertEquals(listOf("t"), Store.state.value.topics.map { it.name })
+    }
+
+    @Test fun theOldTextIsLetGoWhenTheImportWorked() {
+        assertEquals(true, Store.open(MemoryStorage(), oldText))
+        assertEquals(false, Store.open(null, oldText))
     }
 }

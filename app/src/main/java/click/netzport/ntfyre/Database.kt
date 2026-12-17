@@ -58,6 +58,7 @@ class SqliteStorage(context: Context, name: String = "ntfyre.db") : StateStorage
         try {
             ops.forEach { op ->
                 when (op) {
+                    is Op.Clear -> listOf("topics", "alerts", "events", "settings").forEach { db.delete(it, null, null) }
                     is Op.Put -> db.insertWithOnConflict(
                         op.table, null,
                         ContentValues().apply { put("key", op.key); put("pos", op.pos); put("json", op.json) },

@@ -146,35 +146,38 @@ object Store {
         if (context.resources.getBoolean(R.bool.fast_timing)) Timing.current = Timing.FAST
         val app = context.applicationContext
         val prefs = prefs(app)
-        val kept = storage ?: SqliteStorage(app)
+        // A database that cannot be opened must not make the app crash at every start: it runs without one.
+        val kept = storage ?: runCatching { SqliteStorage(app) }.onFailure { report("the database could not be opened: ${it.message}") }.getOrNull()
         val legacy = prefs.getString("state", null)
         var failed = false
-        open(kept, legacy, Secret::decrypt, Secret::encrypt) { raw ->
+        val stored = open(kept, legacy, Secret::decrypt, Secret::encrypt) { raw ->
             // A state that cannot be read must not make the app crash at every start: keep it aside and begin anew.
             failed = true
             prefs.edit().putString("state_unreadable", raw).apply()
         }
-        // What earlier versions kept as one text has been moved into the database; it stays as a copy.
-        if (legacy != null) prefs.edit().apply { if (!failed) putString("state_imported", legacy) }.remove("state").apply()
+        // What earlier versions kept as one text goes only once the database holds the state, or when
+        // the text is kept aside as unreadable; else it is the only copy and the next start tries again.
+        if (legacy != null && (stored || failed)) prefs.edit().apply { if (!failed) putString("state_imported", legacy) }.remove("state").apply()
     }
 
     /**
      * Reads the stored state. A storage that has none yet takes over what earlier versions kept as one
      * text ([legacy]); a text that cannot be read goes to [unreadable].
+     * Returns whether the state is safely in the storage, so that the old text is no longer needed.
      */
     internal fun open(
-        kept: StateStorage, legacy: String?,
+        kept: StateStorage?, legacy: String?,
         decrypt: (String) -> String? = { it }, encrypt: (String) -> String = { it },
         unreadable: (String) -> Unit = {},
-    ) {
+    ): Boolean {
         storage = kept
-        val rows = kept.read()
+        val rows = kept?.read()
         if (rows != null) {
             state.value = Codec.assemble(
                 rows.topics, rows.alerts, rows.events, rows.settings, decrypt,
                 skipped = { what, error -> report("a stored $what could not be read: ${error.message}") },
             ).normalized()
-            return
+            return true
         }
         val imported = legacy?.let { raw ->
             runCatching { Codec.legacy(raw, decrypt).normalized() }.onFailure {
@@ -183,14 +186,21 @@ object Store {
             }.getOrNull()
         }
         state.value = imported ?: State()
-        // Written whole, with the mark that tells the next start that there is a state.
-        write(null, state.value, encrypt, marked = true)
+        // Written whole; that also puts down the mark that tells the next start that there is a state.
+        return write(null, state.value, encrypt)
     }
 
-    private fun write(before: State?, after: State, encrypt: (String) -> String, marked: Boolean = false) {
-        val ops = Changes.between(before, after, encrypt) + if (marked) listOf(Op.Setting(Changes.SCHEMA, "1")) else emptyList()
-        // A full disk must not take the app down: the state stays in memory and the next change tries again.
-        runCatching { storage?.apply(ops) }.onFailure { report("the state could not be stored: ${it.message}") }
+    /** Set when writing failed: what is in memory is then ahead of what is stored. */
+    private var unsaved = false
+
+    /** Writes the changes; true if they are stored. Without a storage, nothing is. */
+    private fun write(before: State?, after: State, encrypt: (String) -> String): Boolean {
+        val kept = storage ?: return false
+        // A full disk must not take the app down: the state stays in memory, and the next change writes it all.
+        val failed = runCatching { kept.apply(Changes.between(before, after, encrypt)) }
+            .onFailure { report("the state could not be stored: ${it.message}") }.isFailure
+        unsaved = failed
+        return !failed
     }
 
     @Synchronized
@@ -206,10 +216,12 @@ object Store {
             alerts = s.alerts.limited(),
             history = s.history.filter { it.time > System.currentTimeMillis() - 30L * 86_400_000 }.takeLast(3000),
         ) }
+        // After a failed write the stored rows may differ from what the comparison with [before] assumes.
+        val whole = force || unsaved
         // Nothing changed: nothing to write.
-        if (!force && next == before) return
+        if (!whole && next == before) return
         state.value = next
-        write(if (force) null else before, next, encrypt)
+        write(if (whole) null else before, next, encrypt)
     }
 
     /** Without a back channel there is no acknowledging, so nothing can be "in progress". */

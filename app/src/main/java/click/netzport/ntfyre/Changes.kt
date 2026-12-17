@@ -7,6 +7,9 @@ package click.netzport.ntfyre
 
 /** One step of writing; [Changes.between] makes them, a [StateStorage] carries them out in one go. */
 sealed interface Op {
+    /** Empties everything: a whole rewrite starts with this, so that no old row is left. */
+    data object Clear : Op
+
     /** Writes or replaces the row of [key] in a table of topics or alerts, which keep their order in [pos]. */
     data class Put(val table: String, val key: String, val pos: Int, val json: String) : Op
     data class Delete(val table: String, val key: String) : Op
@@ -23,10 +26,14 @@ object Changes {
     const val TOPICS = "topics"
     const val ALERTS = "alerts"
 
-    /** The steps from [before] to [after]; without a [before], everything is written. */
+    /** The steps from [before] to [after]; without a [before], everything is written anew. */
     fun between(before: State?, after: State, encrypt: (String) -> String = { it }): List<Op> {
         val was = before ?: State()
         val ops = mutableListOf<Op>()
+        if (before == null) {
+            ops += Op.Clear
+            ops += Op.Setting(SCHEMA, "1")
+        }
         ops += rows(TOPICS, if (before == null) emptyList() else was.topics, after.topics, { it.id }) { Codec.topic(it).toString() }
         ops += rows(ALERTS, if (before == null) emptyList() else was.alerts, after.alerts, { it.key }) { Codec.alert(it).toString() }
         ops += events(if (before == null) emptyList() else was.history, after.history)
