@@ -417,11 +417,14 @@ fun accessCommand(account: String?, topic: String) =
 
 data class TestMessage(val title: String, val priority: Int, val text: String)
 
-/** Quiet, normal and urgent. Never priority 5: a button must not set off sirens on other phones. */
+/**
+ * Quiet, normal and urgent. Never priority 5: a button must not set off sirens on other phones.
+ * Public topics are readable by anyone, so every message says where it comes from.
+ */
 val testMessages = listOf(
-    TestMessage("Test: quiet", 2, "Priority 2, nothing to hear."),
-    TestMessage("Test: normal", 3, "Priority 3, a notification."),
-    TestMessage("Test: urgent", 4, "Priority 4, a notification with sound."),
+    TestMessage("Ntfyre test: quiet", 2, "Sent from Ntfyre. Priority 2, nothing to hear."),
+    TestMessage("Ntfyre test: normal", 3, "Sent from Ntfyre. Priority 3, a notification."),
+    TestMessage("Ntfyre test: urgent", 4, "Sent from Ntfyre. Priority 4, a notification with sound."),
 )
 
 /** A sign of life sent at [time]. One that is not newer than the last changes nothing. */
@@ -432,3 +435,14 @@ fun Topic.beaten(time: Long): Topic =
 /** Any message proves that the sender of [topicId] is there, see [beaten]. */
 fun State.alive(topicId: String, time: Long) =
     copy(topics = topics.map { if (it.id == topicId) it.beaten(time) else it })
+
+/** Keeps the [limit] entries with the latest time (the second of each value) and drops the others. */
+fun <V> MutableMap<String, Pair<V, Long>>.keepNewest(limit: Int) {
+    if (size <= limit) return
+    entries.sortedBy { it.value.second }.take(size - limit).forEach { remove(it.key) }
+}
+
+/** Runs [block]; an exception is reported to [onError] and does not get further, so that one bad message is skipped. */
+inline fun skipping(onError: (Exception) -> Unit, block: () -> Unit) {
+    try { block() } catch (e: Exception) { onError(e) }
+}

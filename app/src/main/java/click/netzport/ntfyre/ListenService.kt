@@ -130,7 +130,11 @@ class ListenService : Service() {
                 val connection = url.openConnection() as HttpURLConnection
                 connection.connectTimeout = 15_000
                 connection.readTimeout = 100_000 // server sends a keepalive every 45 s
-                Store.state.value.logins[server]?.let { connection.setRequestProperty("Authorization", it) }
+                Store.state.value.logins[server]?.let {
+                    // A redirect must not take the login to another host.
+                    connection.instanceFollowRedirects = false
+                    connection.setRequestProperty("Authorization", it)
+                }
                 connections[job] = connection
                 val code = connection.responseCode
                 // Dropped while connecting: it must not report itself as connected.
@@ -159,8 +163,11 @@ class ListenService : Service() {
                         ensureActive()
                         // Keepalives count too: they prove that the connection still works.
                         Watch.seen(this@ListenService, id, ack)
-                        if (ack) BackChannel.receive(this@ListenService, topic, JSONObject(line))
-                        else Alerts.receive(this@ListenService, topic, JSONObject(line))
+                        // One bad message must not make the connection start over and fetch it again, for ever.
+                        skipping({ android.util.Log.w("Ntfyre", "skipped a message of $job: ${it.message}") }) {
+                            if (ack) BackChannel.receive(this@ListenService, topic, JSONObject(line))
+                            else Alerts.receive(this@ListenService, topic, JSONObject(line))
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -181,6 +188,7 @@ class ListenService : Service() {
             val connection = URL("$server/v1/account").openConnection() as HttpURLConnection
             connection.connectTimeout = 10_000
             connection.readTimeout = 10_000
+            connection.instanceFollowRedirects = false
             connection.setRequestProperty("Authorization", header)
             val name = JSONObject(connection.inputStream.bufferedReader().readText()).getString("username")
             Store.update(this) { it.copy(accounts = it.accounts + (server to name)) }

@@ -43,6 +43,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The test messages of the maintenance page say that they come from Ntfyre, as they go to topics anybody may read.
+- A message that cannot be handled is skipped instead of making the connection fetch it again every second.
+- A stored state that cannot be read no longer crashes the app at every start: it is kept aside and the app starts anew.
+- The question to exempt the app from battery optimization is asked once, not at every start.
+- Acknowledgements that arrive for alerts that never come are kept in limited number only.
+- A login is never sent along a redirect to another host.
+- Nothing is written when a change leaves the state as it was.
 - The notification of an alert also finds closed and muted alerts, and marks the alert with a white
   edge that fades out after three seconds.
 - Links in Markdown show where they lead, in grey after the text, as anyone can write to a public topic.

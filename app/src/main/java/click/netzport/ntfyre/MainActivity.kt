@@ -64,6 +64,10 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("BatteryLife")
     private fun askForBattery() {
         if (getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) return
+        // Ask once; whoever declined has the health check to remind them.
+        val asked = getSharedPreferences("health", MODE_PRIVATE)
+        if (asked.getBoolean("askedBattery", false)) return
+        asked.edit().putBoolean("askedBattery", true).apply()
         startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
     }
 }

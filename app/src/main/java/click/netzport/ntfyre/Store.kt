@@ -141,8 +141,23 @@ object Store {
         loaded = true
         if (context.resources.getBoolean(R.bool.fast_timing)) Timing.current = Timing.FAST
         val raw = prefs(context).getString("state", null) ?: return
+        // A state that cannot be read must not make the app crash at every start: keep it aside and begin anew.
+        val read = runCatching { parse(raw) }
+        if (read.isFailure) {
+            android.util.Log.e("Ntfyre", "stored state unreadable: ${read.exceptionOrNull()?.message}")
+            prefs(context).edit().putString("state_unreadable", raw).remove("state").apply()
+            return
+        }
+        val (json, loadedState) = read.getOrThrow()
+        state.value = loadedState
+        // Logins saved by earlier versions were not encrypted yet: write them again.
+        val stored = json.optJSONObject("logins")
+        if (stored != null && stored.keys().asSequence().any { !Secret.isEncrypted(stored.getString(it)) }) update(context, force = true) { it }
+    }
+
+    private fun parse(raw: String): Pair<JSONObject, State> {
         val json = JSONObject(raw)
-        state.value = State(
+        val parsed = State(
             json.getJSONArray("topics").objects().map {
                 Topic(it.getString("server"), it.getString("name"), it.getInt("color"), it.getInt("symbol"), it.getLong("since"), it.optInt("tone"), it.optString("ackTopic"), it.optLong("ackSince"), it.optString("myName"), it.optString("ackServer"), it.optInt("beatEvery"), it.optLong("lastBeat"),
                     seen = it.optJSONObject("seen")?.let { o -> o.keys().asSequence().associateWith { id -> o.getLong(id) } }.orEmpty())
@@ -171,18 +186,18 @@ object Store {
             json.optJSONObject("homeWifi")?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } }.orEmpty(),
             json.optString("defaultServer"),
         ).copy(dateFormat = json.optInt("dateFormat")).normalized()
-        // Logins saved by earlier versions were not encrypted yet: write them again.
-        val stored = json.optJSONObject("logins")
-        if (stored != null && stored.keys().asSequence().any { !Secret.isEncrypted(stored.getString(it)) }) update(context) { it }
+        return json to parsed
     }
 
     @Synchronized
-    fun update(context: Context, change: (State) -> State) {
+    fun update(context: Context, force: Boolean = false, change: (State) -> State) {
         load(context)
         val next = change(state.value).normalized().let { s -> s.copy(
             alerts = s.alerts.limited(),
             history = s.history.filter { it.time > System.currentTimeMillis() - 30L * 86_400_000 }.takeLast(3000),
         ) }
+        // Nothing changed: no need to write everything again.
+        if (!force && next == state.value) return
         state.value = next
         val json = JSONObject()
             .put("logins", JSONObject(next.logins.mapValues { Secret.encrypt(it.value) }))
