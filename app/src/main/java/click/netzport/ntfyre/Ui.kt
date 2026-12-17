@@ -1,5 +1,6 @@
 package click.netzport.ntfyre
 
+import androidx.lifecycle.viewmodel.compose.viewModel
 import android.util.Base64
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
@@ -57,38 +58,20 @@ internal val tabs = listOf(
 fun App() {
     val context = LocalContext.current
     MaterialTheme(Scheme) {
-        val all by Store.state.collectAsStateWithLifecycle()
+        val model: HomeViewModel = viewModel()
+        val home by model.home.collectAsStateWithLifecycle()
         // The alerts, counts and signals know nothing of switched-off topics; the settings do.
-        val state = all.active()
-        val connected by ListenService.connected.collectAsStateWithLifecycle()
+        val (all, state, connected, refused, health, unsaid) = home
         var tab by remember { mutableIntStateOf(0) }
         // The pages of the settings, the last one on top; empty shows the alerts.
         var settings by rememberSaveable { mutableStateOf(listOf<Page>()) }
         var showStats by remember { mutableStateOf(false) }
         var signIn by remember { mutableStateOf<String?>(null) }
-        val errors by ListenService.errors.collectAsStateWithLifecycle()
-        val refused = state.topics.filter { errors[it.id] in listOf(401, 403) }.map { it.server }.distinct()
         // Ask for the login as soon as a server refuses, without the user having to look for it.
         LaunchedEffect(refused) { if (refused.isNotEmpty()) signIn = refused.first() }
         val wanted = tabs[tab].status
         val time = now()
-        val shown = state.alerts.filter { it.tab == wanted }.sortedWith(
-            // Open: waiting first, then being worked on, then muted in the order they come back.
-            compareBy<Alert> {
-                if (wanted == Status.DONE) 0 else when (it.status) { Status.WORKING -> 1; Status.MUTED -> 2; else -> 0 }
-            }
-                .thenBy { if (wanted == Status.OPEN && it.status == Status.MUTED) it.mutedUntil else 0L }
-                .thenByDescending { if (wanted == Status.OPEN) it.priority else 0 }
-                .thenByDescending { if (wanted == Status.DONE && it.closedAt > 0) it.closedAt else it.time },
-        )
-
-        val health by Watch.health.collectAsStateWithLifecycle()
-        // A refused login already has its own card with the button to sign in.
-        val problems = health.reasons.filter { it.cause != Cause.REFUSED }
-
-        // A sender with an alert of its own needs no second mention up here.
-        val alerted = state.alerts.filter { it.about.isNotEmpty() && it.status != Status.DONE }.map { it.about }
-        val unsaid = problems.filterNot { it.cause == Cause.SENDER_QUIET && alerted.containsAll(it.topics) }
+        val shown = shownAlerts(state.alerts, wanted)
 
         val listState = rememberLazyListState()
         // Items above the first alert: health card, flood card, login prompts, headline. Counted from
