@@ -292,7 +292,7 @@ fun heartbeatLine(topic: Topic): String? {
     if (!topic.enabled || topic.beatEvery == 0) return null
     val now = ticking()
     if (topic.lastBeat == 0L) return stringResource(R.string.heartbeat_none_received)
-    return stringResource(R.string.heartbeat_last, ago(topic.lastBeat), beatDue(topic.beatEvery * Timing.current.minute, topic.lastBeat, now))
+    return stringResource(R.string.heartbeat_last, ago(topic.lastBeat), beatDue(topic.beatEvery * Timing.current.minute, topic.lastBeat, now).text(LocalContext.current.resources))
 }
 
 /** Everything known about the heartbeat of [topic], one value per row, the countdowns running. */

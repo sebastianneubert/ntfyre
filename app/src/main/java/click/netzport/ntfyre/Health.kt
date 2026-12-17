@@ -258,12 +258,23 @@ fun senderQuiet(period: Long, lastBeat: Long, base: Long, now: Long, timing: Tim
     period > 0 && now - maxOf(lastBeat, base) > quietAfter(period, timing)
 
 /** The time until the next sign of life in a few words, rounded up to minutes or hours. */
-fun beatDue(period: Long, lastBeat: Long, now: Long): String {
+fun beatDue(period: Long, lastBeat: Long, now: Long): BeatDue {
     val minutes = (lastBeat + period - now + 59_999) / 60_000
     return when {
-        now >= lastBeat + period -> "overdue"
-        minutes < 60 -> "next in $minutes min"
-        else -> "next in ${(minutes + 59) / 60} h"
+        now >= lastBeat + period -> BeatDue(BeatDue.Kind.OVERDUE, 0)
+        minutes < 60 -> BeatDue(BeatDue.Kind.MINUTES, minutes)
+        else -> BeatDue(BeatDue.Kind.HOURS, (minutes + 59) / 60)
+    }
+}
+
+/** How [beatDue] says it: a kind and the number of minutes or hours that goes with it. */
+data class BeatDue(val kind: Kind, val amount: Long) {
+    enum class Kind { OVERDUE, MINUTES, HOURS }
+
+    fun text(resources: android.content.res.Resources): String = when (kind) {
+        Kind.OVERDUE -> resources.getString(R.string.due_overdue)
+        Kind.MINUTES -> resources.getString(R.string.due_next_min, amount.toInt())
+        Kind.HOURS -> resources.getString(R.string.due_next_h, amount.toInt())
     }
 }
 

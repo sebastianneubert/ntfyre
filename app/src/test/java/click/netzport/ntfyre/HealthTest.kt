@@ -139,10 +139,10 @@ class HealthTest {
 
     @Test fun theShortLineSaysWhenTheNextBeatIsDue() {
         val hour = 3_600_000L
-        assertEquals("next in 12 min", beatDue(15 * 60_000, 0, 3 * 60_000 + 1))
-        assertEquals("next in 1 min", beatDue(15 * 60_000, 0, 15 * 60_000 - 1))
-        assertEquals("overdue", beatDue(15 * 60_000, 0, 15 * 60_000))
-        assertEquals("next in 24 h", beatDue(24 * hour, 0, 1))
+        assertEquals(BeatDue(BeatDue.Kind.MINUTES, 12), beatDue(15 * 60_000, 0, 3 * 60_000 + 1))
+        assertEquals(BeatDue(BeatDue.Kind.MINUTES, 1), beatDue(15 * 60_000, 0, 15 * 60_000 - 1))
+        assertEquals(BeatDue(BeatDue.Kind.OVERDUE, 0), beatDue(15 * 60_000, 0, 15 * 60_000))
+        assertEquals(BeatDue(BeatDue.Kind.HOURS, 24), beatDue(24 * hour, 0, 1))
     }
 
     @Test fun onlyTheLowestPriorityIsASignOfLife() {

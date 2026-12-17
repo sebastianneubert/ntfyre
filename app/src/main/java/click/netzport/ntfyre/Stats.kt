@@ -46,11 +46,15 @@ fun now(): Long {
     return maxOf(time, System.currentTimeMillis())
 }
 
-private fun duration(millis: Long): String = when {
-    millis < 60_000 -> "<1 min"
-    millis < HOUR -> "${millis / 60_000} min"
-    millis < 2 * DAY -> "${millis / HOUR} h"
-    else -> "${millis / DAY} days"
+@Composable
+private fun duration(millis: Long): String {
+    val resources = androidx.compose.ui.platform.LocalContext.current.resources
+    return when {
+        millis < 60_000 -> resources.getString(R.string.dur_lt_min)
+        millis < HOUR -> resources.getString(R.string.time_min, (millis / 60_000).toInt())
+        millis < 2 * DAY -> resources.getString(R.string.dur_h, (millis / HOUR).toInt())
+        else -> resources.getString(R.string.dur_days, (millis / DAY).toInt())
+    }
 }
 
 @Composable

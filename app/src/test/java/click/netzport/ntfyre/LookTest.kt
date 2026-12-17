@@ -26,7 +26,7 @@ class LookTest {
     }
 
     @Test fun newTopicsStartWithTheNtfyreTone() {
-        assertEquals("Ntfyre", tones[DEFAULT_TONE].first)
+        assertEquals(R.string.tone_ntfyre, tones[DEFAULT_TONE].first)
     }
 
     @Test fun everyToneIsOfferedOnceAndTheOneOfTheAppFirst() {
