@@ -193,11 +193,14 @@ object Alerts {
         else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, intent)
     }
 
-    fun tomorrowMorning(): Long = Calendar.getInstance().apply {
+    fun tomorrowMorning(now: Long = Clock.now()): Long = Calendar.getInstance().apply {
+        timeInMillis = now
         // In the small hours "tomorrow morning" means this morning.
         if (get(Calendar.HOUR_OF_DAY) >= 5) add(Calendar.DAY_OF_YEAR, 1)
         set(Calendar.HOUR_OF_DAY, 8)
         set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
     }.timeInMillis
 
     private fun change(context: Context, key: String, to: (Alert) -> Alert) {
