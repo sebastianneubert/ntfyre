@@ -1,0 +1,48 @@
+package click.netzport.ntfyre
+
+import androidx.compose.ui.text.font.FontWeight
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class MarkdownTest {
+    @Test fun marksLeaveOnlyTheirText() {
+        assertEquals("fat and slanted and gone and code", stripMarkdown("**fat** and *slanted* and ~~gone~~ and `code`"))
+    }
+
+    @Test fun boldIsBold() {
+        val text = markdown("a **b** c")
+        assertEquals("a b c", text.text)
+        val span = text.spanStyles.single()
+        assertEquals(FontWeight.Bold, span.item.fontWeight)
+        assertEquals(2 to 3, span.start to span.end)
+    }
+
+    @Test fun listsHeadingsAndQuotesGetTheirOwnLooks() {
+        assertEquals("Disk\n• one\n• two\n  • nested\n1. first\n▎ said", stripMarkdown("# Disk\n- one\n* two\n  - nested\n1. first\n> said"))
+    }
+
+    @Test fun aCodeBlockKeepsItsMarksAndLosesItsFences() {
+        assertEquals("before\n**not bold**\nafter", stripMarkdown("before\n```\n**not bold**\n```\nafter"))
+    }
+
+    @Test fun aLinkShowsItsLabelAndOnlyWebLinksCount() {
+        assertEquals("see docs", stripMarkdown("see [docs](https://example.org/a)"))
+        assertEquals("[x](javascript:alert(1))", stripMarkdown("[x](javascript:alert(1))"))
+    }
+
+    @Test fun plainTextAndUnmatchedMarksStayAsTheyAre() {
+        assertEquals("2 * 3 = 6 and snake_case_name", stripMarkdown("2 * 3 = 6 and snake_case_name"))
+        assertEquals("a ** b", stripMarkdown("a ** b"))
+        assertEquals("*not italic*", stripMarkdown("\\*not italic\\*"))
+    }
+
+    @Test fun theNotificationShowsNoMarkdown() {
+        val alert = Alert("k", "t", "Disk", "**92 %** full", 3, 0, 1, Status.OPEN, 0, "x", markdown = true)
+        // Its own title is enough.
+        assertEquals("", Notifier.notificationText(alert, "disk-topic"))
+        // Without one, the title is the name of the topic, and the text goes in without marks.
+        assertEquals("92 % full", Notifier.notificationText(alert.copy(title = "disk-topic"), "disk-topic"))
+        // Plain messages are untouched.
+        assertEquals("**92 %** full", Notifier.notificationText(alert.copy(markdown = false), "disk-topic"))
+    }
+}

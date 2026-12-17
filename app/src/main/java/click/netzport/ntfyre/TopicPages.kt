@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -13,14 +14,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -93,24 +98,18 @@ fun TopicOverview(
     val errors by ListenService.errors.collectAsState()
     var naming by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf(false) }
-    var renaming by rememberSaveable { mutableStateOf(false) }
     var moving by rememberSaveable { mutableStateOf(false) }
     Group("Channel") {
-        Entry(
-            "Display name", topic.label.ifEmpty { "Same as the topic" }, leading = { Badge(topic) },
-        ) { renaming = true }
+        Entry("Name, color and icon", if (topic.label.isEmpty()) topic.name else "${topic.label} · ${topic.name}", leading = { Badge(topic) }) { onOpen(Screen.LOOK) }
         Entry(
             "Server and topic", "${hostOf(topic.server)}/${topic.name} · ${connection(topic, connected)}",
             R.drawable.sym_dns,
             trailing = signInButton(errors[topic.id]) { onSignIn(topic.server) },
         ) { moving = true }
-    }
-    if (renaming) Rename(topic, onDismiss = { renaming = false }) { onChange(topic.copy(label = it)) }
-    if (moving) Move(topic, state, onDismiss = { moving = false }, onMove = onMove)
-    Group("Look and sound") {
-        Entry("Color and icon", icon = icons.pick(topic.symbol), color = Color(palette.pick(topic.color))) { onOpen(Screen.LOOK) }
         Entry("Alarm tone", "${tones.pick(topic.tone).first} · priority 5", R.drawable.sym_notifications_active) { onOpen(Screen.TONE) }
+        Entry("Your name in this topic", state.userName(topic), R.drawable.sym_front_hand) { naming = true }
     }
+    if (moving) Move(topic, state, onDismiss = { moving = false }, onMove = onMove)
     Group("Delivery") {
         Entry(
             "Response channel",
@@ -138,9 +137,6 @@ fun TopicOverview(
             modifier = Modifier.alpha(if (possible) 1f else 0.5f),
             onClick = if (possible) ({ onOpen(Screen.WIFI) }) else null,
         )
-    }
-    Group("Identity") {
-        Entry("Your name in this topic", state.userName(topic), R.drawable.sym_front_hand) { naming = true }
     }
     Group {
         Entry("Remove topic", titleColor = MaterialTheme.colorScheme.error) { removing = true }
@@ -172,29 +168,6 @@ fun TopicOverview(
         action = "Remove",
         onDismiss = { removing = false },
         onConfirm = onRemove,
-    )
-}
-
-@Composable
-private fun Rename(topic: Topic, onDismiss: () -> Unit, onSave: (String) -> Unit) {
-    var label by rememberSaveable { mutableStateOf(topic.label) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Display name") },
-        text = {
-            OutlinedTextField(
-                label, { label = it.take(40) }, singleLine = true,
-                placeholder = { Text(topic.name) },
-                supportingText = { Text("Only on this phone. Empty shows the topic.") },
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                onDismiss()
-                onSave(label.trim())
-            }) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 
@@ -251,40 +224,88 @@ private fun Move(topic: Topic, state: State, onDismiss: () -> Unit, onMove: (Str
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Look(topic: Topic, onChange: (Topic) -> Unit) {
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(96.dp).clip(CircleShape).background(Color(palette.pick(topic.color))), contentAlignment = Alignment.Center) {
-            Icon(painterResource(icons.pick(topic.symbol)), null, Modifier.size(48.dp), tint = Color.White)
+    // A preview that looks like an alert card of this topic.
+    val color = Color(palette.pick(topic.color))
+    val shape = RoundedCornerShape(24.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape)
+            .background(Panel)
+            .background(Brush.linearGradient(listOf(
+                color.copy(alpha = 0.4f),
+                lerp(color, Color.Black, 0.65f).copy(alpha = 0.65f),
+                lerp(color, Color.Black, 0.75f).copy(alpha = 0.6f),
+            )))
+            .background(color.copy(alpha = 0.2f))
+            .border(1.dp, color.copy(alpha = 0.5f), shape)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(Modifier.size(52.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icons.pick(topic.symbol)), null, Modifier.size(28.dp), tint = lerp(color, Color.Black, 0.25f))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(topic.shownName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // With a name of your own, the topic it stands for stays in view.
+            Text(
+                if (topic.label.isEmpty()) hostOf(topic.server) else "${hostOf(topic.server)}/${topic.name}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.72f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
+    // Saved as typed, minus the blanks around it; the field keeps what is being typed.
+    var label by rememberSaveable { mutableStateOf(topic.label) }
+    OutlinedTextField(
+        label, { label = it.take(40); onChange(topic.copy(label = label.trim())) }, singleLine = true,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        label = { Text("Name") },
+        placeholder = { Text(topic.name) },
+        supportingText = { Text("Only on this phone. Empty shows the topic.") },
+    )
     Group("Color") {
-        FlowRow(
-            Modifier.fillMaxWidth().background(Panel).padding(horizontal = 16.dp, vertical = 8.dp),
-            maxItemsInEachRow = 5,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            rainbow.forEach { index ->
-                val selected = index == topic.color.mod(palette.size)
-                // The circle is small, the area to tap is not.
-                Box(
-                    Modifier.size(48.dp).clip(CircleShape)
-                        .selectable(selected, role = Role.RadioButton) { onChange(topic.copy(color = index)) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        Modifier.size(32.dp).clip(CircleShape).background(Color(palette[index]))
-                            .border(if (selected) 3.dp else 0.dp, if (selected) Scheme.onSurface else Color.Transparent, CircleShape),
-                    )
+        Column(Modifier.fillMaxWidth().background(Panel).padding(horizontal = 16.dp, vertical = 8.dp)) {
+            // One row per color, light to dark.
+            shades.forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    row.forEach { index ->
+                        val selected = index == topic.color.mod(palette.size)
+                        // The circle is small, the area to tap is not.
+                        Box(
+                            Modifier.size(48.dp).clip(CircleShape)
+                                .selectable(selected, role = Role.RadioButton) { onChange(topic.copy(color = index)) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                Modifier.size(32.dp).clip(CircleShape).background(Color(palette[index]))
+                                    .border(if (selected) 3.dp else 0.dp, if (selected) Scheme.onSurface else Color.Transparent, CircleShape),
+                            )
+                        }
+                    }
                 }
             }
         }
     }
     Group("Icon") {
-        FlowRow(Modifier.fillMaxWidth().background(Panel).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            iconOrder.forEach { index ->
-                val icon = icons[index]
-                val selected = index == topic.symbol.mod(icons.size)
-                FilledIconToggleButton(checked = selected, onCheckedChange = { onChange(topic.copy(symbol = index)) }) {
-                    Icon(painterResource(icon), null)
+        // As many to a row as fit, spread so that the margins left and right are the same.
+        BoxWithConstraints(Modifier.fillMaxWidth().background(Panel).padding(12.dp)) {
+            val columns = (maxWidth / 48.dp).toInt().coerceAtLeast(1)
+            Column {
+                iconOrder.chunked(columns).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        row.forEach { index ->
+                            val selected = index == topic.symbol.mod(icons.size)
+                            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                                FilledIconToggleButton(checked = selected, onCheckedChange = { onChange(topic.copy(symbol = index)) }) {
+                                    Icon(painterResource(icons[index]), null)
+                                }
+                            }
+                        }
+                        // The last row keeps the places of the missing icons.
+                        repeat(columns - row.size) { Spacer(Modifier.size(48.dp)) }
+                    }
                 }
             }
         }

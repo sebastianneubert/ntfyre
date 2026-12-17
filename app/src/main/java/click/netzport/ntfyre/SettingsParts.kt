@@ -55,7 +55,7 @@ fun Entry(
         leadingContent = leading ?: icon?.let {
             {
                 Box(Modifier.size(44.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
-                    Icon(painterResource(it), null, tint = Color.White)
+                    Icon(painterResource(it), null, tint = onColor(color))
                 }
             }
         },

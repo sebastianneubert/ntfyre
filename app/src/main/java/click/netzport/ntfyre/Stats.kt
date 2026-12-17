@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -14,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -27,6 +29,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private const val MAX_TOPICS_SHOWN = 5
 private const val HOUR = 3_600_000L
 private const val DAY = 24 * HOUR
 
@@ -106,20 +109,38 @@ fun Statistics(history: List<Event>, topics: List<Topic>, alerts: List<Alert>) {
             Tile("Urgent, 7 days", history.count { time - it.time < 7 * DAY && it.priority >= 4 }, Modifier.weight(1f))
         }
         ResponseTimes(alerts.filter { !it.uncounted && time - it.openedAt < 7 * DAY && it.topicId != OWN_TOPIC }, canAck = topics.any { it.ackTopic.isNotEmpty() })
-        Activity(history, time)
+        Activity(history, topics, time)
+        // Per topic, how many alerts of each priority in the last 7 days.
         val perTopic = topics.map { topic ->
-            topic to history.count { it.topicId == topic.id && time - it.time < 7 * DAY }
-        }.filter { it.second > 0 }.sortedByDescending { it.second }
+            val levels = IntArray(5)
+            history.filter { it.topicId == topic.id && time - it.time < 7 * DAY }.forEach { levels[it.priority.coerceIn(1, 5) - 1]++ }
+            Triple(topic, levels, levels.sum())
+        }.filter { it.third > 0 }.sortedByDescending { it.third }
         if (perTopic.isNotEmpty()) Panel(Modifier.fillMaxWidth()) {
             Text("Topics, 7 days", fontWeight = FontWeight.SemiBold)
-            perTopic.forEach { (topic, count) ->
+            // The shades of a topic's color, from urgent to min.
+            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (level in 4 downTo 0) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(Color.White.copy(alpha = priorityShades[level])))
+                    Text(priorityNames[level], style = MaterialTheme.typography.labelSmall, color = Muted)
+                }
+            }
+            perTopic.forEach { (topic, levels, count) ->
                 Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(topic.shownName, Modifier.width(96.dp), maxLines = 1, color = Muted)
                     Box(Modifier.weight(1f)) {
-                        Box(
-                            Modifier.fillMaxWidth(count.toFloat() / perTopic.first().second).height(10.dp)
-                                .clip(RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp)).background(Accent),
-                        )
+                        Row(
+                            Modifier.fillMaxWidth(count.toFloat() / perTopic.first().third).height(10.dp)
+                                .clip(RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp)),
+                        ) {
+                            // Stacked by priority, in shades of the topic color as on the cards: the most urgent first.
+                            for (level in 4 downTo 0) {
+                                if (levels[level] > 0) Box(
+                                    Modifier.fillMaxHeight().weight(levels[level].toFloat())
+                                        .background(Color(palette.pick(topic.color)).copy(alpha = priorityShades[level])),
+                                )
+                            }
+                        }
                     }
                     Text("$count", Modifier.padding(start = 12.dp))
                 }
@@ -231,16 +252,28 @@ private fun Tile(label: String, value: Int, modifier: Modifier) {
 
 /** Alerts over time: one series, so one color and no legend. Tap a bar for its value. */
 @Composable
-private fun Activity(history: List<Event>, time: Long) {
+@OptIn(ExperimentalLayoutApi::class)
+private fun Activity(history: List<Event>, topics: List<Topic>, time: Long) {
     var week by remember { mutableStateOf(false) }
     var picked by remember(week) { mutableStateOf<Int?>(null) }
     val slots = if (week) 7 else 24
     val width = if (week) DAY else HOUR
-    val counts = IntArray(slots)
+    // Per slot, how many alerts of each topic; the last column collects the others.
+    val columns = topics.size + 1
+    val perTopic = Array(slots) { IntArray(columns) }
     history.forEach {
         val age = (time - it.time).coerceAtLeast(0) / width
-        if (age < slots) counts[slots - 1 - age.toInt()]++
+        if (age < slots) perTopic[slots - 1 - age.toInt()][topics.indexOfFirst { t -> t.id == it.topicId }.let { i -> if (i < 0) topics.size else i }]++
     }
+    // With many topics only the busiest get a color; the rest, and topics that are gone, are "Others".
+    val busiest = (0 until topics.size).sortedByDescending { column -> perTopic.sumOf { it[column] } }
+        .filter { column -> perTopic.sumOf { it[column] } > 0 }.take(MAX_TOPICS_SHOWN)
+    perTopic.forEach { slot ->
+        for (column in 0 until topics.size) if (column !in busiest) { slot[topics.size] += slot[column]; slot[column] = 0 }
+    }
+    fun tint(column: Int) = if (column < topics.size) Color(palette.pick(topics[column].color)) else Accent
+    fun label(column: Int) = if (column < topics.size) topics[column].shownName else "Others"
+    val counts = IntArray(slots) { perTopic[it].sum() }
     val max = counts.max().coerceAtLeast(1)
     val format = SimpleDateFormat(if (week) "EEE d" else "HH:mm", Locale.US)
     fun start(index: Int) = format.format(Date(time - (slots - index) * width))
@@ -252,21 +285,39 @@ private fun Activity(history: List<Event>, time: Long) {
             FilterChip(selected = week, onClick = { week = true }, label = { Text("7 days") })
         }
         Text(
-            picked?.let { "${counts[it]} alerts from ${start(it)}" } ?: "Peak: ${counts.max()} per ${if (week) "day" else "hour"}",
+            picked?.let { index ->
+                "${counts[index]} alerts from ${start(index)}" +
+                    (0 until columns).filter { perTopic[index][it] > 0 }.joinToString("") { " · ${perTopic[index][it]} ${label(it)}" }
+            } ?: "Peak: ${counts.max()} per ${if (week) "day" else "hour"}",
             style = MaterialTheme.typography.labelMedium,
             color = Muted,
         )
         Row(Modifier.fillMaxWidth().height(96.dp).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             counts.forEachIndexed { index, count ->
                 Box(
-                    Modifier.weight(1f).fillMaxHeight().clickable { picked = index },
+                    // A second tap on the same bar lets go of it.
+                    Modifier.weight(1f).fillMaxHeight().clickable { picked = if (picked == index) null else index },
                     contentAlignment = Alignment.BottomCenter,
                 ) {
-                    if (count > 0) Box(
+                    // The bar is stacked by topic, in the colors of the topics.
+                    if (count > 0) Column(
                         Modifier.fillMaxWidth().fillMaxHeight(count.toFloat() / max)
                             .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                            .background(if (picked == index) Color.White else Accent),
-                    )
+                            .alpha(if (picked == null || picked == index) 1f else 0.35f),
+                    ) {
+                        for (column in 0 until columns) {
+                            if (perTopic[index][column] > 0) Box(Modifier.fillMaxWidth().weight(perTopic[index][column].toFloat()).background(tint(column)))
+                        }
+                    }
+                }
+            }
+        }
+        // Who is in the chart.
+        FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            (0 until columns).filter { column -> perTopic.any { it[column] > 0 } }.forEach { column ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(tint(column)))
+                    Text(label(column), style = MaterialTheme.typography.labelSmall, color = Muted, maxLines = 1)
                 }
             }
         }

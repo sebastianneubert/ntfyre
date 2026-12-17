@@ -17,21 +17,30 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import kotlin.math.abs
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -108,6 +117,27 @@ fun App() {
             delay(6_000)
             if (MainActivity.focus.value == key) MainActivity.focus.value = null
         }
+        // Swiping between the tabs: the list follows the finger, and the dock with it. Cards in the
+        // open list swipe on their own, so there only an empty list changes the tab.
+        val slide = remember { Animatable(0f) }
+        var width by remember { mutableIntStateOf(1) }
+        var entering by remember { mutableStateOf(false) }
+        val swipeTabs = tab == 1 || shown.isEmpty()
+        val scope = rememberCoroutineScope()
+        val settle: () -> Unit = {
+            scope.launch {
+                val from = slide.value
+                if (abs(from) > width * 0.25f) {
+                    val direction = if (from < 0) -1f else 1f
+                    slide.animateTo(direction * width, tween(150))
+                    entering = true
+                    tab = if (tab == 0) 1 else 0
+                    slide.snapTo(-direction * width)
+                    slide.animateTo(0f, tween(220))
+                    entering = false
+                } else slide.animateTo(0f, tween(150))
+            }
+        }
         val openTopics = { settings = listOf(Page(Screen.MENU), Page(Screen.TOPICS)) }
         // The page of one topic, on top of the list; without one, just the list.
         val openTopic = { id: String? ->
@@ -123,7 +153,24 @@ fun App() {
                     Header(state.topics.size, all.topics.size, connected.size, health, onStats = { showStats = true }, onSettings = { settings = listOf(Page(Screen.MENU)) })
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize()
+                            .onSizeChanged { width = it.width.coerceAtLeast(1) }
+                            .pointerInput(tab, swipeTabs) {
+                                if (!swipeTabs) return@pointerInput
+                                detectHorizontalDragGestures(
+                                    onDragEnd = { settle() },
+                                    onDragCancel = { settle() },
+                                ) { _, amount ->
+                                    // Towards the other tab only: left from open, right from closed.
+                                    val next = if (tab == 0) (slide.value + amount).coerceIn(-width.toFloat(), 0f)
+                                    else (slide.value + amount).coerceIn(0f, width.toFloat())
+                                    scope.launch { slide.snapTo(next) }
+                                }
+                            }
+                            .graphicsLayer {
+                                translationX = slide.value
+                                alpha = 1f - 0.6f * (abs(slide.value) / width).coerceIn(0f, 1f)
+                            },
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 130.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -171,7 +218,7 @@ fun App() {
                 }
                 Column(Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (wanted == Status.OPEN) JumpBar(shown, listState, above)
-                    Dock(tab, state.alerts, Modifier) { tab = it }
+                    Dock(tab, if (entering) tab.toFloat() else tab - slide.value / width, state.alerts, Modifier) { tab = it }
                 }
             }
         }
@@ -314,18 +361,19 @@ private fun HealthCard(reasons: List<Reason>, onFix: (Reason) -> Unit) {
 
 /** Floating pill navigation. */
 @Composable
-private fun Dock(selected: Int, alerts: List<Alert>, modifier: Modifier, onSelect: (Int) -> Unit) {
+private fun Dock(selected: Int, position: Float, alerts: List<Alert>, modifier: Modifier, onSelect: (Int) -> Unit) {
     Row(
         modifier.navigationBarsPadding().padding(horizontal = 32.dp, vertical = 12.dp).fillMaxWidth()
             .clip(CircleShape).background(Panel).border(1.dp, Line, CircleShape).padding(6.dp),
     ) {
         tabs.forEachIndexed { index, tab ->
-            val active = index == selected
+            // How much of the tab is lit: it moves along with a swipe between the tabs.
+            val lit = (1f - abs(position - index)).coerceIn(0f, 1f)
             val count = if (tab.status == Status.DONE) 0 else alerts.count { it.tab == tab.status }
             Column(
                 Modifier.weight(1f).clip(CircleShape)
-                    .background(if (active) Scheme.primaryContainer else Color.Transparent)
-                    .border(1.dp, if (active) Accent.copy(alpha = 0.7f) else Color.Transparent, CircleShape)
+                    .background(Scheme.primaryContainer.copy(alpha = lit))
+                    .border(1.dp, Accent.copy(alpha = 0.7f * lit), CircleShape)
                     .clickable { onSelect(index) }.padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -473,6 +521,8 @@ private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = n
     val context = LocalContext.current
     var expanded by remember { mutableStateOf(onCollapse != null) }
     LaunchedEffect(focused) { if (focused) expanded = true }
+    val ring = rememberRing(focused)
+    val ringing = alert.key in Siren.ringing.collectAsState().value
     var menu by remember { mutableStateOf(false) }
     val color = Color(palette.pick(topic?.color ?: 0))
     val shape = RoundedCornerShape(24.dp)
@@ -482,18 +532,32 @@ private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = n
     val ack = ackLabel(alert, topic)
     val state by Store.state.collectAsState()
     val time = if (snoozed) ticking() else now()
-    val strength = if (snoozed) 0.08f else if (quiet) 0.22f else if (working) 0.35f else 0.6f
-    val faded = Modifier.alpha(if (snoozed) 0.5f else 1f)
+    // The higher the priority, the stronger the tint and the brighter the accent edge; 5 also glows.
+    val level = alert.priority.coerceIn(1, 5) - 1
+    val urgent = !quiet && !working && level == 4
+    val ranked = !quiet && !working
+    val strength = if (snoozed) 0.08f else if (quiet) 0.22f else if (working) 0.35f else listOf(0.05f, 0.15f, 0.3f, 0.4f, 0.5f)[level]
+    // The color of the topic floods the whole card: nearly none at 1, bright at 5.
+    val flood = if (ranked) listOf(0f, 0.07f, 0.2f, 0.4f, 0.7f)[level] else 0f
+    val edge = if (ranked) color.copy(alpha = listOf(0.1f, 0.25f, 0.5f, 0.8f, 1f)[level]) else Line
+    // Dark shades of the topic's own color, so that a red topic does not turn blue.
+    val deep = if (ranked) listOf(lerp(color, Color.Black, 0.65f), lerp(color, Color.Black, 0.75f)) else listOf(Color(0xFF1C2A55), Color(0xFF123A40))
+    val faded = Modifier.alpha(if (snoozed) 0.5f else if (ranked) listOf(0.7f, 0.85f, 1f, 1f, 1f)[level] else 1f)
     Column(
-        Modifier.fillMaxWidth().clip(shape)
+        Modifier.fillMaxWidth()
+            .then(if (urgent) Modifier.shadow(14.dp, shape, ambientColor = color, spotColor = color) else Modifier)
+            .clip(shape)
             .background(Panel)
-            .background(Brush.linearGradient(listOf(color.copy(alpha = strength), Color(0xFF1C2A55).copy(alpha = strength + 0.25f), Color(0xFF123A40).copy(alpha = strength + 0.2f))))
+            .background(Brush.linearGradient(listOf(color.copy(alpha = strength), deep[0].copy(alpha = strength + 0.25f), deep[1].copy(alpha = strength + 0.2f))))
+            .background(color.copy(alpha = flood))
             .border(
-                if (focused) 3.dp else 1.dp,
-                if (focused) Accent else if (working) InProgress.copy(alpha = 0.8f) else if (alert.priority == 5 && !quiet) color else Line,
+                if (ranked) listOf(1, 1, 1, 2, 3)[level].dp else 1.dp,
+                if (working) InProgress.copy(alpha = 0.8f) else edge,
                 shape,
             )
-            .clickable { if (onCollapse != null) onCollapse() else expanded = !expanded }
+            .then(if (ring > 0f) Modifier.border(3.dp, Color.White.copy(alpha = ring), shape) else Modifier)
+            // While the siren rings for this alert, a tap on the card stops it, without muting the alert.
+            .clickable { if (ringing) Siren.stop(alert.key) else if (onCollapse != null) onCollapse() else expanded = !expanded }
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -502,17 +566,17 @@ private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = n
                 Icon(painterResource(alert.icon(topic)), null, Modifier.size(28.dp), tint = lerp(color, Color.Black, 0.25f))
             }
             Column(faded.weight(1f)) {
+                PriorityAge(alert.priority, ago(alert.time))
                 Text(alert.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Text(
                     listOfNotNull(
-                        topic?.shownName, ago(alert.time),
+                        topic?.shownName,
                         "${alert.count}×".takeIf { alert.count > 1 },
                         "reopened".takeIf { alert.reopened && alert.status != Status.DONE },
                         "muted forever".takeIf { alert.status == Status.MUTED && !snoozed },
                     "muted".takeIf { snoozed },
                     "released by ${alert.releasedBy}".takeIf { alert.releasedBy.isNotEmpty() && alert.status == Status.OPEN },
                     "taken over from ${alert.takenFrom}".takeIf { alert.takenFrom.isNotEmpty() },
-                    "urgent".takeIf { alert.priority >= 4 },
                     ).joinToString(" • "),
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.72f),
@@ -544,7 +608,7 @@ private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = n
             Text("The others do not know yet. Still trying to send.", style = MaterialTheme.typography.bodyMedium)
         }
         if (alert.message.isNotEmpty() && (!snoozed || expanded)) Text(
-            alert.message,
+            if (alert.markdown) markdown(alert.message) else AnnotatedString(alert.message),
             maxLines = if (expanded) Int.MAX_VALUE else 3,
             overflow = TextOverflow.Ellipsis,
             color = Color.White.copy(alpha = 0.9f),
@@ -578,6 +642,38 @@ private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = n
     }
 }
 
+/** The white edge of a card asked for by a notification: it fades in over 1 s, holds for 1 s and fades out over 1 s. */
+@Composable
+private fun rememberRing(focused: Boolean): Float {
+    val ring = remember { Animatable(0f) }
+    LaunchedEffect(focused) {
+        if (!focused) return@LaunchedEffect
+        ring.animateTo(1f, tween(1_000))
+        delay(1_000)
+        ring.animateTo(0f, tween(1_000))
+    }
+    return ring.value
+}
+
+/** One small line, right-aligned above the title: the priority as five dots and its name, then the age. */
+@Composable
+private fun PriorityAge(priority: Int, age: String) {
+    val level = priority.coerceIn(1, 5)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
+        repeat(5) {
+            Box(Modifier.padding(end = 2.dp).size(5.dp).clip(CircleShape).background(Color.White.copy(alpha = if (it < level) 0.95f else 0.22f)))
+        }
+        Text(
+            listOf("Min", "Low", "Normal", "High", "Urgent")[level - 1] + " · " + age,
+            Modifier.padding(start = 4.dp),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (level >= 4) FontWeight.Bold else FontWeight.Normal,
+            color = Color.White.copy(alpha = 0.8f),
+            maxLines = 1,
+        )
+    }
+}
+
 /** A closed alert: just the headline, its history on tap. */
 @Composable
 private fun ClosedRow(alert: Alert, topic: Topic?, focused: Boolean = false) {
@@ -585,13 +681,14 @@ private fun ClosedRow(alert: Alert, topic: Topic?, focused: Boolean = false) {
     var expanded by rememberSaveable(alert.key) { mutableStateOf(false) }
     // Asked for by a notification: open up and stand out.
     LaunchedEffect(focused) { if (focused) expanded = true }
+    val ring = rememberRing(focused)
     var menu by remember { mutableStateOf(false) }
     val forever = alert.status == Status.MUTED
     val color = Color(palette.pick(topic?.color ?: 0))
     now() // Recompose now and then, so that "5 min ago" stays true.
     val shape = RoundedCornerShape(24.dp)
     Panel(
-        Modifier.fillMaxWidth().then(if (focused) Modifier.border(3.dp, Accent, shape) else Modifier)
+        Modifier.fillMaxWidth().then(if (ring > 0f) Modifier.border(3.dp, Color.White.copy(alpha = ring), shape) else Modifier)
             .clip(shape).clickable { expanded = !expanded },
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -606,7 +703,7 @@ private fun ClosedRow(alert: Alert, topic: Topic?, focused: Boolean = false) {
             )
         }
         if (expanded) Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (alert.message.isNotEmpty()) Text(alert.message, color = Muted)
+            if (alert.message.isNotEmpty()) Text(if (alert.markdown) markdown(alert.message) else AnnotatedString(alert.message), color = Muted)
             Detail("Topic", topic?.shownName ?: "removed")
             Detail("Alerted", moment(alert.openedAt))
             // Alerts closed before this was recorded have no closing time.
@@ -728,10 +825,11 @@ private fun Pill(label: String, primary: Boolean = false, icon: Int? = null, onC
 
 @Composable
 fun Badge(topic: Topic?, modifier: Modifier = Modifier) {
+    val color = Color(palette.pick(topic?.color ?: 0))
     Box(
-        modifier.size(44.dp).clip(CircleShape).background(Color(palette.pick(topic?.color ?: 0))),
+        modifier.size(44.dp).clip(CircleShape).background(color),
         contentAlignment = Alignment.Center,
-    ) { Icon(painterResource(icons.pick(topic?.symbol ?: 0)), null, tint = Color.White) }
+    ) { Icon(painterResource(icons.pick(topic?.symbol ?: 0)), null, tint = onColor(color)) }
 }
 
 /** Access token, or user name and password. Stored in the app's private storage. */

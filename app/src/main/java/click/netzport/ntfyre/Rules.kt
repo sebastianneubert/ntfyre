@@ -157,6 +157,8 @@ data class Message(
     val title: String,
     val text: String,
     val priority: Int,
+    /** The sender wrote the text in Markdown. */
+    val markdown: Boolean = false,
 )
 
 /** [ring] is the alert to announce, if any; [silent] if flood protection takes its sound. */
@@ -249,6 +251,7 @@ fun State.received(topicId: String, message: Message, now: Long): Received {
         releasedBy = if (reopened || status == Status.WORKING) "" else old?.releasedBy.orEmpty(),
         mine = status == Status.WORKING && old?.mine == true,
         uncounted = !reopened && old?.uncounted == true,
+        markdown = message.markdown,
     )
     val next = copy(
         alerts = others + alert,
