@@ -56,6 +56,11 @@ class ServerTest {
         }
     }
 
+    @Test fun testMessagesSaySheComeFromNtfyre() {
+        // They go to topics that anybody may read.
+        assertTrue(testMessages.all { "Ntfyre" in it.title && "Ntfyre" in it.text })
+    }
+
     @Test fun testMessagesRaiseNoSiren() {
         assertEquals(listOf(2, 3, 4), testMessages.map { it.priority })
     }

@@ -14,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap
 object BackChannel {
     /** Acknowledgements that arrived before their alert: the two streams are independent. */
     private val early = ConcurrentHashMap<String, Pair<JSONObject, Long>>()
+    private const val EARLY_LIMIT = 200
 
     fun ack(context: Context, topic: Topic, alert: Alert, by: String, at: Long) = publish(context, "ack", topic, alert, by, at)
 
@@ -66,7 +67,11 @@ object BackChannel {
         connection.doOutput = true
         connection.setRequestProperty("Priority", "1")
         headers.forEach(connection::setRequestProperty)
-        Store.state.value.logins[server]?.let { connection.setRequestProperty("Authorization", it) }
+        Store.state.value.logins[server]?.let {
+            // A redirect must not take the login to another host.
+            connection.instanceFollowRedirects = false
+            connection.setRequestProperty("Authorization", it)
+        }
         connection.outputStream.use { it.write(body.toByteArray()) }
         connection.responseCode
     }.getOrNull()
@@ -86,6 +91,8 @@ object BackChannel {
         if (message == null || message.optString("ntfyre") !in listOf("ack", "release")) return
         val incident = message.optString("incident")
         early["${topic.id}#$incident"] = message to time
+        // Acknowledgements of alerts that never come would pile up: keep the newest ones.
+        if (early.size > EARLY_LIMIT) early.entries.sortedBy { it.value.second }.take(early.size - EARLY_LIMIT).forEach { early.remove(it.key) }
         Store.state.value.alerts.find { it.topicId == topic.id && incident(topic, it.key) == incident }
             ?.let { apply(context, it.key) }
     }

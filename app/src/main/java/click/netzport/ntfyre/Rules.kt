@@ -417,11 +417,14 @@ fun accessCommand(account: String?, topic: String) =
 
 data class TestMessage(val title: String, val priority: Int, val text: String)
 
-/** Quiet, normal and urgent. Never priority 5: a button must not set off sirens on other phones. */
+/**
+ * Quiet, normal and urgent. Never priority 5: a button must not set off sirens on other phones.
+ * Public topics are readable by anyone, so every message says where it comes from.
+ */
 val testMessages = listOf(
-    TestMessage("Test: quiet", 2, "Priority 2, nothing to hear."),
-    TestMessage("Test: normal", 3, "Priority 3, a notification."),
-    TestMessage("Test: urgent", 4, "Priority 4, a notification with sound."),
+    TestMessage("Ntfyre test: quiet", 2, "Sent from Ntfyre. Priority 2, nothing to hear."),
+    TestMessage("Ntfyre test: normal", 3, "Sent from Ntfyre. Priority 3, a notification."),
+    TestMessage("Ntfyre test: urgent", 4, "Sent from Ntfyre. Priority 4, a notification with sound."),
 )
 
 /** A sign of life sent at [time]. One that is not newer than the last changes nothing. */
