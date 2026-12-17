@@ -27,6 +27,7 @@ android {
         targetSdk 36
         versionCode Math.max(1, major * 1_000_000 + minor * 1_000 + patch)
         versionName appVersion
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
         if (keystore && keystorePassword) {
@@ -74,4 +75,8 @@ dependencies {
     implementation libs.lifecycle.runtime.compose
     implementation libs.lifecycle.viewmodel.compose
     testImplementation libs.junit
+    // The JSON classes of Android are only stubs in unit tests.
+    testImplementation libs.org.json
+    androidTestImplementation libs.test.runner
+    androidTestImplementation libs.test.ext.junit
 }

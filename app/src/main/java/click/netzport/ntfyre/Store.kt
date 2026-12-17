@@ -3,8 +3,6 @@ package click.netzport.ntfyre
 import android.content.Context
 import android.util.Base64
 import kotlinx.coroutines.flow.MutableStateFlow
-import org.json.JSONArray
-import org.json.JSONObject
 
 enum class Status { OPEN, WORKING, DONE, MUTED }
 
@@ -130,106 +128,100 @@ data class State(
     }
 }
 
-/** Single source of truth, persisted as JSON in SharedPreferences. */
+/** Single source of truth: the state lives here in memory and is kept in a [StateStorage], row by row. */
 object Store {
     val state = MutableStateFlow(State())
     private var loaded = false
+
+    /** Where problems with the stored state are reported; tests put something else here, as Android's log is not there. */
+    internal var report: (String) -> Unit = { android.util.Log.e("Ntfyre", it) }
+
+    /** Where the state is kept; set before the first [load] to use another place, as tests do. */
+    var storage: StateStorage? = null
 
     @Synchronized
     fun load(context: Context) {
         if (loaded) return
         loaded = true
         if (context.resources.getBoolean(R.bool.fast_timing)) Timing.current = Timing.FAST
-        val raw = prefs(context).getString("state", null) ?: return
-        // A state that cannot be read must not make the app crash at every start: keep it aside and begin anew.
-        val read = runCatching { parse(raw) }
-        if (read.isFailure) {
-            android.util.Log.e("Ntfyre", "stored state unreadable: ${read.exceptionOrNull()?.message}")
-            prefs(context).edit().putString("state_unreadable", raw).remove("state").apply()
-            return
+        val app = context.applicationContext
+        val prefs = prefs(app)
+        // A database that cannot be opened must not make the app crash at every start: it runs without one.
+        val kept = storage ?: runCatching { SqliteStorage(app) }.onFailure { report("the database could not be opened: ${it.message}") }.getOrNull()
+        val legacy = prefs.getString("state", null)
+        var failed = false
+        val stored = open(kept, legacy, Secret::decrypt, Secret::encrypt) { raw ->
+            // A state that cannot be read must not make the app crash at every start: keep it aside and begin anew.
+            failed = true
+            prefs.edit().putString("state_unreadable", raw).apply()
         }
-        val (json, loadedState) = read.getOrThrow()
-        state.value = loadedState
-        // Logins saved by earlier versions were not encrypted yet: write them again.
-        val stored = json.optJSONObject("logins")
-        if (stored != null && stored.keys().asSequence().any { !Secret.isEncrypted(stored.getString(it)) }) update(context, force = true) { it }
+        // What earlier versions kept as one text goes only once the database holds the state, or when
+        // the text is kept aside as unreadable; else it is the only copy and the next start tries again.
+        if (legacy != null && (stored || failed)) prefs.edit().apply { if (!failed) putString("state_imported", legacy) }.remove("state").apply()
     }
 
-    private fun parse(raw: String): Pair<JSONObject, State> {
-        val json = JSONObject(raw)
-        val parsed = State(
-            json.getJSONArray("topics").objects().map {
-                Topic(it.getString("server"), it.getString("name"), it.getInt("color"), it.getInt("symbol"), it.getLong("since"), it.optInt("tone"), it.optString("ackTopic"), it.optLong("ackSince"), it.optString("myName"), it.optString("ackServer"), it.optInt("beatEvery"), it.optLong("lastBeat"),
-                    seen = it.optJSONObject("seen")?.let { o -> o.keys().asSequence().associateWith { id -> o.getLong(id) } }.orEmpty())
-                    .let { topic -> if (json.has("plainLooks")) topic else topic.withPlainLook() }
-                    .copy(prevBeat = it.optLong("prevBeat"), beats = it.optInt("beats"), firstBeat = it.optLong("firstBeat"), label = it.optString("label"), invite = it.optString("invite"), enabled = it.optBoolean("enabled", true))
-            },
-            json.getJSONArray("alerts").objects().map {
-                Alert(
-                    it.getString("key"), it.getString("topicId"), it.getString("title"), it.getString("message"),
-                    it.getInt("priority"), it.getLong("time"), it.getInt("count"),
-                    Status.valueOf(it.getString("status")), it.getLong("mutedUntil"), it.getString("lastId"), it.optLong("rangAt"), it.optBoolean("reopened"), it.optString("ackBy"), it.optLong("openedAt", it.getLong("time")), it.optLong("ackAt"),
-                    it.optLong("closedAt"), it.optString("closedBy"),
-                    it.optLong("firstAckAt", it.optLong("ackAt")), it.optString("takenFrom"), it.optLong("releasedAt"), it.optString("releasedBy"), it.optBoolean("mine"), it.optBoolean("uncounted"), it.optString("about"), it.optBoolean("markdown"), it.optBoolean("titled", true),
-                )
-            },
-            json.optJSONObject("logins")?.let { o ->
-                o.keys().asSequence().mapNotNull { server -> Secret.decrypt(o.getString(server))?.let { server to it } }.toMap()
-            }.orEmpty(),
-            json.optJSONArray("history")?.objects()?.map { Event(it.getLong("time"), it.getInt("priority"), it.getString("topicId"), it.optBoolean("silent"), it.optString("title")) }
-                // Before there was a history, the cards are the best record available.
-                ?: json.getJSONArray("alerts").objects().map { Event(it.getLong("time"), it.getInt("priority"), it.getString("topicId")) },
-            json.optString("name"),
-            json.optJSONObject("accounts")?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } }.orEmpty(),
-            json.optLong("floodDismissedAt"),
-            json.optJSONArray("outbox")?.objects()?.map { Outgoing(it.getString("server"), it.getString("topic"), it.getString("body"), it.optString("key")) }.orEmpty(),
-            json.optJSONObject("homeWifi")?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } }.orEmpty(),
-            json.optString("defaultServer"),
-        ).copy(dateFormat = json.optInt("dateFormat")).normalized()
-        return json to parsed
+    /**
+     * Reads the stored state. A storage that has none yet takes over what earlier versions kept as one
+     * text ([legacy]); a text that cannot be read goes to [unreadable].
+     * Returns whether the state is safely in the storage, so that the old text is no longer needed.
+     */
+    internal fun open(
+        kept: StateStorage?, legacy: String?,
+        decrypt: (String) -> String? = { it }, encrypt: (String) -> String = { it },
+        unreadable: (String) -> Unit = {},
+    ): Boolean {
+        storage = kept
+        val rows = kept?.read()
+        if (rows != null) {
+            state.value = Codec.assemble(
+                rows.topics, rows.alerts, rows.events, rows.settings, decrypt,
+                skipped = { what, error -> report("a stored $what could not be read: ${error.message}") },
+            ).normalized()
+            return true
+        }
+        val imported = legacy?.let { raw ->
+            runCatching { Codec.legacy(raw, decrypt).normalized() }.onFailure {
+                report("stored state unreadable: ${it.message}")
+                unreadable(raw)
+            }.getOrNull()
+        }
+        state.value = imported ?: State()
+        // Written whole; that also puts down the mark that tells the next start that there is a state.
+        return write(null, state.value, encrypt)
+    }
+
+    /** Set when writing failed: what is in memory is then ahead of what is stored. */
+    private var unsaved = false
+
+    /** Writes the changes; true if they are stored. Without a storage, nothing is. */
+    private fun write(before: State?, after: State, encrypt: (String) -> String): Boolean {
+        val kept = storage ?: return false
+        // A full disk must not take the app down: the state stays in memory, and the next change writes it all.
+        val failed = runCatching { kept.apply(Changes.between(before, after, encrypt)) }
+            .onFailure { report("the state could not be stored: ${it.message}") }.isFailure
+        unsaved = failed
+        return !failed
     }
 
     @Synchronized
     fun update(context: Context, force: Boolean = false, change: (State) -> State) {
         load(context)
-        val next = change(state.value).normalized().let { s -> s.copy(
+        commit(force, Secret::encrypt, change)
+    }
+
+    /** Changes the state and writes what differs; with [force], everything. */
+    internal fun commit(force: Boolean = false, encrypt: (String) -> String = { it }, change: (State) -> State) {
+        val before = state.value
+        val next = change(before).normalized().let { s -> s.copy(
             alerts = s.alerts.limited(),
             history = s.history.filter { it.time > System.currentTimeMillis() - 30L * 86_400_000 }.takeLast(3000),
         ) }
-        // Nothing changed: no need to write everything again.
-        if (!force && next == state.value) return
+        // After a failed write the stored rows may differ from what the comparison with [before] assumes.
+        val whole = force || unsaved
+        // Nothing changed: nothing to write.
+        if (!whole && next == before) return
         state.value = next
-        val json = JSONObject()
-            .put("logins", JSONObject(next.logins.mapValues { Secret.encrypt(it.value) }))
-            .put("name", next.name)
-            .put("plainLooks", true)
-            .put("homeWifi", JSONObject(next.homeWifi))
-            .put("floodDismissedAt", next.floodDismissedAt)
-            .put("defaultServer", next.defaultServer)
-            .put("dateFormat", next.dateFormat)
-            .put("outbox", JSONArray(next.outbox.map {
-                JSONObject().put("server", it.server).put("topic", it.topic).put("body", it.body).put("key", it.key)
-            }))
-            .put("accounts", JSONObject(next.accounts))
-            .put("history", JSONArray(next.history.map {
-                JSONObject().put("time", it.time).put("priority", it.priority).put("topicId", it.topicId).put("silent", it.silent).put("title", it.title)
-            }))
-            .put("topics", JSONArray(next.topics.map {
-                JSONObject().put("server", it.server).put("name", it.name).put("color", it.color)
-                    .put("symbol", it.symbol).put("since", it.since).put("tone", it.tone).put("ackTopic", it.ackTopic).put("ackSince", it.ackSince).put("myName", it.myName).put("ackServer", it.ackServer).put("beatEvery", it.beatEvery).put("lastBeat", it.lastBeat)
-                    .put("prevBeat", it.prevBeat).put("beats", it.beats).put("firstBeat", it.firstBeat)
-                    .put("seen", JSONObject(it.seen)).put("label", it.label).put("invite", it.invite).put("enabled", it.enabled)
-            }))
-            .put("alerts", JSONArray(next.alerts.map {
-                JSONObject().put("about", it.about).put("key", it.key).put("topicId", it.topicId).put("title", it.title)
-                    .put("message", it.message).put("priority", it.priority).put("time", it.time)
-                    .put("count", it.count).put("status", it.status.name).put("mutedUntil", it.mutedUntil)
-                    .put("lastId", it.lastId).put("rangAt", it.rangAt).put("reopened", it.reopened).put("ackBy", it.ackBy).put("openedAt", it.openedAt).put("ackAt", it.ackAt)
-                    .put("closedAt", it.closedAt).put("closedBy", it.closedBy)
-                    .put("firstAckAt", it.firstAckAt).put("takenFrom", it.takenFrom)
-                    .put("releasedAt", it.releasedAt).put("releasedBy", it.releasedBy).put("mine", it.mine).put("uncounted", it.uncounted).put("markdown", it.markdown).put("titled", it.titled)
-            }))
-        prefs(context).edit().putString("state", json.toString()).apply()
+        write(if (whole) null else before, next, encrypt)
     }
 
     /** Without a back channel there is no acknowledging, so nothing can be "in progress". */
@@ -243,5 +235,4 @@ object Store {
 
     private fun prefs(context: Context) = context.getSharedPreferences("ntfyre", Context.MODE_PRIVATE)
 
-    private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
 }
