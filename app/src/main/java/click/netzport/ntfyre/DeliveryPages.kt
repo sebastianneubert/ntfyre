@@ -156,7 +156,7 @@ fun BackChannelSetting(topic: Topic, onChange: (Topic) -> Unit) {
                     if (checked != name) return@launch
                     problem = code
                     failed = code != 200
-                    if (code == 200) onChange(latest.joined(server, checked, System.currentTimeMillis() / 1000))
+                    if (code == 200) onChange(latest.joined(server, checked, Clock.now() / 1000))
                 }
             },
         ) { Text(stringResource(if (checking) R.string.checking else R.string.check_write_access)) }
@@ -221,7 +221,7 @@ fun Invitation(state: State) {
                     checking = false
                     problem = code
                     failed = code != 200
-                    if (code == 200) change { it.joined(server, name, System.currentTimeMillis() / 1000) }
+                    if (code == 200) change { it.joined(server, name, Clock.now() / 1000) }
                 }
             }) { Text(stringResource(if (checking) R.string.checking else R.string.join)) }
         },

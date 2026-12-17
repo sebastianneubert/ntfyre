@@ -111,7 +111,7 @@ object Notifier {
             .setColor(palette.pick(topic?.color ?: 0).toInt())
             .setContentTitle(topic?.shownName ?: "Ntfyre")
             .setContentText(
-                if (Flood.silenced(state.history.filter { it.topicId == topicId }, System.currentTimeMillis()).isNotEmpty())
+                if (Flood.silenced(state.history.filter { it.topicId == topicId }, Clock.now()).isNotEmpty())
                     context.getString(R.string.summary_open_flood, open.size)
                 else context.getString(R.string.summary_open, open.size),
             )

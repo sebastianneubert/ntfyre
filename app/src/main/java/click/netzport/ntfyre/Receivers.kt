@@ -27,7 +27,7 @@ class ActionReceiver : BroadcastReceiver() {
             "work" -> Alerts.work(context, key)
             "done" -> Alerts.done(context, key)
             "silence" -> Siren.stop(key)
-            "mute" -> Alerts.mute(context, key, System.currentTimeMillis() + 3_600_000)
+            "mute" -> Alerts.mute(context, key, Clock.now() + 3_600_000)
         }
     }
 }

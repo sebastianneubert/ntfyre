@@ -143,7 +143,7 @@ object Siren {
     /** What a hardware key does: five minutes of quiet. */
     fun muteRinging(context: Context) {
         val keys = ringing.value
-        val until = System.currentTimeMillis() + KEY_MUTE_MILLIS
+        val until = Clock.now() + KEY_MUTE_MILLIS
         keys.forEach { Alerts.mute(context, it, until) }
     }
 

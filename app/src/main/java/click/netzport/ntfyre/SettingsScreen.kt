@@ -201,7 +201,7 @@ private fun SettingsPage(
         }
     }
     if (adding) AddTopic(state, onDismiss = { adding = false }) { server, name ->
-        change { it + Topic(server, name, DEFAULT_COLOR, DEFAULT_ICON, System.currentTimeMillis() / 1000, tone = DEFAULT_TONE) }
+        change { it + Topic(server, name, DEFAULT_COLOR, DEFAULT_ICON, Clock.now() / 1000, tone = DEFAULT_TONE) }
         adding = false
     }
 }
@@ -291,7 +291,7 @@ private fun General(state: State) {
 @Composable
 private fun DateFormatChoice(chosen: Int, onChoose: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    val now = remember(open) { System.currentTimeMillis() }
+    val now = remember(open) { Clock.now() }
     ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }) {
         OutlinedTextField(
             value = moment(now, chosen),

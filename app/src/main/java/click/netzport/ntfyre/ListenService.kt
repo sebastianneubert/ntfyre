@@ -43,7 +43,7 @@ class ListenService : Service() {
             network = available
             if (before == null || before == available) return
             // The new network gets the same time to connect as a fresh start.
-            since = System.currentTimeMillis()
+            since = Clock.now()
             jobs.keys.toList().forEach(::drop)
             follow()
             Watch.evaluate(this@ListenService)
@@ -52,7 +52,7 @@ class ListenService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        since = System.currentTimeMillis()
+        since = Clock.now()
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(networks, Handler(mainLooper))
         scope.launch {
             Watch.health.map { it.level }.distinctUntilChanged().drop(1).collect { foreground() }
@@ -143,7 +143,7 @@ class ListenService : Service() {
                 }
                 connection.inputStream.bufferedReader().use { reader ->
                     if (!ack) {
-                        connectedAt[id] = System.currentTimeMillis()
+                        connectedAt[id] = Clock.now()
                         connected.update { it + id }
                         errors.update { it - id }
                         rememberAccount(topic.server)

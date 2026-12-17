@@ -37,16 +37,30 @@ class MemoryStorage : StateStorage {
     }
 }
 
+/** A fixed time of day, so that what depends on it does not wait for the clock. */
+private const val NOW = 1_797_541_500_000L
+private const val DAY = 86_400_000L
+
 class StorageTest {
     private val before = Store.state.value
     private val beforeStorage = Store.storage
     private val beforeReport = Store.report
+    private val beforeClock = Clock.source
     private val reports = mutableListOf<String>()
 
-    @Before fun fresh() { Store.state.value = State(); Store.report = { reports += it } }
-    @After fun restore() { Store.state.value = before; Store.storage = beforeStorage; Store.report = beforeReport }
+    @Before fun fresh() {
+        Clock.source = TimeSource { NOW }
+        Store.state.value = State()
+        Store.report = { reports += it }
+    }
+    @After fun restore() {
+        Clock.source = beforeClock
+        Store.state.value = before
+        Store.storage = beforeStorage
+        Store.report = beforeReport
+    }
 
-    private val recent = System.currentTimeMillis() - 60_000
+    private val recent = NOW - 60_000
 
     private fun topic(name: String, tone: Int = 0) = Topic("https://ntfy.sh", name, 3, 4, 100, tone = tone)
     private fun alert(key: String, time: Long = 1_000, status: Status = Status.OPEN) =
@@ -132,7 +146,7 @@ class StorageTest {
     }
 
     @Test fun theHistoryLosesItsOldestAndGainsNewEvents() {
-        val now = System.currentTimeMillis()
+        val now = Clock.now()
         val old = (1..5).map { Event(now - 1_000 + it, 3, "t") }
         val storage = MemoryStorage()
         Store.open(storage, null)
@@ -144,7 +158,7 @@ class StorageTest {
     }
 
     @Test fun aResetHistoryEmptiesTheTable() {
-        val now = System.currentTimeMillis()
+        val now = Clock.now()
         val storage = MemoryStorage()
         Store.open(storage, null)
         Store.commit { it.copy(history = listOf(Event(now, 3, "t"), Event(now + 1, 3, "t"))) }
@@ -285,5 +299,18 @@ class StorageTest {
     @Test fun theOldTextIsLetGoWhenTheImportWorked() {
         assertEquals(true, Store.open(MemoryStorage(), oldText))
         assertEquals(false, Store.open(null, oldText))
+    }
+
+    @Test fun theHistoryKeepsThirtyDaysAndNoMore() {
+        val storage = MemoryStorage()
+        Store.open(storage, null)
+        val old = Event(NOW - 30 * DAY - 1, 3, "t")
+        val edge = Event(NOW - 30 * DAY + 1, 3, "t")
+        Store.commit { it.copy(history = listOf(old, edge, Event(NOW, 4, "t"))) }
+        assertEquals(listOf(edge, Event(NOW, 4, "t")), reopen(storage).history)
+        // A day later the edge falls out as well.
+        Clock.source = TimeSource { NOW + DAY }
+        Store.commit(force = true) { it }
+        assertEquals(listOf(Event(NOW, 4, "t")), reopen(storage).history)
     }
 }

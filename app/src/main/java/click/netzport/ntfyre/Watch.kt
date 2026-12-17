@@ -31,7 +31,7 @@ object Watch {
     @Synchronized
     fun seen(context: Context, topic: String, back: Boolean) {
         val id = stream(topic, back)
-        val now = System.currentTimeMillis()
+        val now = Clock.now()
         seen[id] = now
         if (now - prefs(context).getLong(id, 0) >= 60_000) prefs(context).edit().putLong(id, now).apply()
     }
@@ -42,10 +42,10 @@ object Watch {
         ?: now.also { prefs(context).edit().putLong(id, now).apply() }
 
     @Synchronized
-    fun evaluate(context: Context, listeningSince: Long = ListenService.since.takeIf { it > 0 } ?: System.currentTimeMillis()): Health {
+    fun evaluate(context: Context, listeningSince: Long = ListenService.since.takeIf { it > 0 } ?: Clock.now()): Health {
         Store.load(context)
         val topics = Store.state.value.active().topics
-        val now = System.currentTimeMillis()
+        val now = Clock.now()
         val errors = ListenService.errors.value
         val home = Store.state.value.homeWifi
         val onWifi = home.isNotEmpty() && Wifi.connected(context)
@@ -258,7 +258,7 @@ object Watch {
     fun repost(context: Context) = prefs(context).edit().remove("notified").apply()
 
     /** The watchdog: looks again in a quarter of an hour, even if the app is asleep or gone by then. */
-    fun schedule(context: Context) = setAlarm(context, "health", System.currentTimeMillis() + Timing.current.watchdog)
+    fun schedule(context: Context) = setAlarm(context, "health", Clock.now() + Timing.current.watchdog)
 
     fun stop(context: Context) {
         context.getSystemService(AlarmManager::class.java).cancel(alarm(context, "health"))

@@ -35,13 +35,13 @@ private const val DAY = 24 * HOUR
 /** The current time, refreshed so that "quiet for ..." keeps counting. */
 @Composable
 fun now(): Long {
-    val time by produceState(System.currentTimeMillis()) {
+    val time by produceState(Clock.now()) {
         while (true) {
             delay(15_000)
-            value = System.currentTimeMillis()
+            value = Clock.now()
         }
     }
-    return maxOf(time, System.currentTimeMillis())
+    return maxOf(time, Clock.now())
 }
 
 @Composable
@@ -212,9 +212,9 @@ private fun Muted(muted: List<Alert>, topics: List<Topic>) {
 /** The current time, refreshed every second. */
 @Composable
 fun ticking(): Long {
-    val time by produceState(System.currentTimeMillis()) {
+    val time by produceState(Clock.now()) {
         while (true) {
-            value = System.currentTimeMillis()
+            value = Clock.now()
             delay(1_000)
         }
     }
