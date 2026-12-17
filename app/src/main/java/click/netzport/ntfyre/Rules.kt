@@ -46,7 +46,11 @@ data class Waking(val alert: Alert, val late: Boolean)
 fun State.waking(now: Long): List<Waking> =
     active().alerts.filter { it.status == Status.MUTED && it.mutedUntil <= now }
         .sortedByDescending { it.priority }
-        .map { Waking(it.woken(now), now - it.mutedUntil > LATE_WAKE_MILLIS) }
+        .map {
+            val late = now - it.mutedUntil > LATE_WAKE_MILLIS
+            // What did not ring has not rung: the flood rules count only real sounds.
+            Waking(if (late) it.woken(now).copy(rangAt = it.rangAt) else it.woken(now), late)
+        }
 
 /**
  * A message arrived, [time] in the server's seconds. The next connection asks for everything

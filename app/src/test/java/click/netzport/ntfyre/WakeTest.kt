@@ -20,6 +20,28 @@ class WakeTest {
         assertEquals(false, late)
     }
 
+    @Test fun aLateWakeLeavesTheTimeOfTheLastRingAloneAndAnOnTimeWakeSetsIt() {
+        val before = now - 3 * 60 * minute
+        val late = waking(muted("a", now - 6 * minute).copy(rangAt = before)).single()
+        assertEquals(before, late.alert.rangAt)
+        val onTime = waking(muted("b", now - minute).copy(rangAt = before)).single()
+        assertEquals(now, onTime.alert.rangAt)
+    }
+
+    @Test fun aLateWakeDoesNotSilenceTheNextRealMessageOfTheAlert() {
+        // Priority 5 is never silenced by the flood rules; a lower one is, for five minutes after a ring.
+        val topic = Topic("https://ntfy.example", "t", 0, 0, since = 0)
+        val id = topicId(topic.server, topic.name)
+        val message = Message("m2", "m2", now / 1000, "Door", "again", 4)
+        val alert = muted(alertKey(id, message), now - 10 * minute, priority = 4).copy(topicId = id, rangAt = now - 3 * 60 * minute)
+        val state = State(topics = listOf(topic), alerts = listOf(alert))
+        val woken = state.copy(alerts = state.waking(now).map { it.alert })
+        assertEquals(false, woken.received(id, message, now + minute).silent)
+        // The same with the time of the ring set, as an on-time wake does, would have been silenced.
+        val rung = state.copy(alerts = listOf(alert.copy(status = Status.OPEN, mutedUntil = 0, rangAt = now)))
+        assertEquals(true, rung.received(id, message, now + minute).silent)
+    }
+
     @Test fun aMuteThatEndedLongAgoOpensTheAlertButIsLate() {
         val (alert, late) = waking(muted("a", now - 6 * minute)).single()
         assertEquals(Status.OPEN, alert.status)
