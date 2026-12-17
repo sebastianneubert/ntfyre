@@ -16,6 +16,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : ComponentActivity() {
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -30,14 +31,34 @@ class MainActivity : ComponentActivity() {
         Store.load(this)
         Notifier.createChannels(this)
         ListenService.sync(this)
+        // A restored activity has seen its intent; only a fresh launch is a tap on a notification.
+        if (savedInstanceState == null) take(intent)
         setContent { App() }
         if (savedInstanceState == null) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        take(intent)
+    }
+
+    private fun take(intent: Intent) {
+        intent.getStringExtra(EXTRA_ALERT)?.let { focus.value = it }
+        intent.removeExtra(EXTRA_ALERT)
     }
 
     override fun onResume() {
         super.onResume()
         // The user may just have come back from the system settings.
         Watch.evaluate(this)
+    }
+
+    companion object {
+        const val EXTRA_ALERT = "alert"
+
+        /** The alert a tapped notification asks to see; the list shows it and clears this again. */
+        val focus = MutableStateFlow<String?>(null)
     }
 
     @SuppressLint("BatteryLife")

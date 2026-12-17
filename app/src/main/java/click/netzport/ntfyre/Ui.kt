@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** The list an alert is shown in. */
@@ -91,6 +92,22 @@ fun App() {
         val above = (if (Flood.silenced(state.history, time, after = state.floodDismissedAt).isNotEmpty()) 1 else 0) +
             refused.size + (if (problems.isEmpty()) 0 else 1) + 1
 
+        // The alert a tapped notification is about: show the list, scroll to it, highlight it for a while.
+        val focus by MainActivity.focus.collectAsState()
+        LaunchedEffect(focus) {
+            val key = focus ?: return@LaunchedEffect
+            settings = listOf()
+            showStats = false
+            tab = if (all.active().alerts.find { it.key == key }?.tab == Status.DONE) 1 else 0
+        }
+        LaunchedEffect(focus, wanted, shown.size) {
+            val key = focus ?: return@LaunchedEffect
+            val index = shown.indexOfFirst { it.key == key }
+            if (index < 0) return@LaunchedEffect
+            listState.scrollToItem(above + index)
+            delay(6_000)
+            if (MainActivity.focus.value == key) MainActivity.focus.value = null
+        }
         val openTopics = { settings = listOf(Page(Screen.MENU), Page(Screen.TOPICS)) }
         // The page of one topic, on top of the list; without one, just the list.
         val openTopic = { id: String? ->
@@ -145,7 +162,7 @@ fun App() {
                         items(shown, key = { it.key }) {
                             val topic = state.topics.find { t -> t.id == it.look }
                             val fix = if (it.about.isEmpty() || topic == null) null else ({ openTopic(topic.id) })
-                            if (wanted == Status.DONE) ClosedRow(it, topic) else SwipeableAlert(it, topic, fix)
+                            if (wanted == Status.DONE) ClosedRow(it, topic) else SwipeableAlert(it, topic, fix, it.key == focus)
                         }
                         if (tab == 0 && shown.isEmpty() && state.topics.isNotEmpty()) item { Statistics(state.history, state.topics, state.alerts) }
                     }
@@ -322,7 +339,7 @@ private fun Dock(selected: Int, alerts: List<Alert>, modifier: Modifier, onSelec
 
 /** Right to acknowledge, left to close. */
 @Composable
-private fun SwipeableAlert(alert: Alert, topic: Topic?, onFix: (() -> Unit)?) {
+private fun SwipeableAlert(alert: Alert, topic: Topic?, onFix: (() -> Unit)?, focused: Boolean = false) {
     val context = LocalContext.current
     val ack = ackLabel(alert, topic)
     val mine = canRelease(alert, topic)
@@ -336,8 +353,10 @@ private fun SwipeableAlert(alert: Alert, topic: Topic?, onFix: (() -> Unit)?) {
     ) {
         val compact = alert.status == Status.WORKING || alert.status == Status.MUTED
         var open by rememberSaveable(alert.key) { mutableStateOf(false) }
+        // Asked for by a notification: the compact ones open up.
+        LaunchedEffect(focused) { if (focused) open = true }
         if (compact && !open) CompactRow(alert, topic) { open = true }
-        else AlertCard(alert, topic, onCollapse = if (compact) ({ open = false }) else null, onFix = onFix)
+        else AlertCard(alert, topic, onCollapse = if (compact) ({ open = false }) else null, onFix = onFix, focused = focused)
     }
 }
 
@@ -446,9 +465,10 @@ private fun FloodCard(silenced: List<Event>, topics: List<Topic>) {
 }
 
 @Composable
-private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = null, onFix: (() -> Unit)? = null) {
+private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = null, onFix: (() -> Unit)? = null, focused: Boolean = false) {
     val context = LocalContext.current
     var expanded by remember { mutableStateOf(onCollapse != null) }
+    LaunchedEffect(focused) { if (focused) expanded = true }
     var menu by remember { mutableStateOf(false) }
     val color = Color(palette.pick(topic?.color ?: 0))
     val shape = RoundedCornerShape(24.dp)
@@ -464,7 +484,11 @@ private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = n
         Modifier.fillMaxWidth().clip(shape)
             .background(Panel)
             .background(Brush.linearGradient(listOf(color.copy(alpha = strength), Color(0xFF1C2A55).copy(alpha = strength + 0.25f), Color(0xFF123A40).copy(alpha = strength + 0.2f))))
-            .border(1.dp, if (working) InProgress.copy(alpha = 0.8f) else if (alert.priority == 5 && !quiet) color else Line, shape)
+            .border(
+                if (focused) 3.dp else 1.dp,
+                if (focused) Accent else if (working) InProgress.copy(alpha = 0.8f) else if (alert.priority == 5 && !quiet) color else Line,
+                shape,
+            )
             .clickable { if (onCollapse != null) onCollapse() else expanded = !expanded }
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),

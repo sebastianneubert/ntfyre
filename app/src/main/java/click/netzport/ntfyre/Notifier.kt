@@ -38,9 +38,7 @@ object Notifier {
             else -> "quiet"
         }
         val topic = Store.state.value.topics.find { it.id == alert.look }
-        val open = PendingIntent.getActivity(
-            context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
-        )
+        val open = openAlert(context, alert.key)
         // Ringing starts first, so that the alarm screen finds the alert.
         if (alert.priority == 5 && alarm) Siren.start(context, alert.key, topic?.tone ?: 0)
         val alarmScreen = PendingIntent.getActivity(
@@ -124,6 +122,15 @@ object Notifier {
             manager(context).cancel(topicId, SUMMARY)
         }
     }
+
+    /** Opens the app on the list, with this alert in view. The data keeps each alert's intent apart. */
+    private fun openAlert(context: Context, key: String) = PendingIntent.getActivity(
+        context, 0,
+        Intent(context, MainActivity::class.java)
+            .setData(Uri.fromParts("open", key, null))
+            .putExtra(MainActivity.EXTRA_ALERT, key),
+        PendingIntent.FLAG_IMMUTABLE,
+    )
 
     private fun action(context: Context, key: String, name: String): PendingIntent {
         val intent = Intent(context, ActionReceiver::class.java)
