@@ -36,6 +36,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import kotlin.math.abs
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -207,7 +208,7 @@ fun App() {
                             Panel(Modifier.fillMaxWidth()) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text("${server.removePrefix("https://")} needs a login.", Modifier.weight(1f))
-                                    Button(onClick = { signIn = server }) { Text("Sign in") }
+                                    Button(onClick = { signIn = server }) { Text(stringResource(R.string.sign_in)) }
                                 }
                             }
                         }
@@ -221,7 +222,7 @@ fun App() {
                                 if (state.topics.isNotEmpty()) StatsLine(state.history, state.alerts) { showStats = true }
                             }
                             else Text(
-                                "Nothing closed yet.",
+                                stringResource(R.string.nothing_closed_yet),
                                 Modifier.fillMaxWidth().padding(top = 80.dp),
                                 color = Muted,
                                 textAlign = TextAlign.Center,
@@ -243,7 +244,7 @@ fun App() {
             }
         }
         SettingsScreen(settings, all, connected, onNavigate = { settings = it }, onSignIn = { signIn = it })
-        if (showStats) Sheet("Statistics", onClose = { showStats = false }) {
+        if (showStats) Sheet(stringResource(R.string.statistics), onClose = { showStats = false }) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp)) {
                 Statistics(state.history, state.topics, state.alerts)
             }
@@ -325,7 +326,7 @@ private fun Header(topics: Int, subscribed: Int, connected: Int, health: Health,
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(
-                "Ntfyre",
+                stringResource(R.string.ntfyre),
                 style = MaterialTheme.typography.headlineMedium.copy(
                     brush = Brush.linearGradient(listOf(Color(0xFFFFB020), Color(0xFFFF5C7A))),
                 ),
@@ -372,7 +373,7 @@ private fun HealthCard(reasons: List<Reason>, onFix: (Reason) -> Unit) {
                     TextButton(onClick = {
                         val intent = Watch.fix(context, reason.cause)
                         if (intent == null) onFix(reason) else runCatching { context.startActivity(intent) }
-                    }) { Text("Fix") }
+                    }) { Text(stringResource(R.string.fix)) }
                 }
             }
         }
@@ -418,10 +419,10 @@ private fun SwipeableAlert(alert: Alert, topic: Topic?, onFix: (() -> Unit)?, fo
     Swipeable(
         right = when {
             ack != null -> SwipeAction(ack, R.drawable.sym_front_hand, InProgress) { Alerts.work(context, alert.key) }
-            mine -> SwipeAction("Release", R.drawable.sym_undo, Color(0xFF475569)) { Alerts.release(context, alert.key) }
+            mine -> SwipeAction(stringResource(R.string.release), R.drawable.sym_undo, Color(0xFF475569)) { Alerts.release(context, alert.key) }
             else -> null
         },
-        left = SwipeAction("Close", R.drawable.sym_check, Color(0xFF059669)) { Alerts.done(context, alert.key) },
+        left = SwipeAction(stringResource(R.string.close), R.drawable.sym_check, Color(0xFF059669)) { Alerts.done(context, alert.key) },
     ) {
         val compact = alert.status == Status.WORKING || alert.status == Status.MUTED
         var open by rememberSaveable(alert.key) { mutableStateOf(false) }
@@ -499,7 +500,7 @@ private fun ackLabel(alert: Alert, topic: Topic?): String? {
 private fun FloodCard(silenced: List<Event>, topics: List<Topic>) {
     val context = LocalContext.current
     var expanded by rememberSaveable { mutableStateOf(false) }
-    val dismiss = SwipeAction("Dismiss", R.drawable.sym_check, Color(0xFF475569)) {
+    val dismiss = SwipeAction(stringResource(R.string.dismiss), R.drawable.sym_check, Color(0xFF475569)) {
         Store.update(context) { it.copy(floodDismissedAt = System.currentTimeMillis()) }
     }
     Swipeable(right = dismiss, left = dismiss) {
@@ -510,7 +511,7 @@ private fun FloodCard(silenced: List<Event>, topics: List<Topic>) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(painterResource(R.drawable.sym_security), null, tint = Color(0xFFFFB020))
                     Column {
-                        Text("Flood protection active", fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.flood_protection_active), fontWeight = FontWeight.SemiBold)
                         Text(
                             "${silenced.size} ${if (silenced.size == 1) "message" else "messages"} silenced in the last 5 min",
                             style = MaterialTheme.typography.labelMedium,
@@ -618,14 +619,14 @@ private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = n
                 Text(countdown(alert.mutedUntil - time), fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.8f))
             }
             // Up here: the row of actions below has no room for one more.
-            if (onFix != null) Box(Modifier.align(Alignment.Top)) { Pill("Fix", icon = R.drawable.sym_build, onClick = onFix) }
+            if (onFix != null) Box(Modifier.align(Alignment.Top)) { Pill(stringResource(R.string.fix), icon = R.drawable.sym_build, onClick = onFix) }
         }
         if (state.unsent(alert)) Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(painterResource(R.drawable.sym_warning), null, Modifier.size(18.dp), tint = Color(0xFFFFB020))
-            Text("The others do not know yet. Still trying to send.", style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.the_others_do_not_know_yet_still_tryin), style = MaterialTheme.typography.bodyMedium)
         }
         if (alert.message.isNotEmpty() && (!snoozed || expanded)) Text(
             remember(alert.message, alert.markdown) { if (alert.markdown) markdown(alert.message) else AnnotatedString(alert.message) },
@@ -634,11 +635,11 @@ private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = n
             color = Color.White.copy(alpha = 0.9f),
         )
         if (expanded) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Detail("Alerted", moment(alert.openedAt))
-            Detail("Open for", span(time - alert.openedAt))
+            Detail(stringResource(R.string.alerted), moment(alert.openedAt))
+            Detail(stringResource(R.string.open_for), span(time - alert.openedAt))
             if (working && alert.ackAt > 0) {
-                Detail("Time to ack", span(alert.firstAckAt - alert.openedAt))
-                Detail("Worked on", span(time - alert.ackAt))
+                Detail(stringResource(R.string.time_to_ack), span(alert.firstAckAt - alert.openedAt))
+                Detail(stringResource(R.string.worked_on), span(time - alert.ackAt))
             }
         }
         Row(
@@ -649,13 +650,13 @@ private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = n
             if (ack != null) Pill(ack, primary = !snoozed && !working, icon = R.drawable.sym_front_hand) {
                 Alerts.work(context, alert.key)
             }
-            if (canRelease(alert, topic)) Pill("Release", icon = R.drawable.sym_undo) { Alerts.release(context, alert.key) }
+            if (canRelease(alert, topic)) Pill(stringResource(R.string.release), icon = R.drawable.sym_undo) { Alerts.release(context, alert.key) }
             if (alert.status == Status.OPEN || alert.status == Status.MUTED) Box {
-                Pill("Mute", icon = R.drawable.sym_notifications_off) { menu = true }
+                Pill(stringResource(R.string.mute), icon = R.drawable.sym_notifications_off) { menu = true }
                 MuteMenu(menu, onDismiss = { menu = false }) { Alerts.mute(context, alert.key, it) }
             }
             Spacer(Modifier.weight(1f))
-            if (alert.tab != Status.DONE) Pill("Close", primary = alert.status == Status.WORKING, icon = R.drawable.sym_check) {
+            if (alert.tab != Status.DONE) Pill(stringResource(R.string.close), primary = alert.status == Status.WORKING, icon = R.drawable.sym_check) {
                 Alerts.done(context, alert.key)
             }
         }
@@ -728,24 +729,24 @@ private fun ClosedRow(alert: Alert, topic: Topic?, focused: Boolean = false) {
         }
         if (expanded) Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (alert.message.isNotEmpty()) Text(remember(alert.message, alert.markdown) { if (alert.markdown) markdown(alert.message) else AnnotatedString(alert.message) }, color = Muted)
-            Detail("Topic", topic?.shownName ?: "removed")
-            Detail("Alerted", moment(alert.openedAt))
+            Detail(stringResource(R.string.topic), topic?.shownName ?: "removed")
+            Detail(stringResource(R.string.alerted), moment(alert.openedAt))
             // Alerts closed before this was recorded have no closing time.
-            Detail("Open for", if (alert.closedAt > 0) span(alert.closedAt - alert.openedAt) else "not recorded")
+            Detail(stringResource(R.string.open_for), if (alert.closedAt > 0) span(alert.closedAt - alert.openedAt) else "not recorded")
             if (alert.ackAt > 0) {
-                Detail("Acknowledged", "${moment(alert.ackAt)} by ${alert.ackBy}")
-                if (alert.takenFrom.isNotEmpty()) Detail("Taken over", "from ${alert.takenFrom}")
-                Detail("Time to ack", span(alert.firstAckAt - alert.openedAt))
-                if (alert.closedAt > alert.ackAt) Detail("Worked on", span(alert.closedAt - alert.ackAt))
+                Detail(stringResource(R.string.acknowledged), "${moment(alert.ackAt)} by ${alert.ackBy}")
+                if (alert.takenFrom.isNotEmpty()) Detail(stringResource(R.string.taken_over), "from ${alert.takenFrom}")
+                Detail(stringResource(R.string.time_to_ack), span(alert.firstAckAt - alert.openedAt))
+                if (alert.closedAt > alert.ackAt) Detail(stringResource(R.string.worked_on), span(alert.closedAt - alert.ackAt))
             }
             Detail(
                 if (forever) "Muted forever" else "Closed",
                 if (alert.closedAt > 0) "${moment(alert.closedAt)} by ${alert.closedBy}" else "not recorded",
             )
-            if (alert.count > 1) Detail("Messages", "${alert.count}")
-            Detail("Priority", "${alert.priority}")
+            if (alert.count > 1) Detail(stringResource(R.string.messages), "${alert.count}")
+            Detail(stringResource(R.string.priority), "${alert.priority}")
             if (forever) Box {
-                Pill("Mute", icon = R.drawable.sym_notifications_off) { menu = true }
+                Pill(stringResource(R.string.mute), icon = R.drawable.sym_notifications_off) { menu = true }
                 MuteMenu(menu, onDismiss = { menu = false }) { Alerts.mute(context, alert.key, it) }
             }
         }
@@ -797,12 +798,12 @@ private fun ListHeader(title: String, alerts: List<Alert>, list: Status) {
 
     @Composable
     fun Buttons() {
-        if (wide) Pill("Ack all", icon = R.drawable.sym_front_hand) { ackable.forEach { Alerts.work(context, it.key) } }
+        if (wide) Pill(stringResource(R.string.ack_all), icon = R.drawable.sym_front_hand) { ackable.forEach { Alerts.work(context, it.key) } }
         Box {
-            Pill("Mute all", icon = R.drawable.sym_notifications_off) { menu = true }
+            Pill(stringResource(R.string.mute_all), icon = R.drawable.sym_notifications_off) { menu = true }
             MuteMenu(menu, onDismiss = { menu = false }) { until -> waiting.forEach { Alerts.mute(context, it.key, until) } }
         }
-        Pill("Close all", icon = R.drawable.sym_check) { confirm = true }
+        Pill(stringResource(R.string.close_all), icon = R.drawable.sym_check) { confirm = true }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -821,14 +822,14 @@ private fun ListHeader(title: String, alerts: List<Alert>, list: Status) {
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false },
         title = { Text("Close ${waiting.size} open alerts?") },
-        text = if (waiting.size < alerts.size) ({ Text("Acknowledged and muted alerts stay.") }) else null,
+        text = if (waiting.size < alerts.size) ({ Text(stringResource(R.string.acknowledged_and_muted_alerts_stay)) }) else null,
         confirmButton = {
             TextButton(onClick = {
                 confirm = false
                 waiting.forEach { Alerts.done(context, it.key) }
-            }) { Text("Close all") }
+            }) { Text(stringResource(R.string.close_all)) }
         },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
@@ -864,19 +865,19 @@ private fun SignIn(server: String, onDismiss: () -> Unit, onSave: (String) -> Un
     val plain = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Sign in") },
+        title = { Text(stringResource(R.string.sign_in)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(server.removePrefix("https://"), style = MaterialTheme.typography.labelMedium)
                 OutlinedTextField(
                     user, { user = it }, singleLine = true, keyboardOptions = plain,
-                    label = { Text("User (empty for a token)") },
+                    label = { Text(stringResource(R.string.user_empty_for_a_token)) },
                 )
                 OutlinedTextField(
                     secret, { secret = it }, singleLine = true,
                     keyboardOptions = plain.copy(keyboardType = KeyboardType.Password),
                     visualTransformation = PasswordVisualTransformation(),
-                    label = { Text("Password or access token") },
+                    label = { Text(stringResource(R.string.password_or_access_token)) },
                 )
             }
         },
@@ -886,8 +887,8 @@ private fun SignIn(server: String, onDismiss: () -> Unit, onSave: (String) -> Un
                     if (user.isBlank()) "Bearer ${secret.trim()}"
                     else "Basic " + Base64.encodeToString("${user.trim()}:$secret".toByteArray(), Base64.NO_WRAP),
                 )
-            }) { Text("Save") }
+            }) { Text(stringResource(R.string.save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -42,7 +43,7 @@ private fun connection(topic: Topic, connected: Set<String>): String {
 
 /** For a row whose server refuses the login; null otherwise. */
 private fun signInButton(status: Int?, onClick: () -> Unit): (@Composable () -> Unit)? =
-    if (needsLogin(status)) ({ Button(onClick = onClick) { Text("Sign in") } }) else null
+    if (needsLogin(status)) ({ Button(onClick = onClick) { Text(stringResource(R.string.sign_in)) } }) else null
 
 @Composable
 fun TopicList(
@@ -53,7 +54,7 @@ fun TopicList(
     onSignIn: (String) -> Unit,
 ) {
     if (state.topics.isEmpty()) {
-        Text("No topics yet.", Modifier.fillMaxWidth().padding(16.dp), color = Muted)
+        Text(stringResource(R.string.no_topics_yet), Modifier.fillMaxWidth().padding(16.dp), color = Muted)
         return
     }
     val errors by ListenService.errors.collectAsState()
@@ -99,26 +100,26 @@ fun TopicOverview(
     var naming by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf(false) }
     var moving by rememberSaveable { mutableStateOf(false) }
-    Group("Channel") {
-        Entry("Name, color and icon", if (topic.label.isEmpty()) topic.name else "${topic.label} · ${topic.name}", leading = { Badge(topic) }) { onOpen(Screen.LOOK) }
+    Group(stringResource(R.string.channel)) {
+        Entry(stringResource(R.string.name_color_and_icon), if (topic.label.isEmpty()) topic.name else "${topic.label} · ${topic.name}", leading = { Badge(topic) }) { onOpen(Screen.LOOK) }
         Entry(
-            "Server and topic", "${hostOf(topic.server)}/${topic.name} · ${connection(topic, connected)}",
+            stringResource(R.string.server_and_topic), "${hostOf(topic.server)}/${topic.name} · ${connection(topic, connected)}",
             R.drawable.sym_dns,
             trailing = signInButton(errors[topic.id]) { onSignIn(topic.server) },
         ) { moving = true }
-        Entry("Alarm tone", "${tones.pick(topic.tone).first} · priority 5", R.drawable.sym_notifications_active) { onOpen(Screen.TONE) }
-        Entry("Your name in this topic", state.userName(topic), R.drawable.sym_front_hand) { naming = true }
+        Entry(stringResource(R.string.alarm_tone), "${tones.pick(topic.tone).first} · priority 5", R.drawable.sym_notifications_active) { onOpen(Screen.TONE) }
+        Entry(stringResource(R.string.your_name_in_this_topic), state.userName(topic), R.drawable.sym_front_hand) { naming = true }
     }
     if (moving) Move(topic, state, onDismiss = { moving = false }, onMove = onMove)
-    Group("Delivery") {
+    Group(stringResource(R.string.delivery)) {
         Entry(
-            "Response channel",
+            stringResource(R.string.response_channel),
             if (topic.ackTopic.isEmpty()) "Off" else "On ${hostOf(topic.ackHost)}",
             R.drawable.sym_chat_bubble,
         ) { onOpen(Screen.BACK_CHANNEL) }
         val beat = heartbeatLine(topic)
         Entry(
-            "Heartbeat",
+            stringResource(R.string.heartbeat),
             when (val minutes = topic.beatEvery) {
                 0 -> "Off"
                 60 -> "Every hour"
@@ -130,7 +131,7 @@ fun TopicOverview(
         ) { onOpen(Screen.HEARTBEAT) }
         val possible = homeWifiPossible(topic.server)
         Entry(
-            "Home Wi-Fi",
+            stringResource(R.string.home_wi_fi),
             if (!possible) "Only for your own server"
             else state.homeWifi[topic.server]?.let { "Only reachable on ${it.ifEmpty { "(no name)" }}" } ?: "Off",
             R.drawable.sym_wifi,
@@ -139,27 +140,27 @@ fun TopicOverview(
         )
     }
     Group {
-        Entry("Remove topic", titleColor = MaterialTheme.colorScheme.error) { removing = true }
+        Entry(stringResource(R.string.remove_topic), titleColor = MaterialTheme.colorScheme.error) { removing = true }
     }
     if (naming) {
         var name by rememberSaveable { mutableStateOf(topic.myName) }
         AlertDialog(
             onDismissRequest = { naming = false },
-            title = { Text("Your name in this topic") },
+            title = { Text(stringResource(R.string.your_name_in_this_topic)) },
             text = {
                 OutlinedTextField(
                     name, { name = it.take(40) }, singleLine = true,
                     placeholder = { Text(state.userName(topic.copy(myName = ""))) },
-                    supportingText = { Text("Empty uses your general name.") },
+                    supportingText = { Text(stringResource(R.string.empty_uses_your_general_name)) },
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     naming = false
                     onChange(topic.copy(myName = name))
-                }) { Text("Save") }
+                }) { Text(stringResource(R.string.save)) }
             },
-            dismissButton = { TextButton(onClick = { naming = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { naming = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
     if (removing) Confirm(
@@ -188,16 +189,16 @@ private fun Move(topic: Topic, state: State, onDismiss: () -> Unit, onMove: (Str
     val plain = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Server and topic") },
+        title = { Text(stringResource(R.string.server_and_topic)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
-                    server, { server = it.trim() }, singleLine = true, label = { Text("Server") },
+                    server, { server = it.trim() }, singleLine = true, label = { Text(stringResource(R.string.server)) },
                     placeholder = { Text("ntfy.sh") }, isError = url == null,
                     keyboardOptions = plain.copy(keyboardType = KeyboardType.Uri),
                 )
                 OutlinedTextField(
-                    name, { name = it.trim() }, singleLine = true, label = { Text("Topic") },
+                    name, { name = it.trim() }, singleLine = true, label = { Text(stringResource(R.string.topic)) },
                     keyboardOptions = plain,
                 )
                 Text(
@@ -215,9 +216,9 @@ private fun Move(topic: Topic, state: State, onDismiss: () -> Unit, onMove: (Str
             TextButton(enabled = changed && problem == null, onClick = {
                 onDismiss()
                 onMove(url!!, name)
-            }) { Text("Save") }
+            }) { Text(stringResource(R.string.save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
@@ -261,11 +262,11 @@ fun Look(topic: Topic, onChange: (Topic) -> Unit) {
     OutlinedTextField(
         label, { label = it.take(40); onChange(topic.copy(label = label.trim())) }, singleLine = true,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        label = { Text("Name") },
+        label = { Text(stringResource(R.string.name)) },
         placeholder = { Text(topic.name) },
-        supportingText = { Text("Only on this phone. Empty shows the topic.") },
+        supportingText = { Text(stringResource(R.string.only_on_this_phone_empty_shows_the_top)) },
     )
-    Group("Color") {
+    Group(stringResource(R.string.color)) {
         Column(Modifier.fillMaxWidth().background(Panel).padding(horizontal = 16.dp, vertical = 8.dp)) {
             // One row per color, light to dark.
             // A topic with a color that has no row of its own gets its row below the others.
@@ -294,7 +295,7 @@ fun Look(topic: Topic, onChange: (Topic) -> Unit) {
             }
         }
     }
-    Group("Icon") {
+    Group(stringResource(R.string.icon)) {
         val resources = LocalContext.current.resources
         // As many to a row as fit, spread so that the margins left and right are the same.
         BoxWithConstraints(Modifier.fillMaxWidth().background(Panel).padding(12.dp)) {
@@ -323,8 +324,8 @@ fun Look(topic: Topic, onChange: (Topic) -> Unit) {
 fun Tone(topic: Topic, onChange: (Topic) -> Unit) {
     val context = LocalContext.current
     DisposableEffect(Unit) { onDispose { Siren.stopPreview() } }
-    Text("Rings for priority 5, also in Do Not Disturb.", Modifier.padding(horizontal = 16.dp), color = Muted)
-    Text("Sounds", Modifier.padding(start = 16.dp), style = MaterialTheme.typography.titleSmall, color = Accent)
+    Text(stringResource(R.string.rings_for_priority_5_also_in_do_not_di), Modifier.padding(horizontal = 16.dp), color = Muted)
+    Text(stringResource(R.string.sounds), Modifier.padding(start = 16.dp), style = MaterialTheme.typography.titleSmall, color = Accent)
     // Two columns, so that the list stays short; the first half down the left, the rest down the right.
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         toneOrder.chunked((toneOrder.size + 1) / 2).forEach { members ->
@@ -361,12 +362,12 @@ fun AddTopic(state: State, onDismiss: () -> Unit, onAdd: (String, String) -> Uni
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add topic") },
+        title = { Text(stringResource(R.string.add_topic)) },
         text = {
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
-                label = { Text("Topic or https://server/topic") },
+                label = { Text(stringResource(R.string.topic_or_https_server_topic)) },
                 // Say where it goes: a name alone does not show the server.
                 supportingText = {
                     Text(
@@ -388,9 +389,9 @@ fun AddTopic(state: State, onDismiss: () -> Unit, onAdd: (String, String) -> Uni
             )
         },
         confirmButton = {
-            TextButton(enabled = parsed != null && problem == null, onClick = { onAdd(parsed!!.first, parsed.second) }) { Text("Subscribe") }
+            TextButton(enabled = parsed != null && problem == null, onClick = { onAdd(parsed!!.first, parsed.second) }) { Text(stringResource(R.string.subscribe)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 

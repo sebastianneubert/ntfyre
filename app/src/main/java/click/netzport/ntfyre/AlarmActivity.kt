@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -101,7 +102,7 @@ private fun Alarm(onFinished: () -> Unit) {
                         colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Ink),
                     ) {
                         Icon(painterResource(R.drawable.sym_front_hand), null, Modifier.padding(end = 10.dp))
-                        Text("Ack", style = MaterialTheme.typography.titleLarge)
+                        Text(stringResource(R.string.ack), style = MaterialTheme.typography.titleLarge)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         listOf(5, 30).forEach { minutes ->
@@ -114,7 +115,7 @@ private fun Alarm(onFinished: () -> Unit) {
                             }
                         }
                     }
-                    TextButton(onClick = { Alerts.done(context, alert.key) }) { Text("Close", color = Color.White) }
+                    TextButton(onClick = { Alerts.done(context, alert.key) }) { Text(stringResource(R.string.close), color = Color.White) }
                 }
             }
         }

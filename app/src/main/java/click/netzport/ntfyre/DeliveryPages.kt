@@ -1,5 +1,6 @@
 package click.netzport.ntfyre
 
+import androidx.compose.ui.res.stringResource
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -108,9 +109,9 @@ fun BackChannelSetting(topic: Topic, onChange: (Topic) -> Unit) {
                 TextButton(
                     enabled = topic.id in listening && ping?.waiting != true,
                     onClick = { Pinger.test(context, topic) },
-                ) { Text("Test now") }
-                TextButton(onClick = { clipboard.setText(AnnotatedString(topic.ackTopic)) }) { Text("Copy name") }
-                TextButton(onClick = { onChange(topic.copy(ackTopic = "", ackServer = "")) }) { Text("Turn off") }
+                ) { Text(stringResource(R.string.test_now)) }
+                TextButton(onClick = { clipboard.setText(AnnotatedString(topic.ackTopic)) }) { Text(stringResource(R.string.copy_name)) }
+                TextButton(onClick = { onChange(topic.copy(ackTopic = "", ackServer = "")) }) { Text(stringResource(R.string.turn_off)) }
             }
             return@Column
         }
@@ -127,7 +128,7 @@ fun BackChannelSetting(topic: Topic, onChange: (Topic) -> Unit) {
         OutlinedTextField(
             name, { name = it.trim(); problem = null; failed = false },
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
-            label = { Text("Topic for acknowledgements") },
+            label = { Text(stringResource(R.string.topic_for_acknowledgements)) },
             modifier = Modifier.fillMaxWidth(),
         )
         if (failed) Text(
@@ -169,7 +170,7 @@ fun AccessCommand(account: String?, topic: String) {
     val command = accessCommand(account, topic)
     Text("Run this on your server, then try again. With Docker, put \"docker exec CONTAINER\" in front.", style = MaterialTheme.typography.bodySmall)
     SelectionContainer { Text(command, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
-    TextButton(onClick = { clipboard.setText(AnnotatedString(command)) }) { Text("Copy command") }
+    TextButton(onClick = { clipboard.setText(AnnotatedString(command)) }) { Text(stringResource(R.string.copy_command)) }
 }
 
 /** Asks about the back channel somebody offered; nothing changes without a yes. */
@@ -192,7 +193,7 @@ fun Invitation(state: State) {
     AlertDialog(
         // Only an answer closes it: a tap beside it must not lose the invitation.
         onDismissRequest = {},
-        title = { Text("Join response channel?") },
+        title = { Text(stringResource(R.string.join_response_channel)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Somebody writing to ${topic.shownName} offers to share who takes its alerts.")
@@ -224,7 +225,7 @@ fun Invitation(state: State) {
                 }
             }) { Text(if (checking) "Checking …" else "Join") }
         },
-        dismissButton = { TextButton(onClick = { change { it.copy(invite = "") } }) { Text("No") } },
+        dismissButton = { TextButton(onClick = { change { it.copy(invite = "") } }) { Text(stringResource(R.string.no)) } },
     )
 }
 
@@ -251,7 +252,7 @@ fun HomeWifiSetting(server: String) {
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Only reachable at home", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.only_reachable_at_home), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
             Switch(checked = home != null, onCheckedChange = { on ->
                 when {
                     !on -> save(null)
@@ -276,12 +277,12 @@ fun HomeWifiSetting(server: String) {
         )
         if (home != null) {
             OutlinedTextField(
-                home, { save(it) }, singleLine = true, label = { Text("Name of the home Wi-Fi") },
+                home, { save(it) }, singleLine = true, label = { Text(stringResource(R.string.name_of_the_home_wi_fi)) },
                 modifier = Modifier.fillMaxWidth(),
             )
             if (asked >= 0 && !Wifi.allowedAlways(context)) Button(onClick = {
                 background.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-            }) { Text("Allow location all the time") }
+            }) { Text(stringResource(R.string.allow_location_all_the_time)) }
         }
     }
 }
@@ -359,8 +360,7 @@ fun HeartbeatSetting(topic: Topic, onChange: (Topic) -> Unit) {
             else -> "$minutes minutes"
         }
         Text(
-            "Expected heartbeat rate. The sender of this topic is expected to send a message with the tag " +
-                "\"heartbeat\" and priority 1 every $rate. If the heartbeat is missing twice, the app waits 2 more minutes and then shows an alert. Any other message on the topic counts as a heartbeat too.",
+            stringResource(R.string.heartbeat_rate_help, rate),
             style = MaterialTheme.typography.bodyMedium,
             color = Muted,
         )
@@ -380,12 +380,12 @@ fun HeartbeatSetting(topic: Topic, onChange: (Topic) -> Unit) {
             val login = if (state.logins[topic.server] != null) "-u USER:PASSWORD " else ""
             val command = "curl $login-H \"Tags: heartbeat\" -H \"Priority: 1\" -d alive ${topic.server}/${topic.name}"
             Text(
-                "Your monitoring sends it like this:",
+                stringResource(R.string.your_monitoring_sends_it_like_this),
                 style = MaterialTheme.typography.bodySmall,
                 color = Muted,
             )
             SelectionContainer { Text(command, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
-            TextButton(onClick = { clipboard.setText(AnnotatedString(command)) }) { Text("Copy command") }
+            TextButton(onClick = { clipboard.setText(AnnotatedString(command)) }) { Text(stringResource(R.string.copy_command)) }
         }
     }
 }
