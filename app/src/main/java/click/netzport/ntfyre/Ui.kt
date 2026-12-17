@@ -149,7 +149,10 @@ fun App() {
                                 Button(onClick = openTopics) { Text(if (all.topics.isEmpty()) "Subscribe to a topic" else "Switch on a topic") }
                             }
                         } else if (shown.isEmpty()) item {
-                            if (tab == 0) Quiet(state.history, health.clear)
+                            if (tab == 0) Column(Modifier.fillParentMaxHeight(0.8f)) {
+                                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Quiet(state.history, health.clear) }
+                                if (state.topics.isNotEmpty()) StatsLine(state.history, state.alerts) { showStats = true }
+                            }
                             else Text(
                                 "Nothing closed yet.",
                                 Modifier.fillMaxWidth().padding(top = 80.dp),
@@ -164,7 +167,6 @@ fun App() {
                             val fix = if (it.about.isEmpty() || topic == null) null else ({ openTopic(topic.id) })
                             if (wanted == Status.DONE) ClosedRow(it, topic, it.key == focus) else SwipeableAlert(it, topic, fix, it.key == focus)
                         }
-                        if (tab == 0 && shown.isEmpty() && state.topics.isNotEmpty()) item { Statistics(state.history, state.topics, state.alerts) }
                     }
                 }
                 Column(Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -194,9 +196,11 @@ fun App() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Sheet(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
-    val sheet = rememberModalBottomSheetState()
+    // Opens to the full height at once, not halfway.
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet) {
+    // The sheet is as high as its content, so a short one stayed half empty: ask for the full height.
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet, modifier = Modifier.fillMaxHeight()) {
         Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             FilledTonalIconButton(onClick = { scope.launch { sheet.hide() }.invokeOnCompletion { onClose() } }) {

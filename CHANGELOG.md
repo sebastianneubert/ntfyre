@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- A calmer home screen: a pale green check mark with "All quiet" and how long nothing new came in
+  replaces the big number. The statistics shrink to a pale "Notification Stats" line at the bottom.
+- The statistics open at full height, from the line as well as from the icon.
+
 ## [0.5.0] - 2026-12-17
 
 ### Changed

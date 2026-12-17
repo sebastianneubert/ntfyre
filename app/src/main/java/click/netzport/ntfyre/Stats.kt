@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -13,9 +14,11 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,19 +58,40 @@ fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
     )
 }
 
-/** Big headline for a calm home screen. */
+/** A calm home screen: nothing to do, and for how long. */
 @Composable
 fun Quiet(history: List<Event>, clear: Boolean) {
     val last = history.maxOfOrNull { it.time }
     Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(if (clear) "All quiet" else "No open alerts", style = MaterialTheme.typography.titleMedium, color = Muted)
+        Icon(painterResource(R.drawable.sym_check_circle), null, Modifier.size(72.dp), tint = Color(0xFF34D399).copy(alpha = 0.45f))
         Text(
-            last?.let { duration(now() - it) } ?: "—",
-            fontSize = 64.sp,
-            lineHeight = 72.sp,
-            fontWeight = FontWeight.Bold,
+            if (clear) "All quiet" else "No open alerts",
+            Modifier.padding(top = 12.dp),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
         )
-        Text(if (last == null) "no alerts yet" else "without a new alert", color = Muted)
+        Text(
+            if (last == null) "no alerts yet" else "no new alert for ${duration(now() - last)}",
+            color = Muted,
+        )
+    }
+}
+
+/** The most important numbers in one or two pale lines; tap for all statistics. */
+@Composable
+fun StatsLine(history: List<Event>, alerts: List<Alert>, onClick: () -> Unit) {
+    val time = now()
+    val day = history.count { time - it.time < DAY }
+    val week = history.count { time - it.time < 7 * DAY }
+    val urgent = history.count { time - it.time < 7 * DAY && it.priority >= 4 }
+    val muted = alerts.count { it.status == Status.MUTED }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).alpha(0.6f).padding(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("Notification Stats", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Muted)
+        Text("$day in 24 h · $week in 7 days" + if (urgent > 0) " · $urgent urgent" else "", style = MaterialTheme.typography.labelLarge, color = Muted)
+        if (muted > 0) Text("$muted muted", style = MaterialTheme.typography.labelMedium, color = Muted)
     }
 }
 
