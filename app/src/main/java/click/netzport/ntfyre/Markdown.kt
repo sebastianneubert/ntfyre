@@ -58,7 +58,8 @@ fun markdown(text: String, link: Color = Color(0xFF8AB4FF)): AnnotatedString = b
 /** The same text without any markup, for places that cannot show it. */
 fun stripMarkdown(text: String): String = markdown(text).text.replace(Regex("\n{3,}"), "\n\n").trim()
 
-private val heading = Regex("^(#{1,6})\\s+(.*?)\\s*#*$")
+// Trailing hashes only close the heading when a space comes before them: "# Build C#" keeps its #.
+private val heading = Regex("^(#{1,6})\\s+(.*?)(?:\\s+#+)?\\s*$")
 private val rule = Regex("^(-{3,}|\\*{3,}|_{3,})$")
 private val quote = Regex("^>\\s?")
 private val bullet = Regex("^\\s*[-*+]\\s+")
@@ -92,9 +93,9 @@ private fun AnnotatedString.Builder.inline(s: String, link: Color) {
                 withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { inline(s.substring(i + 2, end), link) }
                 i = end + 2
             }
-            (c == '*' || c == '_') && !s.startsWith("$c$c", i) && close("$c") > 0 && !(c == '_' && word(i - 1)) &&
-                !s[i + 1].isWhitespace() && !(c == '_' && word(close("$c") + 1)) -> {
-                val end = close("$c")
+            (c == '*' || c == '_') && !s.startsWith("$c$c", i) && single(s, i) > 0 && !(c == '_' && word(i - 1)) &&
+                !s[i + 1].isWhitespace() && !(c == '_' && word(single(s, i) + 1)) -> {
+                val end = single(s, i)
                 withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { inline(s.substring(i + 1, end), link) }
                 i = end + 1
             }
@@ -117,13 +118,32 @@ private fun AnnotatedString.Builder.inline(s: String, link: Color) {
 /** "https://www.Example.org/a" -> "example.org": what a label must equal to say where it goes. */
 private fun plainHost(text: String) = text.trim().lowercase().substringAfter("://").substringBefore('/').removePrefix("www.")
 
+/** The mark that closes a single * or _ at [start]: not part of a doubled mark, and not after a blank. -1 if none. */
+private fun single(s: String, start: Int): Int {
+    val c = s[start]
+    var j = start + 1
+    while (j < s.length) {
+        if (s[j] != c) { j++; continue }
+        if (j + 1 < s.length && s[j + 1] == c) { j += 2; continue }
+        if (s[j - 1].isWhitespace() || s[j - 1] == c) { j++; continue }
+        return if (j > start + 1) j else -1
+    }
+    return -1
+}
+
 private data class Link(val label: String, val url: String, val next: Int)
 
 /** "[label](url)" starting at [start], or null. Only web and mail links, never a script. */
 private fun linkAt(s: String, start: Int): Link? {
     val mid = s.indexOf("](", start)
     if (mid < 0) return null
-    val end = s.indexOf(')', mid)
+    // The closing bracket that balances the opening one, so that "Foo_(bar)" stays in the address.
+    var depth = 1
+    var end = -1
+    for (j in mid + 2 until s.length) {
+        if (s[j] == '(') depth++
+        else if (s[j] == ')' && --depth == 0) { end = j; break }
+    }
     if (end < 0) return null
     val url = s.substring(mid + 2, end).trim()
     if (!Regex("^(https?://|mailto:)\\S+$").matches(url)) return null

@@ -12,6 +12,12 @@ class LookTest {
     }
 
     /** Topics store the index, so the first colors must stay where they were. */
+    @Test fun aColorWithoutARowStillHasItsRowToShow() {
+        val pink = palette.indexOf(0xFFEC4899)
+        assertEquals(true, shades.none { pink in it })
+        assertEquals(true, pink in rowOf(pink)!!)
+    }
+
     @Test fun theMainColorsKeepTheirIndexes() {
         assertEquals(listOf(0xFFEAB308, 0xFF16A34A, 0xFF3B82F6, 0xFFEF4444), palette.take(4))
         // Fire orange comes first and is what a new topic starts with.

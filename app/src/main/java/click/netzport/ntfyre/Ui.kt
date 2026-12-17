@@ -146,10 +146,14 @@ fun App() {
                     val direction = if (from < 0) -1f else 1f
                     slide.animateTo(direction * width, tween(150))
                     entering = true
-                    tab = if (tab == 0) 1 else 0
-                    slide.snapTo(-direction * width)
-                    slide.animateTo(0f, tween(220))
-                    entering = false
+                    try {
+                        tab = if (tab == 0) 1 else 0
+                        slide.snapTo(-direction * width)
+                        slide.animateTo(0f, tween(220))
+                    } finally {
+                        // Also when another drag cuts the animation short.
+                        entering = false
+                    }
                 } else slide.animateTo(0f, tween(150))
             }
         }
@@ -172,13 +176,17 @@ fun App() {
                             .onSizeChanged { width = it.width.coerceAtLeast(1) }
                             .pointerInput(tab, swipeTabs) {
                                 if (!swipeTabs) return@pointerInput
+                                // Summed here: the position of the Animatable is only set a moment later.
+                                var dragged = 0f
                                 detectHorizontalDragGestures(
+                                    onDragStart = { dragged = slide.value },
                                     onDragEnd = { settle() },
                                     onDragCancel = { settle() },
                                 ) { _, amount ->
                                     // Towards the other tab only: left from open, right from closed.
-                                    val next = if (tab == 0) (slide.value + amount).coerceIn(-width.toFloat(), 0f)
-                                    else (slide.value + amount).coerceIn(0f, width.toFloat())
+                                    dragged = if (tab == 0) (dragged + amount).coerceIn(-width.toFloat(), 0f)
+                                    else (dragged + amount).coerceIn(0f, width.toFloat())
+                                    val next = dragged
                                     scope.launch { slide.snapTo(next) }
                                 }
                             }
@@ -620,7 +628,7 @@ private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = n
             Text("The others do not know yet. Still trying to send.", style = MaterialTheme.typography.bodyMedium)
         }
         if (alert.message.isNotEmpty() && (!snoozed || expanded)) Text(
-            if (alert.markdown) markdown(alert.message) else AnnotatedString(alert.message),
+            remember(alert.message, alert.markdown) { if (alert.markdown) markdown(alert.message) else AnnotatedString(alert.message) },
             maxLines = if (expanded) Int.MAX_VALUE else 3,
             overflow = TextOverflow.Ellipsis,
             color = Color.White.copy(alpha = 0.9f),
@@ -659,7 +667,11 @@ private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = n
 private fun rememberRing(focused: Boolean): Float {
     val ring = remember { Animatable(0f) }
     LaunchedEffect(focused) {
-        if (!focused) return@LaunchedEffect
+        if (!focused) {
+            // Focus moved on before the edge had faded: do not leave it half lit.
+            if (ring.value > 0f) ring.animateTo(0f, tween(300))
+            return@LaunchedEffect
+        }
         ring.animateTo(1f, tween(1_000))
         delay(1_000)
         ring.animateTo(0f, tween(1_000))
@@ -715,7 +727,7 @@ private fun ClosedRow(alert: Alert, topic: Topic?, focused: Boolean = false) {
             )
         }
         if (expanded) Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (alert.message.isNotEmpty()) Text(if (alert.markdown) markdown(alert.message) else AnnotatedString(alert.message), color = Muted)
+            if (alert.message.isNotEmpty()) Text(remember(alert.message, alert.markdown) { if (alert.markdown) markdown(alert.message) else AnnotatedString(alert.message) }, color = Muted)
             Detail("Topic", topic?.shownName ?: "removed")
             Detail("Alerted", moment(alert.openedAt))
             // Alerts closed before this was recorded have no closing time.

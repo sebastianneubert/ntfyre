@@ -268,7 +268,10 @@ fun Look(topic: Topic, onChange: (Topic) -> Unit) {
     Group("Color") {
         Column(Modifier.fillMaxWidth().background(Panel).padding(horizontal = 16.dp, vertical = 8.dp)) {
             // One row per color, light to dark.
-            shades.forEach { row ->
+            // A topic with a color that has no row of its own gets its row below the others.
+            val own = topic.color.mod(palette.size)
+            val rows = if (shades.any { own in it }) shades else shades + listOfNotNull(rowOf(own))
+            rows.forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     row.forEach { index ->
                         val selected = index == topic.color.mod(palette.size)

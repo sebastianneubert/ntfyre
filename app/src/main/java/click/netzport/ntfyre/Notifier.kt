@@ -36,9 +36,9 @@ object Notifier {
      * The text under the title. A notification cannot show Markdown: with a title of its own, that is
      * enough; without one, the text goes in without the marks.
      */
-    fun notificationText(alert: Alert, topicName: String?): String = when {
+    fun notificationText(alert: Alert): String = when {
         !alert.markdown -> alert.message
-        alert.title != topicName -> ""
+        alert.titled -> ""
         else -> stripMarkdown(alert.message)
     }
 
@@ -52,7 +52,7 @@ object Notifier {
             else -> "quiet"
         }
         val topic = Store.state.value.topics.find { it.id == alert.look }
-        val body = notificationText(alert, topic?.shownName)
+        val body = notificationText(alert)
         val open = openAlert(context, alert.key)
         // Ringing starts first, so that the alarm screen finds the alert.
         if (alert.priority == 5 && alarm) Siren.start(context, alert.key, topic?.tone ?: 0)

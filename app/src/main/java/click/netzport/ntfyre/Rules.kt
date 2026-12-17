@@ -252,6 +252,7 @@ fun State.received(topicId: String, message: Message, now: Long): Received {
         mine = status == Status.WORKING && old?.mine == true,
         uncounted = !reopened && old?.uncounted == true,
         markdown = message.markdown,
+        titled = message.title.isNotEmpty(),
     )
     val next = copy(
         alerts = others + alert,

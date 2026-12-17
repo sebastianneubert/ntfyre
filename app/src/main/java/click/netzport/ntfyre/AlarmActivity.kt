@@ -91,7 +91,7 @@ private fun Alarm(onFinished: () -> Unit) {
                     }
                     Text(topic?.shownName.orEmpty(), color = Color.White.copy(alpha = 0.7f))
                     Text(alert.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                    Text(if (alert.markdown) markdown(alert.message) else AnnotatedString(alert.message), textAlign = TextAlign.Center, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                    Text(remember(alert.message, alert.markdown) { if (alert.markdown) markdown(alert.message) else AnnotatedString(alert.message) }, textAlign = TextAlign.Center, maxLines = 6, overflow = TextOverflow.Ellipsis)
                     if (ringing.size > 1) Text("${ringing.size - 1} more ringing", color = Color.White.copy(alpha = 0.7f))
                     Spacer(Modifier.weight(1f))
                     val wide = Modifier.fillMaxWidth().height(60.dp)

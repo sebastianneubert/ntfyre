@@ -39,6 +39,16 @@ class MarkdownTest {
         assertEquals("[x](javascript:alert(1))", stripMarkdown("[x](javascript:alert(1))"))
     }
 
+    @Test fun parenthesesInAnAddressStayInIt() {
+        assertEquals("Foo (en.wikipedia.org)", stripMarkdown("[Foo](https://en.wikipedia.org/wiki/Foo_(bar))"))
+    }
+
+    @Test fun nestedAndTrailingMarks() {
+        assertEquals("a b c", stripMarkdown("*a **b** c*"))
+        assertEquals("Build C#", stripMarkdown("# Build C#"))
+        assertEquals("Build", stripMarkdown("# Build #"))
+    }
+
     @Test fun plainTextAndUnmatchedMarksStayAsTheyAre() {
         assertEquals("2 * 3 = 6 and snake_case_name", stripMarkdown("2 * 3 = 6 and snake_case_name"))
         assertEquals("a ** b", stripMarkdown("a ** b"))
@@ -48,10 +58,10 @@ class MarkdownTest {
     @Test fun theNotificationShowsNoMarkdown() {
         val alert = Alert("k", "t", "Disk", "**92 %** full", 3, 0, 1, Status.OPEN, 0, "x", markdown = true)
         // Its own title is enough.
-        assertEquals("", Notifier.notificationText(alert, "disk-topic"))
+        assertEquals("", Notifier.notificationText(alert))
         // Without one, the title is the name of the topic, and the text goes in without marks.
-        assertEquals("92 % full", Notifier.notificationText(alert.copy(title = "disk-topic"), "disk-topic"))
+        assertEquals("92 % full", Notifier.notificationText(alert.copy(titled = false)))
         // Plain messages are untouched.
-        assertEquals("**92 %** full", Notifier.notificationText(alert.copy(markdown = false), "disk-topic"))
+        assertEquals("**92 %** full", Notifier.notificationText(alert.copy(markdown = false)))
     }
 }

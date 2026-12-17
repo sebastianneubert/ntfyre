@@ -36,6 +36,10 @@ val palette: List<Long> = mainColors + families.flatten().filter { it !in mainCo
  */
 private val offered = listOf(10, 0, 2, 4, 6, 8)
 
+/** The whole row of a color that is not offered, so that a topic that has it can still see it and change away. */
+fun rowOf(index: Int): List<Int>? =
+    families.firstOrNull { palette.getOrNull(index.mod(palette.size)) in it }?.map { palette.indexOf(it) }
+
 /** What a new topic starts with: fire orange, the color of the logo. */
 val DEFAULT_COLOR = palette.indexOf(0xFFFF864D)
 
