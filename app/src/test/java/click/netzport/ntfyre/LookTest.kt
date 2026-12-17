@@ -19,6 +19,15 @@ class LookTest {
         assertEquals(DEFAULT_COLOR, shades.first()[2])
     }
 
+    @Test fun newTopicsStartWithTheNtfyreTone() {
+        assertEquals("Ntfyre", tones[DEFAULT_TONE].first)
+    }
+
+    @Test fun everyToneIsOfferedOnceAndTheOneOfTheAppFirst() {
+        assertEquals(tones.indices.toList(), toneOrder.sorted())
+        assertEquals(DEFAULT_TONE, toneOrder.first())
+    }
+
     @Test fun theDefaultIconIsOfferedFirstAndEveryIconOnce() {
         assertEquals(R.drawable.sym_ntfyre, icons[DEFAULT_ICON])
         assertEquals(DEFAULT_ICON, iconOrder.first())

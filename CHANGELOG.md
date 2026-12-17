@@ -33,6 +33,8 @@ All notable changes to this project are documented here. The format follows
 - Name, color and icon of a topic are one setting, with a preview that looks like a card. The alarm
   tone and your name in the topic moved into the "Channel" group.
 - Colors come in six rows of five shades; the icon grid spreads evenly.
+- The alarm tones are listed in two columns under "Sounds", the one of the app first, and new topics start
+  with it.
 - Icons on light topic colors are black, not white.
 - Tapping a card while the siren rings for it stops the sound without muting the alert.
 - The notification of the connection says that it can be hidden by pressing and holding it.

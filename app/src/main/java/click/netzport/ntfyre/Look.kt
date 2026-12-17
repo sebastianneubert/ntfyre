@@ -95,6 +95,12 @@ val tones = listOf(
     "Ntfyre" to R.raw.ntfyre,
 )
 
+/** The tone a new topic starts with: the one composed for Ntfyre. */
+const val DEFAULT_TONE = 11
+
+/** The tones in the order they are offered, the one of the app first. The list shows them in two columns. */
+val toneOrder = listOf(DEFAULT_TONE, 0, 1, 3, 4, 9, 10, 2, 6, 8, 7, 5)
+
 /** The flame with the bell: what a topic shows until another icon is chosen. */
 const val DEFAULT_ICON = 28
 

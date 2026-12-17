@@ -198,7 +198,7 @@ private fun SettingsPage(
         }
     }
     if (adding) AddTopic(state, onDismiss = { adding = false }) { server, name ->
-        change { it + Topic(server, name, DEFAULT_COLOR, DEFAULT_ICON, System.currentTimeMillis() / 1000) }
+        change { it + Topic(server, name, DEFAULT_COLOR, DEFAULT_ICON, System.currentTimeMillis() / 1000, tone = DEFAULT_TONE) }
         adding = false
     }
 }

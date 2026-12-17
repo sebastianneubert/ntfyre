@@ -317,17 +317,25 @@ fun Tone(topic: Topic, onChange: (Topic) -> Unit) {
     val context = LocalContext.current
     DisposableEffect(Unit) { onDispose { Siren.stopPreview() } }
     Text("Rings for priority 5, also in Do Not Disturb.", Modifier.padding(horizontal = 16.dp), color = Muted)
-    Group {
-        tones.forEachIndexed { index, (name, _) ->
-            val selected = index == topic.tone.mod(tones.size)
-            Entry(
-                name,
-                leading = { RadioButton(selected = selected, onClick = null) },
-                modifier = Modifier.selectable(selected, role = Role.RadioButton) {
-                    onChange(topic.copy(tone = index))
-                    Siren.preview(context, index)
-                },
-            )
+    Text("Sounds", Modifier.padding(start = 16.dp), style = MaterialTheme.typography.titleSmall, color = Accent)
+    // Two columns, so that the list stays short; the first half down the left, the rest down the right.
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        toneOrder.chunked((toneOrder.size + 1) / 2).forEach { members ->
+            Box(Modifier.weight(1f)) {
+                Group {
+                    members.forEach { index ->
+                        val selected = index == topic.tone.mod(tones.size)
+                        Entry(
+                            tones[index].first,
+                            leading = { RadioButton(selected = selected, onClick = null) },
+                            modifier = Modifier.selectable(selected, role = Role.RadioButton) {
+                                onChange(topic.copy(tone = index))
+                                Siren.preview(context, index)
+                            },
+                        )
+                    }
+                }
+            }
         }
     }
 }
