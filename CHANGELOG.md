@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-17
+
 ### Added
 
 - Markdown in messages: headings, bold, italic, strike-through, code, code blocks, lists, quotes,
