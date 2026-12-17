@@ -45,6 +45,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A server that redirects to its own address (for example from `/old` to `/topic`) works with a login now. The login still goes to no other server.
 - The colors and icons of a topic are named for screen readers (color and shade, and the name of the icon); before, they read only "radio button".
 - The test messages of the maintenance page say that they come from Ntfyre, as they go to topics anybody may read.
 - A message that cannot be handled is skipped instead of making the connection fetch it again every second.

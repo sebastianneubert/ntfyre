@@ -2,7 +2,6 @@ package click.netzport.ntfyre
 
 import android.content.Context
 import org.json.JSONObject
-import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 
@@ -60,20 +59,13 @@ object BackChannel {
 
     /** HTTP status of publishing to a topic, or null if the server cannot be reached. */
     fun post(server: String, topic: String, body: String, headers: Map<String, String> = emptyMap()): Int? = runCatching {
-        val connection = URL("$server/$topic").openConnection() as HttpURLConnection
-        connection.connectTimeout = 10_000
-        connection.readTimeout = 10_000
-        connection.requestMethod = "POST"
-        connection.doOutput = true
-        connection.setRequestProperty("Priority", "1")
-        headers.forEach(connection::setRequestProperty)
-        Store.state.value.logins[server]?.let {
-            // A redirect must not take the login to another host.
-            connection.instanceFollowRedirects = false
-            connection.setRequestProperty("Authorization", it)
-        }
-        connection.outputStream.use { it.write(body.toByteArray()) }
-        connection.responseCode
+        Http.open(URL("$server/$topic"), Store.state.value.logins[server], body.toByteArray(), setup = {
+            it.connectTimeout = 10_000
+            it.readTimeout = 10_000
+            it.requestMethod = "POST"
+            it.setRequestProperty("Priority", "1")
+            headers.forEach(it::setRequestProperty)
+        }).responseCode
     }.getOrNull()
 
     /** An acknowledgement from the back channel, possibly our own echoed back. */
