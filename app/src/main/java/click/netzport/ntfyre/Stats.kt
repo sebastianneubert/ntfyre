@@ -1,6 +1,5 @@
 package click.netzport.ntfyre
 
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,10 +20,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 
 private const val MAX_TOPICS_SHOWN = 5
@@ -279,7 +280,7 @@ private fun Activity(history: List<Event>, topics: List<Topic>, time: Long) {
     fun label(column: Int) = if (column < topics.size) topics[column].shownName else others
     val counts = IntArray(slots) { perTopic[it].sum() }
     val max = counts.max().coerceAtLeast(1)
-    val style = Store.state.collectAsState().value.dateFormat
+    val style = Store.state.collectAsStateWithLifecycle().value.dateFormat
     fun start(index: Int) = (time - (slots - index) * width).let { if (week) weekday(it, style) else timeOfDay(it, style) }
 
     Panel(Modifier.fillMaxWidth()) {

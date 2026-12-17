@@ -1,15 +1,14 @@
 package click.netzport.ntfyre
 
-import androidx.compose.ui.res.stringResource
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,12 +16,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -34,7 +35,7 @@ fun BackChannelSetting(topic: Topic, onChange: (Topic) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
-    val state by Store.state.collectAsState()
+    val state by Store.state.collectAsStateWithLifecycle()
     var public by remember(topic.id) { mutableStateOf(isPublic(topic.ackHost)) }
     val server = if (public && !isPublic(topic.server)) PUBLIC_SERVER else topic.server
     // On the public server everybody who knows a name can use it, so make it one nobody guesses.
@@ -60,8 +61,8 @@ fun BackChannelSetting(topic: Topic, onChange: (Topic) -> Unit) {
         if (topic.ackTopic.isNotEmpty()) {
             Text(stringResource(R.string.on_host, hostOf(topic.ackHost)), fontWeight = FontWeight.Bold)
             Text(topic.ackTopic, style = MaterialTheme.typography.bodyMedium)
-            val pings by Pinger.pings.collectAsState()
-            val listening by ListenService.backConnected.collectAsState()
+            val pings by Pinger.pings.collectAsStateWithLifecycle()
+            val listening by ListenService.backConnected.collectAsStateWithLifecycle()
             val ping = pings[Pinger.key(topic)]
             Text(
                 when {
@@ -232,7 +233,7 @@ fun Invitation(state: State) {
 @Composable
 fun HomeWifiSetting(server: String) {
     val context = LocalContext.current
-    val state by Store.state.collectAsState()
+    val state by Store.state.collectAsStateWithLifecycle()
     val home = state.homeWifi[server]
     // Permissions are granted elsewhere; bumping this reads them again.
     var asked by remember { mutableIntStateOf(0) }
@@ -299,7 +300,7 @@ fun heartbeatLine(topic: Topic): String? {
 @Composable
 fun HeartbeatTable(topic: Topic) {
     val context = LocalContext.current
-    val connected by ListenService.connected.collectAsState()
+    val connected by ListenService.connected.collectAsStateWithLifecycle()
     val now = ticking()
     val period = topic.beatEvery * Timing.current.minute
     val since = Watch.beatSince(context, topic).takeIf { it > 0 } ?: now
@@ -349,7 +350,7 @@ fun HeartbeatTable(topic: Topic) {
 fun HeartbeatSetting(topic: Topic, onChange: (Topic) -> Unit) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    val state by Store.state.collectAsState()
+    val state by Store.state.collectAsStateWithLifecycle()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val rate = when (val minutes = topic.beatEvery) {
             0 -> stringResource(R.string.rate_x)

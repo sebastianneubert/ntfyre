@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /** Lights up the screen for a priority 5 alert, like an alarm clock does. */
 class AlarmActivity : ComponentActivity() {
@@ -68,8 +69,8 @@ class AlarmActivity : ComponentActivity() {
 
 @Composable
 private fun Alarm(onFinished: () -> Unit) {
-    val ringing by Siren.ringing.collectAsState()
-    val state by Store.state.collectAsState()
+    val ringing by Siren.ringing.collectAsStateWithLifecycle()
+    val state by Store.state.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     val alert = state.alerts.find { it.key in ringing }
     LaunchedEffect(alert == null) { if (alert == null) onFinished() }
