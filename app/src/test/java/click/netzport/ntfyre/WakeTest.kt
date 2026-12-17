@@ -11,7 +11,7 @@ class WakeTest {
     private fun muted(key: String, until: Long, priority: Int = 5) =
         outageAlert(null, priority, "", now).copy(key = key, topicId = OWN_TOPIC, status = Status.MUTED, mutedUntil = until)
 
-    private fun waking(vararg alerts: Alert) = State(alerts = alerts.toList()).waking(now)
+    private fun waking(vararg alerts: Alert) = State(alerts = alerts.toList()).waking(now, LATE_WAKE_MILLIS)
 
     @Test fun aMuteThatEndedJustNowRingsAsBefore() {
         val (alert, late) = waking(muted("a", now - 10_000)).single()
@@ -35,7 +35,7 @@ class WakeTest {
         val message = Message("m2", "m2", now / 1000, "Door", "again", 4)
         val alert = muted(alertKey(id, message), now - 10 * minute, priority = 4).copy(topicId = id, rangAt = now - 3 * 60 * minute)
         val state = State(topics = listOf(topic), alerts = listOf(alert))
-        val woken = state.copy(alerts = state.waking(now).map { it.alert })
+        val woken = state.copy(alerts = state.waking(now, LATE_WAKE_MILLIS).map { it.alert })
         assertEquals(false, woken.received(id, message, now + minute).silent)
         // The same with the time of the ring set, as an on-time wake does, would have been silenced.
         val rung = state.copy(alerts = listOf(alert.copy(status = Status.OPEN, mutedUntil = 0, rangAt = now)))
@@ -61,5 +61,12 @@ class WakeTest {
         val list = waking(muted("low", now - minute, priority = 3), muted("high", now - 2 * 60 * minute, priority = 5))
         assertEquals(listOf("high", "low"), list.map { it.alert.key })
         assertEquals(listOf(true, false), list.map { it.late })
+    }
+
+    @Test fun theAlarmThatEndsAMuteMayComeLateAndStillRings() {
+        // Without exact alarms the system may deliver it many minutes late; that is still news.
+        val (alert, late) = State(alerts = listOf(muted("a", now - 20 * minute))).waking(now).single()
+        assertEquals(false, late)
+        assertEquals(now, alert.rangAt)
     }
 }

@@ -165,19 +165,23 @@ object Alerts {
     fun resetStats(context: Context) = Store.update(context) { it.withStatsReset() }
 
     /** Brings back every alert whose mute has run out. Only the most urgent one makes a sound. */
-    fun wake(context: Context) {
+    fun wake(context: Context, onStart: Boolean = false) {
         Store.load(context)
         val now = Clock.now()
         var due = emptyList<Waking>()
         Store.update(context) { state ->
-            due = state.waking(now)
+            due = state.waking(now, if (onStart) LATE_WAKE_MILLIS else Long.MAX_VALUE)
             val byKey = due.associate { it.alert.key to it.alert }
             state.copy(alerts = state.alerts.map { byKey[it.key] ?: it })
         }
-        // An alert whose mute ended while the app was not running (an update, a restart, a phone that
-        // was off) must not ring at a time nobody expects: it is open again, quietly.
-        due.forEachIndexed { index, (alert, late) ->
-            Notifier.show(context, alert, silent = late || (index > 0 && alert.priority < 5), alarm = !late)
+        // At the start of the service: an alert whose mute ended while the app was not running (an
+        // update, a restart, a phone that was off) must not ring at a time nobody expects. It is open
+        // again, quietly. Of those that ring, only the most urgent makes a sound.
+        var rung = 0
+        due.forEach { (alert, late) ->
+            val silent = late || (rung > 0 && alert.priority < 5)
+            if (!late) rung++
+            Notifier.show(context, alert, silent = silent, alarm = !late)
         }
         schedule(context)
     }

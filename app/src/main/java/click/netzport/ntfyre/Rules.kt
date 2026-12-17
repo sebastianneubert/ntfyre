@@ -42,12 +42,16 @@ const val LATE_WAKE_MILLIS = 5 * 60_000L
 /** An alert that is open again after its mute, and whether it comes [late], so that it makes no sound. */
 data class Waking(val alert: Alert, val late: Boolean)
 
-/** Every muted alert whose mute has run out, the most urgent first. */
-fun State.waking(now: Long): List<Waking> =
+/**
+ * Every muted alert whose mute has run out, the most urgent first. One that ended more than
+ * [lateAfter] ago is late; the system alarm that ends a mute may itself come late, so only the
+ * start of the service, which finds mutes that ended unseen, asks for a limit.
+ */
+fun State.waking(now: Long, lateAfter: Long = Long.MAX_VALUE): List<Waking> =
     active().alerts.filter { it.status == Status.MUTED && it.mutedUntil <= now }
         .sortedByDescending { it.priority }
         .map {
-            val late = now - it.mutedUntil > LATE_WAKE_MILLIS
+            val late = now - it.mutedUntil > lateAfter
             // What did not ring has not rung: the flood rules count only real sounds.
             Waking(if (late) it.woken(now).copy(rangAt = it.rangAt) else it.woken(now), late)
         }
