@@ -115,4 +115,35 @@ class AuditTest {
         assertFalse(same("https://ntfy.sh/a", "https://other.sh/a"))
         assertFalse(same("https://ntfy.sh/a", "https://ntfy.sh:8443/a"))
     }
+
+    private class Fake : java.net.HttpURLConnection(java.net.URL("http://127.0.0.1/")) {
+        var closed = false
+        override fun connect() = Unit
+        override fun disconnect() { closed = true }
+        override fun usingProxy() = false
+    }
+
+    @Test fun aConnectionOpenedAfterItsJobWasDroppedIsClosedAtOnce() {
+        val connections = Connections()
+        var active = true
+        val old = Fake()
+        connections.register("job", old) { active }
+        // The job is dropped between two redirects: its connection is forgotten and the job cancelled.
+        val dropped = connections.drop("job") { active = false }
+        assertEquals(old, dropped)
+        val next = Fake()
+        val thrown = runCatching { connections.register("job", next) { active } }.exceptionOrNull()
+        assertTrue(thrown is kotlinx.coroutines.CancellationException)
+        assertTrue("the late connection must be closed", next.closed)
+        assertTrue("and not remembered", connections.all().isEmpty())
+    }
+
+    @Test fun aLiveJobKeepsItsConnection() {
+        val connections = Connections()
+        val one = Fake()
+        connections.register("job", one) { true }
+        assertEquals(listOf<java.net.HttpURLConnection>(one), connections.all())
+        assertEquals(one, connections.drop("job"))
+        assertTrue(connections.all().isEmpty())
+    }
 }

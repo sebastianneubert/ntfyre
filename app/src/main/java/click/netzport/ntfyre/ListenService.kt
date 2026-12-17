@@ -16,6 +16,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -23,15 +24,13 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONObject
-import java.net.HttpURLConnection
 import java.net.URL
-import java.util.concurrent.ConcurrentHashMap
 
 /** Holds one streaming connection per topic (ntfy /json endpoint). */
 class ListenService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = mutableMapOf<String, Job>()
-    private val connections = ConcurrentHashMap<String, HttpURLConnection>()
+    private val connections = Connections()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -89,8 +88,7 @@ class ListenService : Service() {
     }
 
     private fun drop(job: String) {
-        jobs.remove(job)?.cancel()
-        connections.remove(job)?.let { scope.launch { it.disconnect() } }
+        connections.drop(job) { jobs.remove(job)?.cancel() }?.let { scope.launch { it.disconnect() } }
         val id = job.substringBefore(' ')
         if (" ack:" in job) backConnected.update { it - id } else connected.update { it - id }
     }
@@ -129,7 +127,7 @@ class ListenService : Service() {
                 val url = URL("$server/$name/json?since=${if (ack) topic.ackSince else topic.since}")
                 val connection = Http.open(
                     url, Store.state.value.logins[server],
-                    onOpen = { connections[job] = it },
+                    onOpen = { connections.register(job, it) { isActive } },
                     setup = {
                         it.connectTimeout = 15_000
                         it.readTimeout = 100_000 // server sends a keepalive every 45 s
@@ -197,7 +195,7 @@ class ListenService : Service() {
         since = 0
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networks)
         scope.cancel()
-        val open = connections.values.toList()
+        val open = connections.all()
         Thread { open.forEach { it.disconnect() } }.start()
         connected.value = emptySet()
         backConnected.value = emptySet()

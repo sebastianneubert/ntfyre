@@ -53,3 +53,33 @@ object Http {
         throw IOException("Too many redirects")
     }
 }
+
+/**
+ * The open connection of each job, so that dropping a job can cut it off at once. Registering and
+ * dropping share a lock, so a connection opened just after its job was dropped is closed at once and
+ * the job told to stop, and no connection stays open until its read timeout.
+ */
+class Connections {
+    private val open = mutableMapOf<String, HttpURLConnection>()
+
+    /** Remembers [connection] for [job]; if the job is no longer [active], closes it and throws a cancellation. */
+    fun register(job: String, connection: HttpURLConnection, active: () -> Boolean) {
+        val stale = synchronized(this) {
+            val stale = !active()
+            if (!stale) open[job] = connection
+            stale
+        }
+        if (stale) {
+            connection.disconnect()
+            throw kotlinx.coroutines.CancellationException("$job was dropped")
+        }
+    }
+
+    /** Forgets the connection of [job] and returns it, to be closed by the caller. [stop] runs under the same lock. */
+    fun drop(job: String, stop: () -> Unit = {}): HttpURLConnection? = synchronized(this) {
+        stop()
+        open.remove(job)
+    }
+
+    fun all(): List<HttpURLConnection> = synchronized(this) { open.values.toList() }
+}
