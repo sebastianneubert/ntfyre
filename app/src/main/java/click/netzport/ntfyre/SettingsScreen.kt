@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -86,7 +87,7 @@ fun SettingsScreen(
             else if (targetState.size > initialState.size) slideInHorizontally { it / 4 } + fadeIn() togetherWith fadeOut()
             else fadeIn() togetherWith slideOutHorizontally { it / 4 } + fadeOut()
         },
-        label = "settings",
+        label = stringResource(R.string.settings),
     ) { shown ->
         val page = shown.lastOrNull()
         if (page == null) Box(Modifier.fillMaxSize())
@@ -149,7 +150,7 @@ private fun SettingsPage(
             if (page.screen == Screen.TOPICS) ExtendedFloatingActionButton(
                 onClick = { adding = true },
                 icon = { Icon(painterResource(R.drawable.sym_add), null) },
-                text = { Text("Add topic") },
+                text = { Text(stringResource(R.string.add_topic)) },
                 containerColor = Accent,
                 contentColor = Color.White,
             )
@@ -206,18 +207,18 @@ private fun SettingsPage(
 @Composable
 private fun Menu(state: State, onOpen: (Page) -> Unit) {
     Group {
-        Entry("General", "Your name, default server, date format", R.drawable.sym_tune, Color(0xFF8B5CF6)) { onOpen(Page(Screen.GENERAL)) }
+        Entry(stringResource(R.string.general), stringResource(R.string.your_name_default_server_date_format), R.drawable.sym_tune, Color(0xFF8B5CF6)) { onOpen(Page(Screen.GENERAL)) }
         val count = state.topics.size
         Entry(
-            "Topics", if (count == 0) "None yet" else "$count subscribed",
+            stringResource(R.string.topics), if (count == 0) "None yet" else "$count subscribed",
             R.drawable.sym_notifications_active, Color(0xFF3B82F6),
         ) { onOpen(Page(Screen.TOPICS)) }
-        Entry("Maintenance", "Statistics, closed messages, test", R.drawable.sym_build, Color(0xFF14B8A6)) {
+        Entry(stringResource(R.string.maintenance), stringResource(R.string.statistics_closed_messages_test), R.drawable.sym_build, Color(0xFF14B8A6)) {
             onOpen(Page(Screen.MAINTENANCE))
         }
     }
     Group {
-        Entry("About Ntfyre", "Version, privacy, license", R.drawable.ic_bell, Color(0xFF475569)) { onOpen(Page(Screen.ABOUT)) }
+        Entry(stringResource(R.string.about_ntfyre), stringResource(R.string.version_privacy_license), R.drawable.ic_bell, Color(0xFF475569)) { onOpen(Page(Screen.ABOUT)) }
     }
 }
 
@@ -237,16 +238,16 @@ private fun General(state: State) {
             OutlinedTextField(
                 value = state.name,
                 onValueChange = { name -> Store.update(context) { it.copy(name = name.take(40)) } },
-                label = { Text("Your name in all topics") },
+                label = { Text(stringResource(R.string.your_name_in_all_topics)) },
                 placeholder = { Text(state.copy(name = "").userName()) },
-                supportingText = { Text("Shown to others when you acknowledge an alert.") },
+                supportingText = { Text(stringResource(R.string.shown_to_others_when_you_acknowledge_a)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(
                 value = state.defaultServer,
                 onValueChange = { typed -> Store.update(context) { it.copy(defaultServer = typed.trim()) } },
-                label = { Text("Default server") },
+                label = { Text(stringResource(R.string.default_server)) },
                 placeholder = { Text("ntfy.sh") },
                 supportingText = {
                     Text(if (server == null) "Not a server address." else "For new topics given by name alone. Existing ones stay.")
@@ -263,10 +264,9 @@ private fun General(state: State) {
             DateFormatChoice(state.dateFormat) { chosen -> Store.update(context) { it.copy(dateFormat = chosen) } }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text("Show connection notification")
+                    Text(stringResource(R.string.show_connection_notification))
                     Text(
-                        "Android needs it to keep the connection open. Hiding it changes nothing: the app keeps " +
-                            "listening. The switch opens the Android settings of this notification.",
+                        stringResource(R.string.connection_notification_help),
                         style = MaterialTheme.typography.bodySmall,
                         color = Muted,
                     )
@@ -295,7 +295,7 @@ private fun DateFormatChoice(chosen: Int, onChoose: (Int) -> Unit) {
             value = moment(now, chosen),
             onValueChange = {},
             readOnly = true,
-            label = { Text("Date format") },
+            label = { Text(stringResource(R.string.date_format)) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
@@ -321,10 +321,10 @@ private fun SendTest(topics: List<Topic>, onDismiss: () -> Unit) {
     val topic = topics.find { it.id == chosen }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Send test messages") },
+        title = { Text(stringResource(R.string.send_test_messages)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text("Everyone subscribed to the topic gets them.", style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.everyone_subscribed_to_the_topic_gets), style = MaterialTheme.typography.bodyMedium)
                 topics.forEach {
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -371,7 +371,7 @@ private fun SendTest(topics: List<Topic>, onDismiss: () -> Unit) {
                 },
             ) { Text(if (sending) "Sending …" else "Send") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
     )
 }
 
@@ -385,9 +385,9 @@ private fun Maintenance(state: State) {
     val listening = state.active()
     val closed = listening.alerts.count { it.status == Status.DONE }
     Group {
-        Entry("Reset stats", "History and response times start again", R.drawable.sym_bar_chart) { reset = true }
+        Entry(stringResource(R.string.reset_stats), stringResource(R.string.history_and_response_times_start_again), R.drawable.sym_bar_chart) { reset = true }
         Entry(
-            "Clean closed messages",
+            stringResource(R.string.clean_closed_messages),
             if (closed == 0) "Nothing to clean" else "$closed closed",
             R.drawable.sym_check_circle,
             modifier = Modifier.alpha(if (closed == 0) 0.5f else 1f),
@@ -397,7 +397,7 @@ private fun Maintenance(state: State) {
     Group {
         val none = listening.topics.isEmpty()
         Entry(
-            "Send test messages",
+            stringResource(R.string.send_test_messages),
             if (none) "Add or switch on a topic first" else "Three messages, priority 2 to 4",
             R.drawable.sym_bolt,
             modifier = Modifier.alpha(if (none) 0.5f else 1f),

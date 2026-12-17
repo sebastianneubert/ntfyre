@@ -1,5 +1,6 @@
 package click.netzport.ntfyre
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -36,25 +37,22 @@ fun About() {
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text("Ntfyre $version", style = MaterialTheme.typography.titleLarge)
-        Section("Alerts you can acknowledge", "An unofficial ntfy client. It is not affiliated with or endorsed by the ntfy project.")
-        Section("Made by", "Sebastian Neubert")
+        Section(stringResource(R.string.alerts_you_can_acknowledge), stringResource(R.string.an_unofficial_ntfy_client_it_is_not_af))
+        Section(stringResource(R.string.made_by), stringResource(R.string.sebastian_neubert))
         Section(
-            "Privacy",
-            "No ads, no tracking, no accounts with us. Ntfyre connects only to the ntfy servers of your topics. " +
-                "Alerts and settings stay on this phone, logins are stored encrypted. What you publish, " +
-                "such as your name on an acknowledgement, is stored by that server. \"Only reachable at home\" " +
-                "needs the location permission to read the Wi-Fi name; no position is read or sent.",
+            stringResource(R.string.privacy),
+            stringResource(R.string.about_privacy),
         )
         Section(
-            "License",
+            stringResource(R.string.license),
             "Apache License 2.0, provided without any warranty. Do not rely on it as your only way to be alerted.\n" +
                 "Includes AndroidX, Jetpack Compose, Kotlin and Google Material Symbols (all Apache License 2.0).\n" +
                 "The alarm tones were made for Ntfyre.",
         )
         Column {
-            Link("Source code and changelog", SOURCE)
-            Link("License text", "https://www.apache.org/licenses/LICENSE-2.0")
-            Link("About ntfy", "https://ntfy.sh")
+            Link(stringResource(R.string.source_code_and_changelog), SOURCE)
+            Link(stringResource(R.string.license_text), "https://www.apache.org/licenses/LICENSE-2.0")
+            Link(stringResource(R.string.about_ntfy), "https://ntfy.sh")
         }
     }
 }

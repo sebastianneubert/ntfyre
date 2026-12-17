@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -91,7 +92,7 @@ fun StatsLine(history: List<Event>, alerts: List<Alert>, onClick: () -> Unit) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).alpha(0.6f).padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Notification Stats", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Muted)
+        Text(stringResource(R.string.notification_stats), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Muted)
         Text("$day in 24 h · $week in 7 days" + if (urgent > 0) " · $urgent urgent" else "", style = MaterialTheme.typography.labelLarge, color = Muted)
         if (muted > 0) Text("$muted muted", style = MaterialTheme.typography.labelMedium, color = Muted)
     }
@@ -103,9 +104,9 @@ fun Statistics(history: List<Event>, topics: List<Topic>, alerts: List<Alert>) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Muted(alerts.filter { it.status == Status.MUTED }, topics)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Tile("Last 24 h", history.count { time - it.time < DAY }, Modifier.weight(1f))
-            Tile("Last 7 days", history.count { time - it.time < 7 * DAY }, Modifier.weight(1f))
-            Tile("Urgent, 7 days", history.count { time - it.time < 7 * DAY && it.priority >= 4 }, Modifier.weight(1f))
+            Tile(stringResource(R.string.last_24_h), history.count { time - it.time < DAY }, Modifier.weight(1f))
+            Tile(stringResource(R.string.last_7_days), history.count { time - it.time < 7 * DAY }, Modifier.weight(1f))
+            Tile(stringResource(R.string.urgent_7_days), history.count { time - it.time < 7 * DAY && it.priority >= 4 }, Modifier.weight(1f))
         }
         ResponseTimes(alerts.filter { !it.uncounted && time - it.openedAt < 7 * DAY && it.topicId != OWN_TOPIC }, canAck = topics.any { it.ackTopic.isNotEmpty() })
         Activity(history, topics, time)
@@ -116,7 +117,7 @@ fun Statistics(history: List<Event>, topics: List<Topic>, alerts: List<Alert>) {
             Triple(topic, levels, levels.sum())
         }.filter { it.third > 0 }.sortedByDescending { it.third }
         if (perTopic.isNotEmpty()) Panel(Modifier.fillMaxWidth()) {
-            Text("Topics, 7 days", fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.topics_7_days), fontWeight = FontWeight.SemiBold)
             // The shades of a topic's color, from urgent to min.
             Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (level in 4 downTo 0) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -170,7 +171,7 @@ private fun Muted(muted: List<Alert>, topics: List<Topic>) {
             }
             if (next != null) Column(horizontalAlignment = Alignment.End) {
                 Text(countdown(next.mutedUntil - time), fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                Text("until it rings again", style = MaterialTheme.typography.labelMedium, color = Muted)
+                Text(stringResource(R.string.until_it_rings_again), style = MaterialTheme.typography.labelMedium, color = Muted)
             }
         }
         if (!open) Text(
@@ -196,10 +197,10 @@ private fun Muted(muted: List<Alert>, topics: List<Topic>) {
                 }
                 Box {
                     var menu by remember { mutableStateOf(false) }
-                    TextButton(onClick = { menu = true }) { Text("Mute") }
+                    TextButton(onClick = { menu = true }) { Text(stringResource(R.string.mute)) }
                     MuteMenu(menu, onDismiss = { menu = false }) { Alerts.mute(context, alert.key, it) }
                 }
-                TextButton(onClick = { Alerts.done(context, alert.key) }) { Text("Close") }
+                TextButton(onClick = { Alerts.done(context, alert.key) }) { Text(stringResource(R.string.close)) }
             }
         }
     }
@@ -279,9 +280,9 @@ private fun Activity(history: List<Event>, topics: List<Topic>, time: Long) {
 
     Panel(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Activity", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-            FilterChip(selected = !week, onClick = { week = false }, label = { Text("24 h") })
-            FilterChip(selected = week, onClick = { week = true }, label = { Text("7 days") })
+            Text(stringResource(R.string.activity), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+            FilterChip(selected = !week, onClick = { week = false }, label = { Text(stringResource(R.string.n_24_h)) })
+            FilterChip(selected = week, onClick = { week = true }, label = { Text(stringResource(R.string.n_7_days)) })
         }
         Text(
             picked?.let { index ->
@@ -323,7 +324,7 @@ private fun Activity(history: List<Event>, topics: List<Topic>, time: Long) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
         Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
             Text(start(0), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = Muted)
-            Text("now", style = MaterialTheme.typography.labelSmall, color = Muted)
+            Text(stringResource(R.string.now), style = MaterialTheme.typography.labelSmall, color = Muted)
         }
     }
 }
