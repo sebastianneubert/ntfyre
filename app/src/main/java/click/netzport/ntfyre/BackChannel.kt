@@ -1,5 +1,6 @@
 package click.netzport.ntfyre
 
+import kotlinx.coroutines.launch
 import android.content.Context
 import org.json.JSONObject
 import java.net.URL
@@ -38,7 +39,7 @@ object BackChannel {
 
     /** Sends what is waiting; what fails stays for the next connection. */
     fun flush(context: Context) {
-        Thread { send(context.applicationContext) }.start()
+        Background.scope.launch { send(context.applicationContext) }
     }
 
     @Synchronized

@@ -196,7 +196,8 @@ class ListenService : Service() {
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networks)
         scope.cancel()
         val open = connections.all()
-        Thread { open.forEach { it.disconnect() } }.start()
+        // Closing a connection may touch the network, which the main thread must not do.
+        Background.scope.launch { open.forEach { it.disconnect() } }
         connected.value = emptySet()
         backConnected.value = emptySet()
         errors.value = emptyMap()
