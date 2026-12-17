@@ -43,6 +43,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The colors and icons of a topic are named for screen readers (color and shade, and the name of the icon); before, they read only "radio button".
 - The test messages of the maintenance page say that they come from Ntfyre, as they go to topics anybody may read.
 - A message that cannot be handled is skipped instead of making the connection fetch it again every second.
 - A stored state that cannot be read no longer crashes the app at every start: it is kept aside and the app starts anew.

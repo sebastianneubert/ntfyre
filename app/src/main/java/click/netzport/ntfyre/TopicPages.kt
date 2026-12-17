@@ -271,14 +271,17 @@ fun Look(topic: Topic, onChange: (Topic) -> Unit) {
             // A topic with a color that has no row of its own gets its row below the others.
             val own = topic.color.mod(palette.size)
             val rows = if (shades.any { own in it }) shades else shades + listOfNotNull(rowOf(own))
-            rows.forEach { row ->
+            rows.forEachIndexed { rowIndex, row ->
+                val family = shadeNames.getOrElse(rowIndex) { "Other color" }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    row.forEach { index ->
+                    row.forEachIndexed { shade, index ->
                         val selected = index == topic.color.mod(palette.size)
                         // The circle is small, the area to tap is not.
                         Box(
                             Modifier.size(48.dp).clip(CircleShape)
-                                .selectable(selected, role = Role.RadioButton) { onChange(topic.copy(color = index)) },
+                                .selectable(selected, role = Role.RadioButton) { onChange(topic.copy(color = index)) }
+                                // The circle says nothing to a screen reader: name the color and how light it is.
+                                .semantics { contentDescription = "$family, shade ${shade + 1} of ${row.size}" },
                             contentAlignment = Alignment.Center,
                         ) {
                             Box(
@@ -292,6 +295,7 @@ fun Look(topic: Topic, onChange: (Topic) -> Unit) {
         }
     }
     Group("Icon") {
+        val resources = LocalContext.current.resources
         // As many to a row as fit, spread so that the margins left and right are the same.
         BoxWithConstraints(Modifier.fillMaxWidth().background(Panel).padding(12.dp)) {
             val columns = (maxWidth / 48.dp).toInt().coerceAtLeast(1)
@@ -302,7 +306,7 @@ fun Look(topic: Topic, onChange: (Topic) -> Unit) {
                             val selected = index == topic.symbol.mod(icons.size)
                             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                                 FilledIconToggleButton(checked = selected, onCheckedChange = { onChange(topic.copy(symbol = index)) }) {
-                                    Icon(painterResource(icons[index]), null)
+                                    Icon(painterResource(icons[index]), iconName(resources, icons[index]))
                                 }
                             }
                         }
@@ -389,3 +393,10 @@ fun AddTopic(state: State, onDismiss: () -> Unit, onAdd: (String, String) -> Uni
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
+
+/** The rows of [shades], in the order they are shown. */
+private val shadeNames = listOf("Fire orange", "Red", "Yellow", "Green", "Blue", "Purple")
+
+/** "sym_door_front" -> "door front": the drawables are named after what they show. */
+private fun iconName(resources: android.content.res.Resources, id: Int) =
+    resources.getResourceEntryName(id).removePrefix("sym_").replace('_', ' ')
