@@ -164,11 +164,9 @@ class ListenService : Service() {
                         // Keepalives count too: they prove that the connection still works.
                         Watch.seen(this@ListenService, id, ack)
                         // One bad message must not make the connection start over and fetch it again, for ever.
-                        try {
+                        skipping({ android.util.Log.w("Ntfyre", "skipped a message of $job: ${it.message}") }) {
                             if (ack) BackChannel.receive(this@ListenService, topic, JSONObject(line))
                             else Alerts.receive(this@ListenService, topic, JSONObject(line))
-                        } catch (e: Exception) {
-                            android.util.Log.w("Ntfyre", "skipped a message of $job: ${e.message}")
                         }
                     }
                 }

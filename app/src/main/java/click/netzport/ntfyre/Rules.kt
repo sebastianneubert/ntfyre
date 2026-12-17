@@ -435,3 +435,14 @@ fun Topic.beaten(time: Long): Topic =
 /** Any message proves that the sender of [topicId] is there, see [beaten]. */
 fun State.alive(topicId: String, time: Long) =
     copy(topics = topics.map { if (it.id == topicId) it.beaten(time) else it })
+
+/** Keeps the [limit] entries with the latest time (the second of each value) and drops the others. */
+fun <V> MutableMap<String, Pair<V, Long>>.keepNewest(limit: Int) {
+    if (size <= limit) return
+    entries.sortedBy { it.value.second }.take(size - limit).forEach { remove(it.key) }
+}
+
+/** Runs [block]; an exception is reported to [onError] and does not get further, so that one bad message is skipped. */
+inline fun skipping(onError: (Exception) -> Unit, block: () -> Unit) {
+    try { block() } catch (e: Exception) { onError(e) }
+}

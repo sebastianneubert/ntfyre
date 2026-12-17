@@ -92,7 +92,7 @@ object BackChannel {
         val incident = message.optString("incident")
         early["${topic.id}#$incident"] = message to time
         // Acknowledgements of alerts that never come would pile up: keep the newest ones.
-        if (early.size > EARLY_LIMIT) early.entries.sortedBy { it.value.second }.take(early.size - EARLY_LIMIT).forEach { early.remove(it.key) }
+        early.keepNewest(EARLY_LIMIT)
         Store.state.value.alerts.find { it.topicId == topic.id && incident(topic, it.key) == incident }
             ?.let { apply(context, it.key) }
     }
