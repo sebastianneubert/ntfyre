@@ -26,9 +26,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 private const val MAX_TOPICS_SHOWN = 5
 private const val HOUR = 3_600_000L
@@ -282,8 +279,8 @@ private fun Activity(history: List<Event>, topics: List<Topic>, time: Long) {
     fun label(column: Int) = if (column < topics.size) topics[column].shownName else others
     val counts = IntArray(slots) { perTopic[it].sum() }
     val max = counts.max().coerceAtLeast(1)
-    val format = SimpleDateFormat(if (week) "EEE d" else "HH:mm", Locale.US)
-    fun start(index: Int) = format.format(Date(time - (slots - index) * width))
+    val style = Store.state.collectAsState().value.dateFormat
+    fun start(index: Int) = (time - (slots - index) * width).let { if (week) weekday(it, style) else timeOfDay(it, style) }
 
     Panel(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
