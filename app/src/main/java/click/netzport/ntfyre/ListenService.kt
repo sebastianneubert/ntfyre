@@ -127,15 +127,14 @@ class ListenService : Service() {
             val server = if (ack) topic.ackHost else topic.server
             try {
                 val url = URL("$server/$name/json?since=${if (ack) topic.ackSince else topic.since}")
-                val connection = url.openConnection() as HttpURLConnection
-                connection.connectTimeout = 15_000
-                connection.readTimeout = 100_000 // server sends a keepalive every 45 s
-                Store.state.value.logins[server]?.let {
-                    // A redirect must not take the login to another host.
-                    connection.instanceFollowRedirects = false
-                    connection.setRequestProperty("Authorization", it)
-                }
-                connections[job] = connection
+                val connection = Http.open(
+                    url, Store.state.value.logins[server],
+                    onOpen = { connections[job] = it },
+                    setup = {
+                        it.connectTimeout = 15_000
+                        it.readTimeout = 100_000 // server sends a keepalive every 45 s
+                    },
+                )
                 val code = connection.responseCode
                 // Dropped while connecting: it must not report itself as connected.
                 ensureActive()
@@ -185,11 +184,10 @@ class ListenService : Service() {
         val header = state.logins[server] ?: return
         if (!header.startsWith("Bearer ") || server in state.accounts) return
         runCatching {
-            val connection = URL("$server/v1/account").openConnection() as HttpURLConnection
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 10_000
-            connection.instanceFollowRedirects = false
-            connection.setRequestProperty("Authorization", header)
+            val connection = Http.open(URL("$server/v1/account"), header, setup = {
+                it.connectTimeout = 10_000
+                it.readTimeout = 10_000
+            })
             val name = JSONObject(connection.inputStream.bufferedReader().readText()).getString("username")
             Store.update(this) { it.copy(accounts = it.accounts + (server to name)) }
         }

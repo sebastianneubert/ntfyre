@@ -2,6 +2,8 @@ package click.netzport.ntfyre
 
 import com.sun.net.httpserver.HttpServer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.net.InetSocketAddress
@@ -55,5 +57,62 @@ class AuditTest {
             first.stop(0)
             elsewhere.stop(0)
         }
+    }
+
+    @Test fun aLoginFollowsARedirectWithinTheSameServer() {
+        val seen = AtomicReference<String?>(null)
+        val server = serving {
+            if (it.requestURI.path == "/old") {
+                it.responseHeaders.add("Location", "/topic")
+                it.sendResponseHeaders(307, -1)
+            } else {
+                seen.set(it.requestHeaders.getFirst("Authorization") ?: "none")
+                it.sendResponseHeaders(200, -1)
+            }
+        }
+        val base = "http://127.0.0.1:${server.address.port}"
+        val before = Store.state.value
+        try {
+            Store.state.value = before.copy(logins = mapOf(base to "Bearer secret"))
+            assertEquals(200, BackChannel.post(base, "old", "hello"))
+            assertEquals("Bearer secret", seen.get())
+        } finally {
+            Store.state.value = before
+            server.stop(0)
+        }
+    }
+
+    @Test fun withoutALoginARedirectToAnotherHostIsFollowed() {
+        val elsewhere = serving { it.sendResponseHeaders(200, -1) }
+        val first = serving {
+            it.responseHeaders.add("Location", "http://127.0.0.1:${elsewhere.address.port}/topic")
+            it.sendResponseHeaders(307, -1)
+        }
+        try {
+            assertEquals(200, BackChannel.post("http://127.0.0.1:${first.address.port}", "topic", "hello"))
+        } finally {
+            first.stop(0)
+            elsewhere.stop(0)
+        }
+    }
+
+    @Test fun aRedirectLoopEndsWithoutAnAnswer() {
+        val server = serving {
+            it.responseHeaders.add("Location", "/again")
+            it.sendResponseHeaders(307, -1)
+        }
+        try {
+            assertNull(BackChannel.post("http://127.0.0.1:${server.address.port}", "topic", "hello"))
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test fun onlyTheSameSchemeHostAndPortCountAsTheSameOrigin() {
+        fun same(a: String, b: String) = Http.sameOrigin(java.net.URL(a), java.net.URL(b))
+        assertTrue(same("https://ntfy.sh/a", "https://NTFY.sh:443/b"))
+        assertFalse(same("https://ntfy.sh/a", "http://ntfy.sh/a"))
+        assertFalse(same("https://ntfy.sh/a", "https://other.sh/a"))
+        assertFalse(same("https://ntfy.sh/a", "https://ntfy.sh:8443/a"))
     }
 }
