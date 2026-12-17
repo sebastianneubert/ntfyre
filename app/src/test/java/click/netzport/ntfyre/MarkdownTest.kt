@@ -28,6 +28,14 @@ class MarkdownTest {
     @Test fun aLinkShowsItsLabelAndOnlyWebLinksCount() {
         assertEquals("see docs (example.org)", stripMarkdown("see [docs](https://example.org/a)"))
         assertEquals("example.org", stripMarkdown("[example.org](https://example.org/a)"))
+        assertEquals("www.example.org/x", stripMarkdown("[www.example.org/x](https://example.org/a)"))
+    }
+
+    /** A label that merely contains the real host must not hide it. */
+    @Test fun aLabelThatOnlyContainsTheHostStillShowsIt() {
+        assertEquals("not-evil.com (evil.com)", stripMarkdown("[not-evil.com](https://evil.com)"))
+        assertEquals("evil.com.example.org (evil.com)", stripMarkdown("[evil.com.example.org](https://evil.com)"))
+        assertEquals("good.com (good.com@evil.com)", stripMarkdown("[good.com](https://good.com@evil.com/x)"))
         assertEquals("[x](javascript:alert(1))", stripMarkdown("[x](javascript:alert(1))"))
     }
 

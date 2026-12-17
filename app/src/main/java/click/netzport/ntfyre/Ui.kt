@@ -96,10 +96,15 @@ fun App() {
         // A refused login already has its own card with the button to sign in.
         val problems = health.reasons.filter { it.cause != Cause.REFUSED }
 
+        // A sender with an alert of its own needs no second mention up here.
+        val alerted = state.alerts.filter { it.about.isNotEmpty() && it.status != Status.DONE }.map { it.about }
+        val unsaid = problems.filterNot { it.cause == Cause.SENDER_QUIET && alerted.containsAll(it.topics) }
+
         val listState = rememberLazyListState()
-        // Items above the first alert: health card, flood card, login prompts, headline.
+        // Items above the first alert: health card, flood card, login prompts, headline. Counted from
+        // what is drawn (unsaid), or the list would scroll one alert too far.
         val above = (if (Flood.silenced(state.history, time, after = state.floodDismissedAt).isNotEmpty()) 1 else 0) +
-            refused.size + (if (problems.isEmpty()) 0 else 1) + 1
+            refused.size + (if (unsaid.isEmpty()) 0 else 1) + 1
 
         // The alert a tapped notification is about: show the list, scroll to it, highlight it for a while.
         val focus by MainActivity.focus.collectAsState()
@@ -184,9 +189,6 @@ fun App() {
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 130.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        // A sender with an alert of its own needs no second mention up here.
-                        val alerted = state.alerts.filter { it.about.isNotEmpty() && it.status != Status.DONE }.map { it.about }
-                        val unsaid = problems.filterNot { it.cause == Cause.SENDER_QUIET && alerted.containsAll(it.topics) }
                         if (unsaid.isNotEmpty()) item(key = "health") {
                             // A problem of one topic is solved there, not in the list.
                             HealthCard(unsaid) { reason -> openTopic(reason.topics.singleOrNull()) }

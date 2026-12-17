@@ -104,14 +104,18 @@ private fun AnnotatedString.Builder.inline(s: String, link: Color) {
                     inline(label, link)
                 }
                 // A label can say anything, and anyone can write to a public topic: show where the link goes.
-                val host = hostOf(url.substringAfter(":").removePrefix("//").substringBefore('/'))
-                if (!label.contains(host, ignoreCase = true)) withStyle(SpanStyle(color = Color.White.copy(alpha = 0.6f))) { append(" ($host)") }
+                val host = url.substringAfter(":").removePrefix("//").substringBefore('/')
+                // Only a label that is the host itself (maybe with a path) needs no note; "not-evil.com" does.
+                if (plainHost(label) != plainHost(host)) withStyle(SpanStyle(color = Color.White.copy(alpha = 0.6f))) { append(" ($host)") }
                 i = next
             }
             else -> { append(c); i++ }
         }
     }
 }
+
+/** "https://www.Example.org/a" -> "example.org": what a label must equal to say where it goes. */
+private fun plainHost(text: String) = text.trim().lowercase().substringAfter("://").substringBefore('/').removePrefix("www.")
 
 private data class Link(val label: String, val url: String, val next: Int)
 
