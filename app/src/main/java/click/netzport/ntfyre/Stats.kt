@@ -1,5 +1,6 @@
 package click.netzport.ntfyre
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -68,13 +69,13 @@ fun Quiet(history: List<Event>, clear: Boolean) {
     Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(painterResource(R.drawable.sym_check_circle), null, Modifier.size(72.dp), tint = Color(0xFF34D399).copy(alpha = 0.45f))
         Text(
-            if (clear) "All quiet" else "No open alerts",
+            stringResource(if (clear) R.string.all_quiet else R.string.no_open_alerts),
             Modifier.padding(top = 12.dp),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
         )
         Text(
-            if (last == null) "no alerts yet" else "no new alert for ${duration(now() - last)}",
+            if (last == null) stringResource(R.string.no_alerts_yet) else stringResource(R.string.no_new_alert_for, duration(now() - last)),
             color = Muted,
         )
     }
@@ -93,8 +94,8 @@ fun StatsLine(history: List<Event>, alerts: List<Alert>, onClick: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(stringResource(R.string.notification_stats), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Muted)
-        Text("$day in 24 h · $week in 7 days" + if (urgent > 0) " · $urgent urgent" else "", style = MaterialTheme.typography.labelLarge, color = Muted)
-        if (muted > 0) Text("$muted muted", style = MaterialTheme.typography.labelMedium, color = Muted)
+        Text(stringResource(R.string.line_counts, day, week) + if (urgent > 0) stringResource(R.string.line_urgent, urgent) else "", style = MaterialTheme.typography.labelLarge, color = Muted)
+        if (muted > 0) Text(stringResource(R.string.line_muted, muted), style = MaterialTheme.typography.labelMedium, color = Muted)
     }
 }
 
@@ -122,7 +123,7 @@ fun Statistics(history: List<Event>, topics: List<Topic>, alerts: List<Alert>) {
             Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (level in 4 downTo 0) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Box(Modifier.size(8.dp).clip(CircleShape).background(Color.White.copy(alpha = priorityShades[level])))
-                    Text(priorityNames[level], style = MaterialTheme.typography.labelSmall, color = Muted)
+                    Text(stringResource(priorityNames[level]), style = MaterialTheme.typography.labelSmall, color = Muted)
                 }
             }
             perTopic.forEach { (topic, levels, count) ->
@@ -162,9 +163,9 @@ private fun Muted(muted: List<Alert>, topics: List<Topic>) {
     Panel(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable { open = !open }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("${muted.size} muted", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.line_muted, muted.size), fontSize = 28.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    if (forever == 0) "all come back" else "$forever forever",
+                    if (forever == 0) stringResource(R.string.muted_all_come_back) else stringResource(R.string.muted_forever_n, forever),
                     style = MaterialTheme.typography.labelMedium,
                     color = Muted,
                 )
@@ -175,7 +176,7 @@ private fun Muted(muted: List<Alert>, topics: List<Topic>) {
             }
         }
         if (!open) Text(
-            (next?.let { "${it.title} • " } ?: "") + "tap to show all",
+            next?.let { stringResource(R.string.muted_title_tap, it.title) } ?: stringResource(R.string.muted_tap),
             Modifier.padding(top = 8.dp),
             maxLines = 1,
             color = Muted,
@@ -189,7 +190,7 @@ private fun Muted(muted: List<Alert>, topics: List<Topic>) {
                     Text(
                         listOfNotNull(
                             topics.find { it.id == alert.look }?.shownName,
-                            if (alert.mutedUntil == FOREVER) "forever" else "rings in " + countdown(alert.mutedUntil - time),
+                            if (alert.mutedUntil == FOREVER) stringResource(R.string.muted_forever_word) else stringResource(R.string.muted_rings_in, countdown(alert.mutedUntil - time)),
                         ).joinToString(" • "),
                         style = MaterialTheme.typography.labelMedium,
                         color = Muted,
@@ -233,7 +234,7 @@ private fun ResponseTimes(alerts: List<Alert>, canAck: Boolean) {
     val closed = alerts.filter { it.status == Status.DONE && it.closedAt > 0 }.map { it.closedAt - it.openedAt }
     if (acked.isEmpty() && closed.isEmpty()) return
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        listOfNotNull(("Avg. time to ack" to acked).takeIf { canAck }, "Avg. time to close" to closed).forEach { (label, times) ->
+        listOfNotNull((stringResource(R.string.avg_ack) to acked).takeIf { canAck }, stringResource(R.string.avg_close) to closed).forEach { (label, times) ->
             Panel(Modifier.weight(1f)) {
                 Text(if (times.isEmpty()) "—" else duration(times.average().toLong()), fontSize = 28.sp, fontWeight = FontWeight.Bold)
                 Text(label, style = MaterialTheme.typography.labelMedium, color = Muted, maxLines = 1)
@@ -272,7 +273,9 @@ private fun Activity(history: List<Event>, topics: List<Topic>, time: Long) {
         for (column in 0 until topics.size) if (column !in busiest) { slot[topics.size] += slot[column]; slot[column] = 0 }
     }
     fun tint(column: Int) = if (column < topics.size) Color(palette.pick(topics[column].color)) else Accent
-    fun label(column: Int) = if (column < topics.size) topics[column].shownName else "Others"
+    val others = stringResource(R.string.others)
+    val resources = androidx.compose.ui.platform.LocalContext.current.resources
+    fun label(column: Int) = if (column < topics.size) topics[column].shownName else others
     val counts = IntArray(slots) { perTopic[it].sum() }
     val max = counts.max().coerceAtLeast(1)
     val format = SimpleDateFormat(if (week) "EEE d" else "HH:mm", Locale.US)
@@ -286,9 +289,9 @@ private fun Activity(history: List<Event>, topics: List<Topic>, time: Long) {
         }
         Text(
             picked?.let { index ->
-                "${counts[index]} alerts from ${start(index)}" +
-                    (0 until columns).filter { perTopic[index][it] > 0 }.joinToString("") { " · ${perTopic[index][it]} ${label(it)}" }
-            } ?: "Peak: ${counts.max()} per ${if (week) "day" else "hour"}",
+                stringResource(R.string.activity_picked, counts[index], start(index)) +
+                    (0 until columns).filter { perTopic[index][it] > 0 }.joinToString("") { resources.getString(R.string.activity_part, perTopic[index][it], label(it)) }
+            } ?: stringResource(if (week) R.string.activity_peak_day else R.string.activity_peak_hour, counts.max()),
             style = MaterialTheme.typography.labelMedium,
             color = Muted,
         )

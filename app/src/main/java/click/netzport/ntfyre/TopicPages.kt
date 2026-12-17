@@ -33,11 +33,11 @@ import androidx.compose.ui.unit.dp
 private fun connection(topic: Topic, connected: Set<String>): String {
     val errors by ListenService.errors.collectAsState()
     return when {
-        !topic.enabled -> "off"
-        topic.id in connected -> "connected"
-        needsLogin(errors[topic.id]) -> "login required"
-        errors[topic.id] != null -> "server error ${errors[topic.id]}"
-        else -> "connecting …"
+        !topic.enabled -> stringResource(R.string.conn_off)
+        topic.id in connected -> stringResource(R.string.conn_connected)
+        needsLogin(errors[topic.id]) -> stringResource(R.string.conn_login)
+        errors[topic.id] != null -> stringResource(R.string.conn_error, errors[topic.id]!!)
+        else -> stringResource(R.string.conn_connecting)
     }
 }
 
@@ -107,24 +107,24 @@ fun TopicOverview(
             R.drawable.sym_dns,
             trailing = signInButton(errors[topic.id]) { onSignIn(topic.server) },
         ) { moving = true }
-        Entry(stringResource(R.string.alarm_tone), "${tones.pick(topic.tone).first} · priority 5", R.drawable.sym_notifications_active) { onOpen(Screen.TONE) }
+        Entry(stringResource(R.string.alarm_tone), stringResource(R.string.tone_priority, tones.pick(topic.tone).first), R.drawable.sym_notifications_active) { onOpen(Screen.TONE) }
         Entry(stringResource(R.string.your_name_in_this_topic), state.userName(topic), R.drawable.sym_front_hand) { naming = true }
     }
     if (moving) Move(topic, state, onDismiss = { moving = false }, onMove = onMove)
     Group(stringResource(R.string.delivery)) {
         Entry(
             stringResource(R.string.response_channel),
-            if (topic.ackTopic.isEmpty()) "Off" else "On ${hostOf(topic.ackHost)}",
+            if (topic.ackTopic.isEmpty()) stringResource(R.string.off) else stringResource(R.string.on_host, hostOf(topic.ackHost)),
             R.drawable.sym_chat_bubble,
         ) { onOpen(Screen.BACK_CHANNEL) }
         val beat = heartbeatLine(topic)
         Entry(
             stringResource(R.string.heartbeat),
             when (val minutes = topic.beatEvery) {
-                0 -> "Off"
-                60 -> "Every hour"
-                1440 -> "Every 24 hours"
-                else -> "Every $minutes minutes"
+                0 -> stringResource(R.string.off)
+                60 -> stringResource(R.string.every_hour)
+                1440 -> stringResource(R.string.every_24)
+                else -> stringResource(R.string.every_minutes, minutes)
             },
             R.drawable.sym_monitor_heart,
             note = beat?.let { R.drawable.sym_favorite to it },
@@ -132,8 +132,8 @@ fun TopicOverview(
         val possible = homeWifiPossible(topic.server)
         Entry(
             stringResource(R.string.home_wi_fi),
-            if (!possible) "Only for your own server"
-            else state.homeWifi[topic.server]?.let { "Only reachable on ${it.ifEmpty { "(no name)" }}" } ?: "Off",
+            if (!possible) stringResource(R.string.wifi_only_own)
+            else state.homeWifi[topic.server]?.let { stringResource(R.string.wifi_only_on, it.ifEmpty { stringResource(R.string.wifi_no_name) }) } ?: stringResource(R.string.off),
             R.drawable.sym_wifi,
             modifier = Modifier.alpha(if (possible) 1f else 0.5f),
             onClick = if (possible) ({ onOpen(Screen.WIFI) }) else null,
@@ -164,9 +164,9 @@ fun TopicOverview(
         )
     }
     if (removing) Confirm(
-        "Remove ${topic.shownName}?",
-        "Its alerts no longer arrive on this phone.",
-        action = "Remove",
+        stringResource(R.string.remove_title, topic.shownName),
+        stringResource(R.string.remove_text),
+        action = stringResource(R.string.remove_action),
         onDismiss = { removing = false },
         onConfirm = onRemove,
     )
@@ -180,10 +180,10 @@ private fun Move(topic: Topic, state: State, onDismiss: () -> Unit, onMove: (Str
     val valid = url != null && isTopicName(name)
     val changed = valid && topicId(url!!, name) != topic.id
     val problem = when {
-        !valid -> "Not a valid server or topic."
+        !valid -> stringResource(R.string.invalid_topic)
         !changed -> null
-        state.topics.any { it.id == topicId(url!!, name) } -> "Already subscribed."
-        state.isBackChannel(url!!, name) -> "That is a response channel."
+        state.topics.any { it.id == topicId(url!!, name) } -> stringResource(R.string.already_subscribed)
+        state.isBackChannel(url!!, name) -> stringResource(R.string.is_response_channel)
         else -> null
     }
     val plain = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false)
@@ -204,8 +204,8 @@ private fun Move(topic: Topic, state: State, onDismiss: () -> Unit, onMove: (Str
                 Text(
                     when {
                         problem != null -> problem
-                        topic.losesBackChannel(url!!) -> "Alerts stay. The response channel is on the old server and is switched off."
-                        else -> "Alerts stay. New ones come from here."
+                        topic.losesBackChannel(url!!) -> stringResource(R.string.move_old_server)
+                        else -> stringResource(R.string.move_stay)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = if (problem != null) MaterialTheme.colorScheme.error else Muted,
@@ -273,16 +273,17 @@ fun Look(topic: Topic, onChange: (Topic) -> Unit) {
             val own = topic.color.mod(palette.size)
             val rows = if (shades.any { own in it }) shades else shades + listOfNotNull(rowOf(own))
             rows.forEachIndexed { rowIndex, row ->
-                val family = shadeNames.getOrElse(rowIndex) { "Other color" }
+                val family = shadeNames.getOrNull(rowIndex)?.let { stringResource(it) } ?: stringResource(R.string.color_other)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     row.forEachIndexed { shade, index ->
                         val selected = index == topic.color.mod(palette.size)
+                        val shadeText = stringResource(R.string.color_shade, family, shade + 1, row.size)
                         // The circle is small, the area to tap is not.
                         Box(
                             Modifier.size(48.dp).clip(CircleShape)
                                 .selectable(selected, role = Role.RadioButton) { onChange(topic.copy(color = index)) }
                                 // The circle says nothing to a screen reader: name the color and how light it is.
-                                .semantics { contentDescription = "$family, shade ${shade + 1} of ${row.size}" },
+                                .semantics { contentDescription = shadeText },
                             contentAlignment = Alignment.Center,
                         ) {
                             Box(
@@ -355,8 +356,8 @@ fun AddTopic(state: State, onDismiss: () -> Unit, onAdd: (String, String) -> Uni
     val parsed = parseTopic(input, defaultServer)
     val problem = parsed?.let { (server, name) ->
         when {
-            state.topics.any { it.id == topicId(server, name) } -> "Already subscribed."
-            state.isBackChannel(server, name) -> "That is a response channel."
+            state.topics.any { it.id == topicId(server, name) } -> stringResource(R.string.already_subscribed)
+            state.isBackChannel(server, name) -> stringResource(R.string.is_response_channel)
             else -> null
         }
     }
@@ -373,9 +374,9 @@ fun AddTopic(state: State, onDismiss: () -> Unit, onAdd: (String, String) -> Uni
                     Text(
                         when {
                             problem != null -> problem
-                            parsed != null -> "On ${hostOf(parsed.first)}"
-                            serverUrl(defaultServer) == null -> "The default server is not a valid address."
-                            else -> "A name alone goes to ${hostOf(serverUrl(defaultServer)!!)}"
+                            parsed != null -> stringResource(R.string.add_on, hostOf(parsed.first))
+                            serverUrl(defaultServer) == null -> stringResource(R.string.add_default_invalid)
+                            else -> stringResource(R.string.add_name_alone, hostOf(serverUrl(defaultServer)!!))
                         },
                     )
                 },
@@ -396,7 +397,7 @@ fun AddTopic(state: State, onDismiss: () -> Unit, onAdd: (String, String) -> Uni
 }
 
 /** The rows of [shades], in the order they are shown. */
-private val shadeNames = listOf("Fire orange", "Red", "Yellow", "Green", "Blue", "Purple")
+private val shadeNames = listOf(R.string.color_fire_orange, R.string.color_red, R.string.color_yellow, R.string.color_green, R.string.color_blue, R.string.color_purple)
 
 /** "sym_door_front" -> "door front": the drawables are named after what they show. */
 private fun iconName(resources: android.content.res.Resources, id: Int) =

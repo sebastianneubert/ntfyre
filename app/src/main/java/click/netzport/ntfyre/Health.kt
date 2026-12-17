@@ -268,7 +268,9 @@ fun beatDue(period: Long, lastBeat: Long, now: Long): String {
 }
 
 /** Where a sender stands: on time, late, or gone long enough for the alert. */
-enum class Beat(val label: String) { WAITING("Waiting for the first"), ON_TIME("On time"), OVERDUE("Overdue"), MISSED_TWICE("Missed twice"), MISSING("Missing") }
+enum class Beat(@androidx.annotation.StringRes val label: Int) {
+    WAITING(R.string.beat_waiting), ON_TIME(R.string.beat_on_time), OVERDUE(R.string.beat_overdue), MISSED_TWICE(R.string.beat_missed_twice), MISSING(R.string.beat_missing),
+}
 
 /** [base] is from when on the sender has to be heard, see [beatBase]. */
 fun beatState(period: Long, lastBeat: Long, base: Long, now: Long): Beat = when {

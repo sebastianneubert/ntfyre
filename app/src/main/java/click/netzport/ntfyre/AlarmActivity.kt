@@ -93,7 +93,7 @@ private fun Alarm(onFinished: () -> Unit) {
                     Text(topic?.shownName.orEmpty(), color = Color.White.copy(alpha = 0.7f))
                     Text(alert.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                     Text(remember(alert.message, alert.markdown) { if (alert.markdown) markdown(alert.message) else AnnotatedString(alert.message) }, textAlign = TextAlign.Center, maxLines = 6, overflow = TextOverflow.Ellipsis)
-                    if (ringing.size > 1) Text("${ringing.size - 1} more ringing", color = Color.White.copy(alpha = 0.7f))
+                    if (ringing.size > 1) Text(stringResource(R.string.alarm_more_ringing, ringing.size - 1), color = Color.White.copy(alpha = 0.7f))
                     Spacer(Modifier.weight(1f))
                     val wide = Modifier.fillMaxWidth().height(60.dp)
                     if (Alerts.ackable(state, alert)) Button(
@@ -111,7 +111,7 @@ private fun Alarm(onFinished: () -> Unit) {
                                 modifier = Modifier.weight(1f).height(52.dp),
                             ) {
                                 Icon(painterResource(R.drawable.sym_notifications_off), null, Modifier.padding(end = 6.dp).size(18.dp))
-                                Text("Mute $minutes min")
+                                Text(stringResource(R.string.mute_minutes, minutes))
                             }
                         }
                     }

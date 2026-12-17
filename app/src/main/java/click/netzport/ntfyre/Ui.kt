@@ -1,5 +1,7 @@
 package click.netzport.ntfyre
 
+import androidx.compose.ui.res.pluralStringResource
+import androidx.annotation.StringRes
 import androidx.compose.material3.FilterChip
 import android.util.Base64
 import androidx.compose.foundation.BorderStroke
@@ -56,11 +58,11 @@ private val Alert.tab
         else -> Status.OPEN
     }
 
-private class Tab(val label: String, val status: Status, val icon: Int)
+private class Tab(@StringRes val label: Int, val status: Status, val icon: Int)
 
 private val tabs = listOf(
-    Tab("Open", Status.OPEN, R.drawable.sym_notifications_active),
-    Tab("Closed", Status.DONE, R.drawable.sym_check_circle),
+    Tab(R.string.tab_open, Status.OPEN, R.drawable.sym_notifications_active),
+    Tab(R.string.tab_closed, Status.DONE, R.drawable.sym_check_circle),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -214,7 +216,7 @@ fun App() {
                         }
                         if (state.topics.isEmpty()) item {
                             Box(Modifier.fillMaxWidth().padding(top = 80.dp), contentAlignment = Alignment.Center) {
-                                Button(onClick = openTopics) { Text(if (all.topics.isEmpty()) "Subscribe to a topic" else "Switch on a topic") }
+                                Button(onClick = openTopics) { Text(stringResource(if (all.topics.isEmpty()) R.string.subscribe_to_a_topic else R.string.switch_on_a_topic)) }
                             }
                         } else if (shown.isEmpty()) item {
                             if (tab == 0) Column(Modifier.fillParentMaxHeight(0.8f)) {
@@ -228,7 +230,11 @@ fun App() {
                                 textAlign = TextAlign.Center,
                             )
                         } else item {
-                            ListHeader("${shown.size} ${if (wanted == Status.DONE) "closed" else if (shown.size == 1) "alert" else "alerts"}", shown, wanted)
+                            ListHeader(
+                                if (wanted == Status.DONE) stringResource(R.string.closed_count, shown.size)
+                                else pluralStringResource(R.plurals.alerts_count, shown.size, shown.size),
+                                shown, wanted,
+                            )
                         }
                         items(shown, key = { it.key }) {
                             val topic = state.topics.find { t -> t.id == it.look }
@@ -272,7 +278,7 @@ private fun Sheet(title: String, onClose: () -> Unit, content: @Composable () ->
         Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             FilledTonalIconButton(onClick = { scope.launch { sheet.hide() }.invokeOnCompletion { onClose() } }) {
-                Icon(painterResource(R.drawable.sym_close), "Close")
+                Icon(painterResource(R.drawable.sym_close), stringResource(R.string.close))
             }
         }
         content()
@@ -286,9 +292,9 @@ private fun Sheet(title: String, onClose: () -> Unit, content: @Composable () ->
 @Composable
 private fun JumpBar(shown: List<Alert>, list: LazyListState, above: Int) {
     // The list is sorted by section, so the first index of each is where it starts.
-    val sections = listOf("open" to Status.OPEN, "ack" to Status.WORKING, "muted" to Status.MUTED).mapNotNull { (label, status) ->
+    val sections = listOf(R.string.jump_open to Status.OPEN, R.string.jump_ack to Status.WORKING, R.string.jump_muted to Status.MUTED).mapNotNull { (label, status) ->
         val count = shown.count { it.status == status }
-        if (count == 0) null else Triple("$count $label", above + shown.indexOfFirst { it.status == status }, status)
+        if (count == 0) null else Triple(stringResource(label, count), above + shown.indexOfFirst { it.status == status }, status)
     }
     val lastAck = shown.indexOfLast { it.status == Status.WORKING }.let { if (it < 0) -1 else above + it }
     var needed by remember { mutableStateOf(false) }
@@ -344,18 +350,18 @@ private fun Header(topics: Int, subscribed: Int, connected: Int, health: Health,
                     ),
                 )
                 Text(
-                    if (topics == 0) (if (subscribed == 0) "No topics yet" else "All topics off")
-                    else "$connected of $topics connected" + if (health.away.isEmpty()) "" else " · away from home",
+                    if (topics == 0) stringResource(if (subscribed == 0) R.string.header_no_topics else R.string.header_all_off)
+                    else stringResource(R.string.header_connected, connected, topics) + if (health.away.isEmpty()) "" else stringResource(R.string.header_away),
                     style = MaterialTheme.typography.labelMedium,
                     color = Muted,
                 )
             }
         }
         FilledTonalIconButton(onClick = onStats, modifier = Modifier.padding(end = 8.dp).size(52.dp)) {
-            Icon(painterResource(R.drawable.sym_bar_chart), "Statistics")
+            Icon(painterResource(R.drawable.sym_bar_chart), stringResource(R.string.statistics))
         }
         FilledTonalIconButton(onClick = onSettings, modifier = Modifier.size(52.dp)) {
-            Icon(painterResource(R.drawable.sym_tune), "Settings")
+            Icon(painterResource(R.drawable.sym_tune), stringResource(R.string.settings))
         }
     }
 }
@@ -404,7 +410,7 @@ private fun Dock(selected: Int, position: Float, alerts: List<Alert>, modifier: 
                 }) {
                     Icon(painterResource(tab.icon), null)
                 }
-                Text(tab.label, style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(tab.label), style = MaterialTheme.typography.labelMedium)
             }
         }
     }
@@ -487,10 +493,10 @@ private fun canRelease(alert: Alert, topic: Topic?): Boolean {
 private fun ackLabel(alert: Alert, topic: Topic?): String? {
     val state by Store.state.collectAsState()
     return when {
-        alert.topicId == OWN_TOPIC -> if (alert.status == Status.WORKING) null else "Ack"
+        alert.topicId == OWN_TOPIC -> if (alert.status == Status.WORKING) null else stringResource(R.string.ack)
         topic == null || topic.ackTopic.isEmpty() -> null
-        alert.status != Status.WORKING -> "Ack"
-        !alert.mine && alert.ackBy != state.userName(topic) -> "Take over"
+        alert.status != Status.WORKING -> stringResource(R.string.ack)
+        !alert.mine && alert.ackBy != state.userName(topic) -> stringResource(R.string.take_over)
         else -> null
     }
 }
@@ -513,7 +519,7 @@ private fun FloodCard(silenced: List<Event>, topics: List<Topic>) {
                     Column {
                         Text(stringResource(R.string.flood_protection_active), fontWeight = FontWeight.SemiBold)
                         Text(
-                            "${silenced.size} ${if (silenced.size == 1) "message" else "messages"} silenced in the last 5 min",
+                            pluralStringResource(R.plurals.messages_silenced, silenced.size, silenced.size),
                             style = MaterialTheme.typography.labelMedium,
                             color = Muted,
                         )
@@ -522,7 +528,7 @@ private fun FloodCard(silenced: List<Event>, topics: List<Topic>) {
                 if (expanded) silenced.sortedByDescending { it.time }.forEach { event ->
                     Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Column(Modifier.weight(1f)) {
-                            Text(event.title.ifEmpty { "(title not recorded)" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(event.title.ifEmpty { stringResource(R.string.title_not_recorded) }, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 topics.find { it.id == event.topicId }?.shownName.orEmpty(),
                                 style = MaterialTheme.typography.labelSmall,
@@ -593,18 +599,18 @@ private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = n
                     listOfNotNull(
                         topic?.shownName,
                         "${alert.count}×".takeIf { alert.count > 1 },
-                        "reopened".takeIf { alert.reopened && alert.status != Status.DONE },
-                        "muted forever".takeIf { alert.status == Status.MUTED && !snoozed },
-                    "muted".takeIf { snoozed },
-                    "released by ${alert.releasedBy}".takeIf { alert.releasedBy.isNotEmpty() && alert.status == Status.OPEN },
-                    "taken over from ${alert.takenFrom}".takeIf { alert.takenFrom.isNotEmpty() },
+                        stringResource(R.string.tag_reopened).takeIf { alert.reopened && alert.status != Status.DONE },
+                        stringResource(R.string.tag_muted_forever).takeIf { alert.status == Status.MUTED && !snoozed },
+                        stringResource(R.string.tag_muted).takeIf { snoozed },
+                        stringResource(R.string.tag_released_by, alert.releasedBy).takeIf { alert.releasedBy.isNotEmpty() && alert.status == Status.OPEN },
+                        stringResource(R.string.tag_taken_over_from, alert.takenFrom).takeIf { alert.takenFrom.isNotEmpty() },
                     ).joinToString(" • "),
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.72f),
                 )
                 if (working) Box(Modifier.padding(top = 6.dp)) {
                     Chip(R.drawable.sym_build, listOfNotNull(
-                        "In progress",
+                        stringResource(R.string.in_progress),
                         alert.ackBy.takeIf { it.isNotEmpty() },
                         if (alert.ackAt > 0) span(time - alert.ackAt) else null,
                     ).joinToString(" · "), InProgress.copy(alpha = 0.45f))
@@ -689,7 +695,7 @@ private fun PriorityAge(priority: Int, age: String) {
             Box(Modifier.padding(end = 2.dp).size(5.dp).clip(CircleShape).background(Color.White.copy(alpha = if (it < level) 0.95f else 0.22f)))
         }
         Text(
-            listOf("Min", "Low", "Normal", "High", "Urgent")[level - 1] + " · " + age,
+            stringResource(priorityNames[level - 1]) + " · " + age,
             Modifier.padding(start = 4.dp),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = if (level >= 4) FontWeight.Bold else FontWeight.Normal,
@@ -729,19 +735,19 @@ private fun ClosedRow(alert: Alert, topic: Topic?, focused: Boolean = false) {
         }
         if (expanded) Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (alert.message.isNotEmpty()) Text(remember(alert.message, alert.markdown) { if (alert.markdown) markdown(alert.message) else AnnotatedString(alert.message) }, color = Muted)
-            Detail(stringResource(R.string.topic), topic?.shownName ?: "removed")
+            Detail(stringResource(R.string.topic), topic?.shownName ?: stringResource(R.string.removed))
             Detail(stringResource(R.string.alerted), moment(alert.openedAt))
             // Alerts closed before this was recorded have no closing time.
-            Detail(stringResource(R.string.open_for), if (alert.closedAt > 0) span(alert.closedAt - alert.openedAt) else "not recorded")
+            Detail(stringResource(R.string.open_for), if (alert.closedAt > 0) span(alert.closedAt - alert.openedAt) else stringResource(R.string.not_recorded))
             if (alert.ackAt > 0) {
-                Detail(stringResource(R.string.acknowledged), "${moment(alert.ackAt)} by ${alert.ackBy}")
-                if (alert.takenFrom.isNotEmpty()) Detail(stringResource(R.string.taken_over), "from ${alert.takenFrom}")
+                Detail(stringResource(R.string.acknowledged), stringResource(R.string.by_name, moment(alert.ackAt), alert.ackBy))
+                if (alert.takenFrom.isNotEmpty()) Detail(stringResource(R.string.taken_over), stringResource(R.string.from_name, alert.takenFrom))
                 Detail(stringResource(R.string.time_to_ack), span(alert.firstAckAt - alert.openedAt))
                 if (alert.closedAt > alert.ackAt) Detail(stringResource(R.string.worked_on), span(alert.closedAt - alert.ackAt))
             }
             Detail(
-                if (forever) "Muted forever" else "Closed",
-                if (alert.closedAt > 0) "${moment(alert.closedAt)} by ${alert.closedBy}" else "not recorded",
+                stringResource(if (forever) R.string.muted_forever else R.string.tab_closed),
+                if (alert.closedAt > 0) stringResource(R.string.by_name, moment(alert.closedAt), alert.closedBy) else stringResource(R.string.not_recorded),
             )
             if (alert.count > 1) Detail(stringResource(R.string.messages), "${alert.count}")
             Detail(stringResource(R.string.priority), "${alert.priority}")
@@ -765,11 +771,11 @@ private fun Detail(label: String, value: String) {
 fun MuteMenu(expanded: Boolean, onDismiss: () -> Unit, onMute: (Long) -> Unit) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         listOf(
-            "5 min" to { System.currentTimeMillis() + 5 * 60_000 },
-            "30 min" to { System.currentTimeMillis() + 30 * 60_000 },
-            "1 hour" to { System.currentTimeMillis() + 3_600_000 },
-            "Until tomorrow 8:00" to { Alerts.tomorrowMorning() },
-            "Forever" to { FOREVER },
+            stringResource(R.string.mute_5_min) to { System.currentTimeMillis() + 5 * 60_000 },
+            stringResource(R.string.mute_30_min) to { System.currentTimeMillis() + 30 * 60_000 },
+            stringResource(R.string.mute_1_hour) to { System.currentTimeMillis() + 3_600_000 },
+            stringResource(R.string.mute_until_tomorrow) to { Alerts.tomorrowMorning() },
+            stringResource(R.string.mute_forever) to { FOREVER },
         ).forEach { (label, until) ->
             DropdownMenuItem(text = { Text(label) }, onClick = {
                 onDismiss()
@@ -821,7 +827,7 @@ private fun ListHeader(title: String, alerts: List<Alert>, list: Status) {
     }
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false },
-        title = { Text("Close ${waiting.size} open alerts?") },
+        title = { Text(pluralStringResource(R.plurals.close_open_alerts, waiting.size, waiting.size)) },
         text = if (waiting.size < alerts.size) ({ Text(stringResource(R.string.acknowledged_and_muted_alerts_stay)) }) else null,
         confirmButton = {
             TextButton(onClick = {

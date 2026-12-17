@@ -16,7 +16,7 @@ val Accent = Color(0xFF5B8CFF)
 
 /** How strong the color of a topic is for each priority, from min (1) to urgent (5). */
 val priorityShades = listOf(0.25f, 0.4f, 0.6f, 0.8f, 1f)
-val priorityNames = listOf("Min", "Low", "Normal", "High", "Urgent")
+val priorityNames = listOf(R.string.priority_min, R.string.priority_low, R.string.priority_normal, R.string.priority_high, R.string.priority_urgent)
 
 /** Someone is taking care of it. */
 val InProgress = Color(0xFF7C3AED)

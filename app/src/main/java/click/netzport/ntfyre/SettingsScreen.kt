@@ -1,5 +1,7 @@
 package click.netzport.ntfyre
 
+import androidx.compose.ui.res.pluralStringResource
+import androidx.annotation.StringRes
 import android.app.NotificationManager
 import android.content.Intent
 import android.provider.Settings
@@ -38,18 +40,18 @@ import kotlinx.coroutines.withContext
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
 
-enum class Screen(val title: String) {
-    MENU("Settings"),
-    TOPICS("Topics"),
-    GENERAL("General"),
-    MAINTENANCE("Maintenance"),
-    ABOUT("About"),
-    TOPIC(""),
-    LOOK("Name, color and icon"),
-    TONE("Alarm tone"),
-    BACK_CHANNEL("Response channel"),
-    WIFI("Home Wi-Fi"),
-    HEARTBEAT("Heartbeat"),
+enum class Screen(@StringRes val title: Int) {
+    MENU(R.string.screen_menu),
+    TOPICS(R.string.screen_topics),
+    GENERAL(R.string.screen_general),
+    MAINTENANCE(R.string.screen_maintenance),
+    ABOUT(R.string.screen_about),
+    TOPIC(0),
+    LOOK(R.string.screen_look),
+    TONE(R.string.screen_tone),
+    BACK_CHANNEL(R.string.screen_back_channel),
+    WIFI(R.string.screen_wifi),
+    HEARTBEAT(R.string.screen_heartbeat),
 }
 
 /** One page of the settings; [topic] is the id of the topic it is about. */
@@ -138,9 +140,9 @@ private fun SettingsPage(
         containerColor = Ink,
         topBar = {
             LargeTopAppBar(
-                title = { Text(if (page.screen == Screen.TOPIC) topic?.shownName.orEmpty() else page.screen.title) },
+                title = { Text(if (page.screen == Screen.TOPIC) topic?.shownName.orEmpty() else stringResource(page.screen.title)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(painterResource(R.drawable.sym_arrow_back), "Back") }
+                    IconButton(onClick = onBack) { Icon(painterResource(R.drawable.sym_arrow_back), stringResource(R.string.back)) }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Ink, scrolledContainerColor = Panel),
                 scrollBehavior = bar,
@@ -250,7 +252,7 @@ private fun General(state: State) {
                 label = { Text(stringResource(R.string.default_server)) },
                 placeholder = { Text("ntfy.sh") },
                 supportingText = {
-                    Text(if (server == null) "Not a server address." else "For new topics given by name alone. Existing ones stay.")
+                    Text(stringResource(if (server == null) R.string.not_a_server else R.string.default_server_help))
                 },
                 isError = server == null,
                 singleLine = true,
@@ -319,6 +321,7 @@ private fun SendTest(topics: List<Topic>, onDismiss: () -> Unit) {
     var sending by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     val topic = topics.find { it.id == chosen }
+    val resources = androidx.compose.ui.platform.LocalContext.current.resources
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.send_test_messages)) },
@@ -362,14 +365,14 @@ private fun SendTest(topics: List<Topic>, onDismiss: () -> Unit) {
                         }
                         sending = false
                         result = when {
-                            failed == null -> "Sent."
-                            failed == 0 -> "Server not reachable."
-                            needsLogin(failed) -> "No write access ($failed)."
-                            else -> "Server answered $failed."
+                            failed == null -> resources.getString(R.string.test_sent)
+                            failed == 0 -> resources.getString(R.string.server_unreachable)
+                            needsLogin(failed) -> resources.getString(R.string.no_write_access_code, failed)
+                            else -> resources.getString(R.string.server_answered, failed)
                         }
                     }
                 },
-            ) { Text(if (sending) "Sending …" else "Send") }
+            ) { Text(stringResource(if (sending) R.string.sending else R.string.send)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
     )
@@ -388,7 +391,7 @@ private fun Maintenance(state: State) {
         Entry(stringResource(R.string.reset_stats), stringResource(R.string.history_and_response_times_start_again), R.drawable.sym_bar_chart) { reset = true }
         Entry(
             stringResource(R.string.clean_closed_messages),
-            if (closed == 0) "Nothing to clean" else "$closed closed",
+            if (closed == 0) stringResource(R.string.nothing_to_clean) else stringResource(R.string.closed_n, closed),
             R.drawable.sym_check_circle,
             modifier = Modifier.alpha(if (closed == 0) 0.5f else 1f),
             onClick = if (closed == 0) null else ({ clean = true }),
@@ -398,7 +401,7 @@ private fun Maintenance(state: State) {
         val none = listening.topics.isEmpty()
         Entry(
             stringResource(R.string.send_test_messages),
-            if (none) "Add or switch on a topic first" else "Three messages, priority 2 to 4",
+            stringResource(if (none) R.string.test_needs_topic else R.string.test_three),
             R.drawable.sym_bolt,
             modifier = Modifier.alpha(if (none) 0.5f else 1f),
             onClick = if (none) null else ({ testing = true }),
@@ -406,16 +409,16 @@ private fun Maintenance(state: State) {
     }
     if (testing) SendTest(listening.topics) { testing = false }
     if (reset) Confirm(
-        "Reset stats?",
-        "History and response times start again. Alerts and topics stay.",
-        action = "Reset",
+        stringResource(R.string.reset_title),
+        stringResource(R.string.reset_text),
+        action = stringResource(R.string.reset_action),
         onDismiss = { reset = false },
         onConfirm = { Alerts.resetStats(context) },
     )
     if (clean) Confirm(
-        "Clean $closed closed ${if (closed == 1) "message" else "messages"}?",
-        "They are deleted and no longer count in the response times. Alerts muted forever stay.",
-        action = "Clean",
+        pluralStringResource(R.plurals.clean_title, closed, closed),
+        stringResource(R.string.clean_text),
+        action = stringResource(R.string.clean_action),
         onDismiss = { clean = false },
         onConfirm = { Alerts.cleanClosed(context) },
     )
