@@ -90,6 +90,9 @@ val tones = listOf(
     "Pulse" to R.raw.pulse,
     "Rising" to R.raw.rising,
     "Digital" to R.raw.digital,
+    "Submarine" to R.raw.submarine,
+    "Radar" to R.raw.radar,
+    "Ntfyre" to R.raw.ntfyre,
 )
 
 /** The flame with the bell: what a topic shows until another icon is chosen. */

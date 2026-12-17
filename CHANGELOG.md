@@ -14,8 +14,8 @@ All notable changes to this project are documented here. The format follows
 - The priority of an alert is visible in its card: a tag with five dots and its name next to the
   age, and a tint and edge in the color of the topic that grow from priority 1 to 5, where the
   card also glows.
-- Five more icons for topics (sensor, battery, speed, printer, door) and four more alarm tones
-  (Chime, Pulse, Rising, Digital).
+- Five more icons for topics (sensor, battery, speed, printer, door) and seven more alarm
+  tones (Chime, Pulse, Rising, Digital, Submarine, Radar and a short one composed for Ntfyre).
 - Fire orange, the color of the logo, as a row of shades; it is also what new topics start with.
 - A switch under "General" to show or hide the notification of the connection. It opens the
   Android settings of that notification and shows its state.
