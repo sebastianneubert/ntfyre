@@ -168,15 +168,17 @@ object Alerts {
     fun wake(context: Context) {
         Store.load(context)
         val now = Clock.now()
-        var due = emptyList<Alert>()
+        var due = emptyList<Waking>()
         Store.update(context) { state ->
-            due = state.active().alerts.filter { it.status == Status.MUTED && it.mutedUntil <= now }
-                .sortedByDescending { it.priority }
-                .map { it.woken(now) }
-            val byKey = due.associateBy { it.key }
+            due = state.waking(now)
+            val byKey = due.associate { it.alert.key to it.alert }
             state.copy(alerts = state.alerts.map { byKey[it.key] ?: it })
         }
-        due.forEachIndexed { index, alert -> Notifier.show(context, alert, silent = index > 0 && alert.priority < 5) }
+        // An alert whose mute ended while the app was not running (an update, a restart, a phone that
+        // was off) must not ring at a time nobody expects: it is open again, quietly.
+        due.forEachIndexed { index, (alert, late) ->
+            Notifier.show(context, alert, silent = late || (index > 0 && alert.priority < 5), alarm = !late)
+        }
         schedule(context)
     }
 

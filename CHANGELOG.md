@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- An alert whose mute ended while the app was not running (an update, a restart, a phone that was off) opens again without a sound, as it is no news; only a mute that ends on time rings. Before, it rang when the app started, at any hour.
+
 ## [0.6.0] - 2026-12-17
 
 ### Added

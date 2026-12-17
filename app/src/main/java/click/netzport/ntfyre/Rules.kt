@@ -36,6 +36,18 @@ fun Alert.changedTo(status: Status, mutedUntil: Long, by: String, now: Long): Al
 /** A mute has run out. */
 fun Alert.woken(now: Long) = copy(status = Status.OPEN, mutedUntil = 0, rangAt = now)
 
+/** A mute that ended longer ago than this is not news: the alert opens again, but nothing rings. */
+const val LATE_WAKE_MILLIS = 5 * 60_000L
+
+/** An alert that is open again after its mute, and whether it comes [late], so that it makes no sound. */
+data class Waking(val alert: Alert, val late: Boolean)
+
+/** Every muted alert whose mute has run out, the most urgent first. */
+fun State.waking(now: Long): List<Waking> =
+    active().alerts.filter { it.status == Status.MUTED && it.mutedUntil <= now }
+        .sortedByDescending { it.priority }
+        .map { Waking(it.woken(now), now - it.mutedUntil > LATE_WAKE_MILLIS) }
+
 /**
  * A message arrived, [time] in the server's seconds. The next connection asks for everything
  * since then, which includes this message and any other of the same second.
