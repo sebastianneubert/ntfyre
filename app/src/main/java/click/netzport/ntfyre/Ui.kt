@@ -162,7 +162,7 @@ fun App() {
                         items(shown, key = { it.key }) {
                             val topic = state.topics.find { t -> t.id == it.look }
                             val fix = if (it.about.isEmpty() || topic == null) null else ({ openTopic(topic.id) })
-                            if (wanted == Status.DONE) ClosedRow(it, topic) else SwipeableAlert(it, topic, fix, it.key == focus)
+                            if (wanted == Status.DONE) ClosedRow(it, topic, it.key == focus) else SwipeableAlert(it, topic, fix, it.key == focus)
                         }
                         if (tab == 0 && shown.isEmpty() && state.topics.isNotEmpty()) item { Statistics(state.history, state.topics, state.alerts) }
                     }
@@ -576,14 +576,20 @@ private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = n
 
 /** A closed alert: just the headline, its history on tap. */
 @Composable
-private fun ClosedRow(alert: Alert, topic: Topic?) {
+private fun ClosedRow(alert: Alert, topic: Topic?, focused: Boolean = false) {
     val context = LocalContext.current
     var expanded by rememberSaveable(alert.key) { mutableStateOf(false) }
+    // Asked for by a notification: open up and stand out.
+    LaunchedEffect(focused) { if (focused) expanded = true }
     var menu by remember { mutableStateOf(false) }
     val forever = alert.status == Status.MUTED
     val color = Color(palette.pick(topic?.color ?: 0))
     now() // Recompose now and then, so that "5 min ago" stays true.
-    Panel(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable { expanded = !expanded }) {
+    val shape = RoundedCornerShape(24.dp)
+    Panel(
+        Modifier.fillMaxWidth().then(if (focused) Modifier.border(3.dp, Accent, shape) else Modifier)
+            .clip(shape).clickable { expanded = !expanded },
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(painterResource(alert.icon(topic)), null, Modifier.size(20.dp), tint = color)
             Text(alert.title, Modifier.weight(1f), maxLines = if (expanded) 3 else 1, overflow = TextOverflow.Ellipsis)
