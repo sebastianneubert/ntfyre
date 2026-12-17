@@ -60,4 +60,19 @@ class SqliteStorageTest {
         runCatching { storage.apply(listOf(Op.Put(Changes.ALERTS, "2", 1, "{}"), Op.Put("nowhere", "x", 0, "{}"))) }
         assertEquals(listOf("1"), stored(SqliteStorage(context, name)).alerts.map { it.key })
     }
+
+    @Test fun aWholeRewriteLeavesNoOldRowsAndNoDoubledEvents() {
+        val storage = SqliteStorage(context, name)
+        val old = State(
+            topics = listOf(topic("old")), alerts = listOf(alert("gone"), alert("kept")),
+            history = (1..3).map { Event(recent + it, 3, "t") }, name = "Old",
+        )
+        storage.apply(Changes.between(null, old))
+        val now = State(
+            topics = listOf(topic("new")), alerts = listOf(alert("kept", Status.DONE)),
+            history = old.history, name = "New",
+        )
+        storage.apply(Changes.between(null, now))
+        assertEquals(now, stored(SqliteStorage(context, name)))
+    }
 }
