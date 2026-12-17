@@ -86,24 +86,41 @@ fun Resources.ago(time: Long): String {
 @androidx.compose.runtime.Composable
 fun ago(time: Long) = androidx.compose.ui.platform.LocalContext.current.resources.ago(time)
 
-fun clock(time: Long): String {
-    val day = SimpleDateFormat("yyyyDDD", Locale.US)
-    val pattern = if (day.format(Date(time)) == day.format(Date())) "HH:mm" else "EEE HH:mm"
-    return SimpleDateFormat(pattern, Locale.US).format(Date(time))
+/**
+ * One way to write dates and times, as chosen in the general settings: [full] with the zone, [time]
+ * alone, and [day] for a label that names a day.
+ */
+class DateStyle(val full: String, val time: String, val day: String)
+
+/** The ways to write a date, the default first. Settings store the index, so only append. */
+val dateStyles = listOf(
+    DateStyle("dd.MM.yyyy - HH:mm z", "HH:mm", "dd.MM."),
+    DateStyle("yyyy-MM-dd HH:mm z", "HH:mm", "MM-dd"),
+    DateStyle("dd/MM/yyyy HH:mm z", "HH:mm", "dd/MM"),
+    DateStyle("MM/dd/yyyy h:mm a z", "h:mm a", "MM/dd"),
+    DateStyle("d MMM yyyy, HH:mm z", "HH:mm", "d MMM"),
+)
+
+val dateFormats = dateStyles.map { it.full }
+
+private fun write(pattern: String, time: Long) = SimpleDateFormat(pattern, Locale.UK).format(Date(time))
+
+/** The time of day, with the weekday in front unless it is today. */
+fun clock(time: Long, format: Int = Store.state.value.dateFormat, now: Long = System.currentTimeMillis()): String {
+    val style = dateStyles.pick(format)
+    val sameDay = write("yyyyDDD", time) == write("yyyyDDD", now)
+    return write(if (sameDay) style.time else "EEE ${style.time}", time)
 }
 
-/** The ways to write a full date, the default first. Settings store the index, so only append. */
-val dateFormats = listOf(
-    "dd.MM.yyyy - HH:mm z",
-    "yyyy-MM-dd HH:mm z",
-    "dd/MM/yyyy HH:mm z",
-    "MM/dd/yyyy h:mm a z",
-    "d MMM yyyy, HH:mm z",
-)
+/** The time of day alone. */
+fun timeOfDay(time: Long, format: Int = Store.state.value.dateFormat) = write(dateStyles.pick(format).time, time)
+
+/** A weekday and the day, for labels of a week. */
+fun weekday(time: Long, format: Int = Store.state.value.dateFormat) = write("EEE ${dateStyles.pick(format).day}", time)
 
 /** A full date with its time zone; the British locale names European zones (CET) instead of giving offsets. */
 fun moment(time: Long, format: Int = Store.state.value.dateFormat): String =
-    SimpleDateFormat(dateFormats.pick(format), Locale.UK).format(Date(time))
+    write(dateStyles.pick(format).full, time)
 
 fun Resources.span(millis: Long): String {
     val minutes = millis.coerceAtLeast(0) / 60_000
