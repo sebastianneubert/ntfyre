@@ -28,10 +28,11 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
 private fun connection(topic: Topic, connected: Set<String>): String {
-    val errors by ListenService.errors.collectAsState()
+    val errors by ListenService.errors.collectAsStateWithLifecycle()
     return when {
         !topic.enabled -> stringResource(R.string.conn_off)
         topic.id in connected -> stringResource(R.string.conn_connected)
@@ -57,7 +58,7 @@ fun TopicList(
         Text(stringResource(R.string.no_topics_yet), Modifier.fillMaxWidth().padding(16.dp), color = Muted)
         return
     }
-    val errors by ListenService.errors.collectAsState()
+    val errors by ListenService.errors.collectAsStateWithLifecycle()
     Group {
         state.topics.forEach { topic ->
             val beat = key(topic.id) { heartbeatLine(topic) }
@@ -96,7 +97,7 @@ fun TopicOverview(
     onSignIn: (String) -> Unit,
     onRemove: () -> Unit,
 ) {
-    val errors by ListenService.errors.collectAsState()
+    val errors by ListenService.errors.collectAsStateWithLifecycle()
     var naming by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf(false) }
     var moving by rememberSaveable { mutableStateOf(false) }
