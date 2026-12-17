@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity() {
 }
 
 fun Resources.ago(time: Long): String {
-    val minutes = (System.currentTimeMillis() - time) / 60_000
+    val minutes = (Clock.now() - time) / 60_000
     return when {
         minutes < 1 -> getString(R.string.time_just_now)
         minutes < 60 -> getString(R.string.time_min_ago, minutes.toInt())
@@ -106,7 +106,7 @@ val dateFormats = dateStyles.map { it.full }
 private fun write(pattern: String, time: Long) = SimpleDateFormat(pattern, Locale.UK).format(Date(time))
 
 /** The time of day, with the weekday in front unless it is today. */
-fun clock(time: Long, format: Int = Store.state.value.dateFormat, now: Long = System.currentTimeMillis()): String {
+fun clock(time: Long, format: Int = Store.state.value.dateFormat, now: Long = Clock.now()): String {
     val style = dateStyles.pick(format)
     val sameDay = write("yyyyDDD", time) == write("yyyyDDD", now)
     return write(if (sameDay) style.time else "EEE ${style.time}", time)

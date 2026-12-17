@@ -214,7 +214,7 @@ object Store {
         val before = state.value
         val next = change(before).normalized().let { s -> s.copy(
             alerts = s.alerts.limited(),
-            history = s.history.filter { it.time > System.currentTimeMillis() - 30L * 86_400_000 }.takeLast(3000),
+            history = s.history.filter { it.time > Clock.now() - 30L * 86_400_000 }.takeLast(3000),
         ) }
         // After a failed write the stored rows may differ from what the comparison with [before] assumes.
         val whole = force || unsaved

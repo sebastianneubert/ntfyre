@@ -108,7 +108,7 @@ private fun Alarm(onFinished: () -> Unit) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         listOf(5, 30).forEach { minutes ->
                             FilledTonalButton(
-                                onClick = { Alerts.mute(context, alert.key, System.currentTimeMillis() + minutes * 60_000) },
+                                onClick = { Alerts.mute(context, alert.key, Clock.now() + minutes * 60_000) },
                                 modifier = Modifier.weight(1f).height(52.dp),
                             ) {
                                 Icon(painterResource(R.drawable.sym_notifications_off), null, Modifier.padding(end = 6.dp).size(18.dp))

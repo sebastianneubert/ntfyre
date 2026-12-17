@@ -121,7 +121,7 @@ internal fun FloodCard(silenced: List<Event>, topics: List<Topic>) {
     val context = LocalContext.current
     var expanded by rememberSaveable { mutableStateOf(false) }
     val dismiss = SwipeAction(stringResource(R.string.dismiss), R.drawable.sym_check, Color(0xFF475569)) {
-        Store.update(context) { it.copy(floodDismissedAt = System.currentTimeMillis()) }
+        Store.update(context) { it.copy(floodDismissedAt = Clock.now()) }
     }
     Swipeable(right = dismiss, left = dismiss) {
         val shape = RoundedCornerShape(24.dp)
@@ -385,9 +385,9 @@ private fun Detail(label: String, value: String) {
 fun MuteMenu(expanded: Boolean, onDismiss: () -> Unit, onMute: (Long) -> Unit) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         listOf(
-            stringResource(R.string.mute_5_min) to { System.currentTimeMillis() + 5 * 60_000 },
-            stringResource(R.string.mute_30_min) to { System.currentTimeMillis() + 30 * 60_000 },
-            stringResource(R.string.mute_1_hour) to { System.currentTimeMillis() + 3_600_000 },
+            stringResource(R.string.mute_5_min) to { Clock.now() + 5 * 60_000 },
+            stringResource(R.string.mute_30_min) to { Clock.now() + 30 * 60_000 },
+            stringResource(R.string.mute_1_hour) to { Clock.now() + 3_600_000 },
             stringResource(R.string.mute_until_tomorrow) to { Alerts.tomorrowMorning() },
             stringResource(R.string.mute_forever) to { FOREVER },
         ).forEach { (label, until) ->
