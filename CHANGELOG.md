@@ -39,8 +39,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
-- The notification of an alert opens the list on that alert in every case, also for closed and
-  muted ones, with a white edge that fades after three seconds.
+- The notification of an alert also finds closed and muted alerts, and marks the alert with a white
+  edge that fades out after three seconds.
+- Links in Markdown show where they lead, in grey after the text, as anyone can write to a public topic.
 
 ## [0.5.0] - 2026-12-17
 

@@ -103,6 +103,9 @@ private fun AnnotatedString.Builder.inline(s: String, link: Color) {
                 withLink(LinkAnnotation.Url(url, TextLinkStyles(SpanStyle(color = link, textDecoration = TextDecoration.Underline)))) {
                     inline(label, link)
                 }
+                // A label can say anything, and anyone can write to a public topic: show where the link goes.
+                val host = hostOf(url.substringAfter(":").removePrefix("//").substringBefore('/'))
+                if (!label.contains(host, ignoreCase = true)) withStyle(SpanStyle(color = Color.White.copy(alpha = 0.6f))) { append(" ($host)") }
                 i = next
             }
             else -> { append(c); i++ }

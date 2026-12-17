@@ -26,7 +26,8 @@ class MarkdownTest {
     }
 
     @Test fun aLinkShowsItsLabelAndOnlyWebLinksCount() {
-        assertEquals("see docs", stripMarkdown("see [docs](https://example.org/a)"))
+        assertEquals("see docs (example.org)", stripMarkdown("see [docs](https://example.org/a)"))
+        assertEquals("example.org", stripMarkdown("[example.org](https://example.org/a)"))
         assertEquals("[x](javascript:alert(1))", stripMarkdown("[x](javascript:alert(1))"))
     }
 

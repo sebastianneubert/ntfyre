@@ -109,13 +109,23 @@ fun App() {
             showStats = false
             tab = if (all.active().alerts.find { it.key == key }?.tab == Status.DONE) 1 else 0
         }
+        // Scrolls once per notification: a new alert coming in meanwhile must not pull the list back.
+        var scrolledTo by remember { mutableStateOf<String?>(null) }
         LaunchedEffect(focus, wanted, shown.size) {
             val key = focus ?: return@LaunchedEffect
+            if (scrolledTo == key) return@LaunchedEffect
             val index = shown.indexOfFirst { it.key == key }
             if (index < 0) return@LaunchedEffect
             listState.scrollToItem(above + index)
+            scrolledTo = key
+        }
+        // An alert that is gone (closed and cleared) must not stay asked for, or it would pull the list
+        // the next time one with the same key shows up.
+        LaunchedEffect(focus) {
+            val key = focus ?: return@LaunchedEffect
             delay(6_000)
             if (MainActivity.focus.value == key) MainActivity.focus.value = null
+            scrolledTo = null
         }
         // Swiping between the tabs: the list follows the finger, and the dock with it. Cards in the
         // open list swipe on their own, so there only an empty list changes the tab.
