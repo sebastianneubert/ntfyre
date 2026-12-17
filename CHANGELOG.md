@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-17
+
 ### Changed
 
 - Tapping the notification of an alert opens the list with that alert in view, opened and
