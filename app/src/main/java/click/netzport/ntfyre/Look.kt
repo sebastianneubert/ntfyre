@@ -85,18 +85,18 @@ val icons = listOf(
 )
 
 val tones = listOf(
-    "Siren" to R.raw.siren,
-    "Klaxon" to R.raw.klaxon,
-    "Beeps" to R.raw.beeps,
-    "Two-tone" to R.raw.two_tone,
-    "Sonar" to R.raw.sonar,
-    "Chime" to R.raw.chime,
-    "Pulse" to R.raw.pulse,
-    "Rising" to R.raw.rising,
-    "Digital" to R.raw.digital,
-    "Submarine" to R.raw.submarine,
-    "Radar" to R.raw.radar,
-    "Ntfyre" to R.raw.ntfyre,
+    R.string.tone_siren to R.raw.siren,
+    R.string.tone_klaxon to R.raw.klaxon,
+    R.string.tone_beeps to R.raw.beeps,
+    R.string.tone_two_tone to R.raw.two_tone,
+    R.string.tone_sonar to R.raw.sonar,
+    R.string.tone_chime to R.raw.chime,
+    R.string.tone_pulse to R.raw.pulse,
+    R.string.tone_rising to R.raw.rising,
+    R.string.tone_digital to R.raw.digital,
+    R.string.tone_submarine to R.raw.submarine,
+    R.string.tone_radar to R.raw.radar,
+    R.string.tone_ntfyre to R.raw.ntfyre,
 )
 
 /** The tone a new topic starts with: the one composed for Ntfyre. */

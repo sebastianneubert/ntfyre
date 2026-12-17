@@ -121,36 +121,36 @@ object Watch {
         )
     }
 
-    fun title(level: Level) = when (level) {
-        Level.OK -> "Ntfyre is listening"
-        Level.DEGRADED -> "Listening, with limitations"
-        Level.SILENT -> "Alerts would be silent"
-        Level.BLIND -> "Not receiving alerts"
-    }
+    fun title(context: Context, level: Level): String = context.getString(when (level) {
+        Level.OK -> R.string.health_ok
+        Level.DEGRADED -> R.string.health_degraded
+        Level.SILENT -> R.string.health_silent
+        Level.BLIND -> R.string.health_blind
+    })
 
     /** Like [title] of a level, but a quiet sender does not mean that nothing is received. */
-    fun title(reasons: List<Reason>): String {
+    fun title(context: Context, reasons: List<Reason>): String {
         val level = reasons.maxOfOrNull { it.cause.level } ?: Level.OK
         val failures = reasons.filter { it.cause.level == Level.BLIND }
-        return if (failures.isNotEmpty() && failures.all { it.cause == Cause.SENDER_QUIET }) "Missing heartbeat" else title(level)
+        return if (failures.isNotEmpty() && failures.all { it.cause == Cause.SENDER_QUIET }) context.getString(R.string.health_missing_heartbeat) else title(context, level)
     }
 
-    fun text(reason: Reason): String {
+    fun text(context: Context, reason: Reason): String {
         val names = reason.topics.joinToString { id -> Store.state.value.topics.find { it.id == id }?.shownName ?: id }
         return when (reason.cause) {
-            Cause.SENDER_QUIET -> "No heartbeat from: $names"
-            Cause.OFFLINE -> "No connection for over 5 minutes: $names"
-            Cause.REFUSED -> "The server refuses: $names"
-            Cause.BACK_CHANNEL -> "Response channel not connected: $names"
-            Cause.NOTIFICATIONS_OFF -> "Notifications are turned off"
-            Cause.CHANNEL_BLOCKED -> "Important notification categories are blocked"
-            Cause.ALARM_VOLUME -> "Alarm volume is zero"
-            Cause.TOTAL_SILENCE -> "Do Not Disturb blocks everything"
-            Cause.FULL_SCREEN -> "Full-screen alarms are not allowed"
-            Cause.PING -> "A test message did not come back: $names"
-            Cause.WIFI_NAME -> "Cannot check the home Wi-Fi: allow location all the time and keep it on"
-            Cause.BATTERY -> "Battery optimisation may stop the app"
-            Cause.BACKGROUND -> "Background use is restricted"
+            Cause.SENDER_QUIET -> context.getString(R.string.why_sender_quiet, names)
+            Cause.OFFLINE -> context.getString(R.string.why_offline, names)
+            Cause.REFUSED -> context.getString(R.string.why_refused, names)
+            Cause.BACK_CHANNEL -> context.getString(R.string.why_back_channel, names)
+            Cause.NOTIFICATIONS_OFF -> context.getString(R.string.why_notifications_off)
+            Cause.CHANNEL_BLOCKED -> context.getString(R.string.why_channel_blocked)
+            Cause.ALARM_VOLUME -> context.getString(R.string.why_alarm_volume)
+            Cause.TOTAL_SILENCE -> context.getString(R.string.why_total_silence)
+            Cause.FULL_SCREEN -> context.getString(R.string.why_full_screen)
+            Cause.PING -> context.getString(R.string.why_ping, names)
+            Cause.WIFI_NAME -> context.getString(R.string.why_wifi_name)
+            Cause.BATTERY -> context.getString(R.string.why_battery)
+            Cause.BACKGROUND -> context.getString(R.string.why_background)
         }
     }
 
@@ -185,14 +185,14 @@ object Watch {
         }
         val now = bad.joinToString { it.cause.name }
         if (now == before) return
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Connection problems", NotificationManager.IMPORTANCE_HIGH))
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.channel_problems), NotificationManager.IMPORTANCE_HIGH))
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val text = bad.joinToString("\n", transform = ::text)
+        val text = bad.joinToString("\n") { text(context, it) }
         manager.notify(
             TAG, 1,
             NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.sym_warning)
-                .setContentTitle(title(Level.SILENT))
+                .setContentTitle(title(context, Level.SILENT))
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setContentIntent(open)
@@ -224,16 +224,18 @@ object Watch {
             val blind = health.reasons.filter { it.cause.level == Level.BLIND }
             val names = blind.flatMap { it.topics }.distinct()
                 .joinToString { id -> Store.state.value.topics.find { it.id == id }?.shownName ?: id }
-            val refused = if (blind.any { it.cause == Cause.REFUSED }) " The server refuses the login." else ""
+            val refused = if (blind.any { it.cause == Cause.REFUSED }) context.getString(R.string.outage_refused) else ""
             val quiet = blind.all { it.cause == Cause.SENDER_QUIET }
             // A quiet sender has been quiet since its last sign of life, not just since we noticed.
             val since = Store.state.value.topics
                 .filter { quiet && it.lastBeat > 0 && it.id in blind.flatMap { reason -> reason.topics } }
                 .minOfOrNull { it.lastBeat } ?: outage!!.start
-            val what = if (quiet) "No heartbeat" else "Nothing"
             // A single quiet sender lends the alert its look, and the alert leads to it.
             val about = blind.flatMap { it.topics }.distinct().singleOrNull().takeIf { quiet }.orEmpty()
-            Alerts.raise(context, priority, title(blind), "$what from $names for ${span(now - since)}.$refused", about)
+            Alerts.raise(
+                context, priority, title(context, blind),
+                context.getString(if (quiet) R.string.outage_quiet else R.string.outage_blind, names, context.resources.span(now - since), refused), about,
+            )
         }
         next.wakeAt?.let { setAlarm(context, "escalate", it) }
         if (next.settle) {

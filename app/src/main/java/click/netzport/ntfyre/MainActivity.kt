@@ -1,5 +1,6 @@
 package click.netzport.ntfyre
 
+import android.content.res.Resources
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
@@ -72,15 +73,18 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-fun ago(time: Long): String {
+fun Resources.ago(time: Long): String {
     val minutes = (System.currentTimeMillis() - time) / 60_000
     return when {
-        minutes < 1 -> "just now"
-        minutes < 60 -> "$minutes min ago"
-        minutes < 1440 -> "${minutes / 60} h ago"
-        else -> "${minutes / 1440} d ago"
+        minutes < 1 -> getString(R.string.time_just_now)
+        minutes < 60 -> getString(R.string.time_min_ago, minutes.toInt())
+        minutes < 1440 -> getString(R.string.time_h_ago, (minutes / 60).toInt())
+        else -> getString(R.string.time_d_ago, (minutes / 1440).toInt())
     }
 }
+
+@androidx.compose.runtime.Composable
+fun ago(time: Long) = androidx.compose.ui.platform.LocalContext.current.resources.ago(time)
 
 fun clock(time: Long): String {
     val day = SimpleDateFormat("yyyyDDD", Locale.US)
@@ -101,12 +105,15 @@ val dateFormats = listOf(
 fun moment(time: Long, format: Int = Store.state.value.dateFormat): String =
     SimpleDateFormat(dateFormats.pick(format), Locale.UK).format(Date(time))
 
-fun span(millis: Long): String {
+fun Resources.span(millis: Long): String {
     val minutes = millis.coerceAtLeast(0) / 60_000
     return when {
-        minutes < 1 -> "less than 1 min"
-        minutes < 60 -> "$minutes min"
-        minutes < 1440 -> "${minutes / 60} h ${minutes % 60} min"
-        else -> "${minutes / 1440} d ${minutes / 60 % 24} h"
+        minutes < 1 -> getString(R.string.time_less_than_min)
+        minutes < 60 -> getString(R.string.time_min, minutes.toInt())
+        minutes < 1440 -> getString(R.string.time_h_min, (minutes / 60).toInt(), (minutes % 60).toInt())
+        else -> getString(R.string.time_d_h, (minutes / 1440).toInt(), (minutes / 60 % 24).toInt())
     }
 }
+
+@androidx.compose.runtime.Composable
+fun span(millis: Long) = androidx.compose.ui.platform.LocalContext.current.resources.span(millis)

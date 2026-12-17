@@ -15,7 +15,7 @@ object Notifier {
 
     fun createChannels(context: Context) {
         // Silent on purpose: Siren provides sound and vibration.
-        val alarm = NotificationChannel("siren", "Alarm (priority 5)", NotificationManager.IMPORTANCE_HIGH).apply {
+        val alarm = NotificationChannel("siren", context.getString(R.string.channel_alarm), NotificationManager.IMPORTANCE_HIGH).apply {
             setSound(null, null)
             enableVibration(false)
         }
@@ -25,10 +25,10 @@ object Notifier {
         manager(context).deleteNotificationChannel("connection_hidden")
         manager(context).createNotificationChannels(listOf(
             alarm,
-            NotificationChannel("high", "Important (priority 4)", NotificationManager.IMPORTANCE_HIGH),
-            NotificationChannel("normal", "Normal (priority 3)", NotificationManager.IMPORTANCE_DEFAULT),
-            NotificationChannel("quiet", "Quiet (priority 1–2)", NotificationManager.IMPORTANCE_LOW),
-            NotificationChannel(SERVICE_CHANNEL, "Connection", NotificationManager.IMPORTANCE_MIN),
+            NotificationChannel("high", context.getString(R.string.channel_high), NotificationManager.IMPORTANCE_HIGH),
+            NotificationChannel("normal", context.getString(R.string.channel_normal), NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel("quiet", context.getString(R.string.channel_quiet), NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(SERVICE_CHANNEL, context.getString(R.string.channel_connection), NotificationManager.IMPORTANCE_MIN),
         ))
     }
 
@@ -71,9 +71,9 @@ object Notifier {
             .setContentIntent(open)
             // Swiping the notification away stops the siren; the alert stays open.
             .setDeleteIntent(action(context, alert.key, "silence"))
-            .apply { if (Alerts.ackable(Store.state.value, alert)) addAction(0, "Ack", action(context, alert.key, "work")) }
-            .addAction(0, "Mute 1 h", action(context, alert.key, "mute"))
-            .addAction(0, "Close", action(context, alert.key, "done"))
+            .apply { if (Alerts.ackable(Store.state.value, alert)) addAction(0, context.getString(R.string.ack), action(context, alert.key, "work")) }
+            .addAction(0, context.getString(R.string.action_mute_1h), action(context, alert.key, "mute"))
+            .addAction(0, context.getString(R.string.close), action(context, alert.key, "done"))
             .apply {
                 if (alert.priority == 5) {
                     // As an alarm it passes Do Not Disturb and may take over a locked or dark screen.
@@ -112,8 +112,8 @@ object Notifier {
             .setContentTitle(topic?.shownName ?: "Ntfyre")
             .setContentText(
                 if (Flood.silenced(state.history.filter { it.topicId == topicId }, System.currentTimeMillis()).isNotEmpty())
-                    "${open.size} open • flood protection active"
-                else "${open.size} open",
+                    context.getString(R.string.summary_open_flood, open.size)
+                else context.getString(R.string.summary_open, open.size),
             )
             .setStyle(style)
             .setGroup(topicId)

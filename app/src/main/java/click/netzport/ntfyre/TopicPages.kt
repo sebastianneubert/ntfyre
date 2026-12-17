@@ -107,7 +107,7 @@ fun TopicOverview(
             R.drawable.sym_dns,
             trailing = signInButton(errors[topic.id]) { onSignIn(topic.server) },
         ) { moving = true }
-        Entry(stringResource(R.string.alarm_tone), stringResource(R.string.tone_priority, tones.pick(topic.tone).first), R.drawable.sym_notifications_active) { onOpen(Screen.TONE) }
+        Entry(stringResource(R.string.alarm_tone), stringResource(R.string.tone_priority, stringResource(tones.pick(topic.tone).first)), R.drawable.sym_notifications_active) { onOpen(Screen.TONE) }
         Entry(stringResource(R.string.your_name_in_this_topic), state.userName(topic), R.drawable.sym_front_hand) { naming = true }
     }
     if (moving) Move(topic, state, onDismiss = { moving = false }, onMove = onMove)
@@ -335,7 +335,7 @@ fun Tone(topic: Topic, onChange: (Topic) -> Unit) {
                     members.forEach { index ->
                         val selected = index == topic.tone.mod(tones.size)
                         Entry(
-                            tones[index].first,
+                            stringResource(tones[index].first),
                             leading = { RadioButton(selected = selected, onClick = null) },
                             modifier = Modifier.selectable(selected, role = Role.RadioButton) {
                                 onChange(topic.copy(tone = index))

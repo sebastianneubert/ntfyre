@@ -372,10 +372,10 @@ private fun HealthCard(reasons: List<Reason>, onFix: (Reason) -> Unit) {
     val context = LocalContext.current
     Panel(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(Watch.title(reasons), fontWeight = FontWeight.Bold)
+            Text(Watch.title(context, reasons), fontWeight = FontWeight.Bold)
             reasons.forEach { reason ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(Watch.text(reason), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Muted)
+                    Text(Watch.text(context, reason), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Muted)
                     TextButton(onClick = {
                         val intent = Watch.fix(context, reason.cause)
                         if (intent == null) onFix(reason) else runCatching { context.startActivity(intent) }
