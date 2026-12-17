@@ -65,9 +65,13 @@ header{position:relative}
 #quiet{text-align:center;color:var(--muted);margin-top:110px;font-size:.95rem}
 #quiet b{display:block;font-size:2.8rem;color:var(--text);line-height:1.3}
 #list:has(.alert) #quiet{display:none}
-.alert{border-radius:22px;padding:13px;background:linear-gradient(135deg,#3b4a22,#1c2a55 70%,#123a40);border:1px solid var(--line);flex:none}
-.alert.p5{border-color:var(--flare);background:linear-gradient(135deg,#6b2438,#1c2a55 80%)}
-.alert.work{background:linear-gradient(135deg,#3b1f78,#1c2a55);border-color:var(--work)}
+.alert{--t:255,134,77;--k:.1;border-radius:22px;padding:13px;background:linear-gradient(135deg,rgba(var(--t),var(--k)),rgba(var(--t),calc(var(--k)*.35)) 80%),#161a2c;border:1px solid rgba(var(--t),calc(.25 + var(--k)));flex:none}
+.alert.l1{--k:.08}.alert.l2{--k:.16}.alert.l3{--k:.26}.alert.l4{--k:.38}
+.alert.l5{--k:.5;box-shadow:0 0 22px rgba(var(--t),.35)}
+.alert .tag{display:block;text-align:right;font-size:.68rem;color:#c3c8da;letter-spacing:.02em;margin-bottom:2px}
+.alert .tag i{font-style:normal;letter-spacing:1px;margin-right:4px;color:#fff}
+.alert .tag i s{text-decoration:none;opacity:.3}
+.alert.work{--t:124,58,237;--k:.4}
 .alert.muted{opacity:.55}
 .alert h4{font-size:1rem;line-height:1.3}
 .alert small{display:block;color:#c3c8da;font-size:.72rem}
@@ -101,9 +105,9 @@ section{padding-top:80px;padding-bottom:20px}
 .ladder i{display:block;border-radius:8px 8px 0 0;background:linear-gradient(var(--flare),var(--ember));height:var(--h);margin-bottom:10px;transform-origin:bottom;opacity:var(--o)}
 .ladder b{font-size:1.1rem}
 
-.shots{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:32px}
+.shots{display:grid;grid-template-columns:repeat(5,1fr);gap:24px;margin-top:32px}
 .shots img{width:100%;height:auto;border-radius:26px;border:1px solid var(--line);display:block}
-.shots figcaption{margin-top:10px;color:var(--muted);font-size:.95rem}
+.shots figcaption{margin-top:10px;color:var(--muted);font-size:.85rem}
 
 .two{display:grid;grid-template-columns:1fr 1fr;gap:56px}
 .two>*{min-width:0}
@@ -115,6 +119,7 @@ ol li{padding:6px 0}
 footer{margin-top:90px;border-top:1px solid var(--line);padding-top:28px;padding-bottom:40px;color:var(--muted);font-size:.9rem}
 footer p{max-width:none}
 
+@media (min-width:881px) and (max-width:1100px){.shots{grid-template-columns:repeat(3,1fr)}}
 @media (max-width:880px){
   .hero,.two{grid-template-columns:minmax(0,1fr)}
   nav a:not(.brand):not(.gh){display:none}
@@ -243,9 +248,11 @@ footer p{max-width:none}
   <section class="wrap">
     <h2>The app itself</h2>
     <div class="shots">
-      <figure><img src="screenshots/open.png" alt="List of open alerts" loading="lazy"><figcaption>Open alerts, the urgent ones first</figcaption></figure>
-      <figure><img src="screenshots/stats.png" alt="Statistics with activity and response times" loading="lazy"><figcaption>Activity and response times</figcaption></figure>
-      <figure><img src="screenshots/closed.png" alt="List of closed alerts" loading="lazy"><figcaption>Who closed what, and when</figcaption></figure>
+      <figure><img src="screenshots/open.png" alt="Open alerts, tinted by priority" loading="lazy"><figcaption>Open alerts. The stronger the color, the higher the priority</figcaption></figure>
+      <figure><img src="screenshots/closed.png" alt="List of closed alerts" loading="lazy"><figcaption>Closed alerts, a swipe away</figcaption></figure>
+      <figure><img src="screenshots/stats.png" alt="Statistics with activity by topic and response times" loading="lazy"><figcaption>Activity by topic and response times</figcaption></figure>
+      <figure><img src="screenshots/look.png" alt="Name, color and icon of a topic" loading="lazy"><figcaption>Name, color and icon for every topic</figcaption></figure>
+      <figure><img src="screenshots/quiet.png" alt="All quiet" loading="lazy"><figcaption>Nothing to do: all quiet</figcaption></figure>
     </div>
   </section>
 
@@ -257,6 +264,7 @@ footer p{max-width:none}
         <li>Connects only to the ntfy servers of your topics, your own or ntfy.sh.</li>
         <li>Alerts and settings stay on the phone. Logins are stored encrypted.</li>
         <li>Releases are built in public by GitHub Actions, with checksums.</li>
+        <li>Built on <a href="https://developer.android.com/jetpack/compose">Jetpack Compose</a>, AndroidX and Kotlin, with icons from <a href="https://fonts.google.com/icons">Google Material Symbols</a> (all Apache 2.0). The alarm tones were made for Ntfyre.</li>
         <li><a href="https://github.com/sebastianneubert/ntfyre/issues">Report a bug or ask for a feature</a></li>
         <li><a href="https://github.com/sebastianneubert/ntfyre/blob/main/CHANGELOG.md">See what changed</a></li>
       </ul>
@@ -309,10 +317,13 @@ function show(a, type){
 function el(tag, text, cls){ const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; }
 
 function card(a){
-  const box = el('article', '', 'alert' + (a.p == 5 ? ' p5' : ''));
+  const box = el('article', '', 'alert l' + a.p);
   const meta = el('small', 'your-topic • just now'), actions = el('div', '');
   box.dataset.title = a.title;
-  box.append(el('h4', a.title), meta, el('p', a.msg), actions);
+  const tag = el('span', ' ' + ['Min','Low','Normal','High','Urgent'][a.p - 1] + ' · just now', 'tag');
+  const dots = el('i', ''); dots.append('●'.repeat(a.p)); const rest = document.createElement('s'); rest.textContent = '●'.repeat(5 - a.p); dots.append(rest);
+  tag.prepend(dots);
+  box.append(tag, el('h4', a.title), meta, el('p', a.msg), actions);
   for (const [name, cls] of [['Ack','ack'], ['Mute',''], ['Close','']]){
     const b = el('button', name, cls); b.onclick = () => act(box, name.toLowerCase()); actions.append(b);
   }

@@ -24,6 +24,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- New screenshots in the README and on the website, which also credits the open source parts used
+  (icons, libraries) and says that the sounds were made for Ntfyre.
 - A calmer home screen: a pale green check mark with "All quiet" and how long nothing new came in
   replaces the big number. The statistics shrink to a pale "Notification Stats" line at the bottom.
 - The statistics open at full height, from the line as well as from the icon.
