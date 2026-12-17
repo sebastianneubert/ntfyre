@@ -101,9 +101,9 @@ section{padding-top:80px;padding-bottom:20px}
 .ladder i{display:block;border-radius:8px 8px 0 0;background:linear-gradient(var(--flare),var(--ember));height:var(--h);margin-bottom:10px;transform-origin:bottom;opacity:var(--o)}
 .ladder b{font-size:1.1rem}
 
-.shots{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:32px}
+.shots{display:grid;grid-template-columns:repeat(5,1fr);gap:24px;margin-top:32px}
 .shots img{width:100%;height:auto;border-radius:26px;border:1px solid var(--line);display:block}
-.shots figcaption{margin-top:10px;color:var(--muted);font-size:.95rem}
+.shots figcaption{margin-top:10px;color:var(--muted);font-size:.85rem}
 
 .two{display:grid;grid-template-columns:1fr 1fr;gap:56px}
 .two>*{min-width:0}
@@ -115,6 +115,7 @@ ol li{padding:6px 0}
 footer{margin-top:90px;border-top:1px solid var(--line);padding-top:28px;padding-bottom:40px;color:var(--muted);font-size:.9rem}
 footer p{max-width:none}
 
+@media (min-width:881px) and (max-width:1100px){.shots{grid-template-columns:repeat(3,1fr)}}
 @media (max-width:880px){
   .hero,.two{grid-template-columns:minmax(0,1fr)}
   nav a:not(.brand):not(.gh){display:none}
@@ -243,9 +244,11 @@ footer p{max-width:none}
   <section class="wrap">
     <h2>The app itself</h2>
     <div class="shots">
-      <figure><img src="screenshots/open.png" alt="List of open alerts" loading="lazy"><figcaption>Open alerts, the urgent ones first</figcaption></figure>
-      <figure><img src="screenshots/stats.png" alt="Statistics with activity and response times" loading="lazy"><figcaption>Activity and response times</figcaption></figure>
-      <figure><img src="screenshots/closed.png" alt="List of closed alerts" loading="lazy"><figcaption>Who closed what, and when</figcaption></figure>
+      <figure><img src="screenshots/open.png" alt="Open alerts, tinted by priority" loading="lazy"><figcaption>Open alerts. The stronger the color, the higher the priority</figcaption></figure>
+      <figure><img src="screenshots/closed.png" alt="List of closed alerts" loading="lazy"><figcaption>Closed alerts, a swipe away</figcaption></figure>
+      <figure><img src="screenshots/stats.png" alt="Statistics with activity by topic and response times" loading="lazy"><figcaption>Activity by topic and response times</figcaption></figure>
+      <figure><img src="screenshots/look.png" alt="Name, color and icon of a topic" loading="lazy"><figcaption>Name, color and icon for every topic</figcaption></figure>
+      <figure><img src="screenshots/quiet.png" alt="All quiet" loading="lazy"><figcaption>Nothing to do: all quiet</figcaption></figure>
     </div>
   </section>
 
@@ -257,6 +260,7 @@ footer p{max-width:none}
         <li>Connects only to the ntfy servers of your topics, your own or ntfy.sh.</li>
         <li>Alerts and settings stay on the phone. Logins are stored encrypted.</li>
         <li>Releases are built in public by GitHub Actions, with checksums.</li>
+        <li>Built on <a href="https://developer.android.com/jetpack/compose">Jetpack Compose</a>, AndroidX and Kotlin, with icons from <a href="https://fonts.google.com/icons">Google Material Symbols</a> (all Apache 2.0). The alarm tones were made for Ntfyre.</li>
         <li><a href="https://github.com/sebastianneubert/ntfyre/issues">Report a bug or ask for a feature</a></li>
         <li><a href="https://github.com/sebastianneubert/ntfyre/blob/main/CHANGELOG.md">See what changed</a></li>
       </ul>
