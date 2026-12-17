@@ -24,6 +24,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The state of the app (topics, alerts, history, settings) is kept in a small database, one row each, instead of one long text that was written whole on every change. Only the rows that change are written, and a row that cannot be read no longer takes the rest with it. What earlier versions stored is taken over at the first start.
 - The time of day in the closed list and the labels of the activity chart follow the date format chosen under "General", not only the full dates: the 12-hour clock and the order of day and month included.
 - All texts of the app are in `strings.xml`, with plurals where a number decides the wording, so that the app can be translated. Nothing changes in the English wording.
 - New screenshots in the README and on the website, which also credits the open source parts used
