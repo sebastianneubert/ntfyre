@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- A transfer to a new phone takes nothing of Ntfyre along, as there is no backup either.
+
 ### Fixed
 
 - The closed alert about receiving nothing said "Topic: removed" although no topic had been removed.
