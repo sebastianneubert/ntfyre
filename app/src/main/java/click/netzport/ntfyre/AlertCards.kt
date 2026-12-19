@@ -224,7 +224,7 @@ private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = n
                 )
                 if (working) Box(Modifier.padding(top = 6.dp)) {
                     Chip(R.drawable.sym_build, listOfNotNull(
-                        stringResource(R.string.in_progress),
+                        stringResource(R.string.alert_in_progress),
                         alert.ackBy.takeIf { it.isNotEmpty() },
                         if (alert.ackAt > 0) span(time - alert.ackAt) else null,
                     ).joinToString(" · "), InProgress.copy(alpha = 0.45f))

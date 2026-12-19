@@ -31,7 +31,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -252,6 +251,8 @@ fun App() {
 @Composable
 private fun Sheet(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
     // Opens to the full height at once, not halfway.
+    // Deprecated since Compose 1.13; to be replaced, see #76.
+    @Suppress("DEPRECATION")
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     // The sheet is as high as its content, so a short one stayed half empty: ask for the full height.
@@ -282,10 +283,12 @@ private fun SignIn(server: String, onDismiss: () -> Unit, onSave: (String) -> Un
                     user, { user = it }, singleLine = true, keyboardOptions = plain,
                     label = { Text(stringResource(R.string.user_empty_for_a_token)) },
                 )
+                // Deprecated since Compose 1.13; to be replaced, see #76.
+                @Suppress("DEPRECATION")
                 OutlinedTextField(
                     secret, { secret = it }, singleLine = true,
                     keyboardOptions = plain.copy(keyboardType = KeyboardType.Password),
-                    visualTransformation = PasswordVisualTransformation(),
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                     label = { Text(stringResource(R.string.password_or_access_token)) },
                 )
             }
