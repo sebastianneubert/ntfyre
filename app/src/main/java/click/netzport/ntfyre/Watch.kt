@@ -40,6 +40,15 @@ object Watch {
     @Synchronized
     fun lastSeen(context: Context, topic: String, back: Boolean): Long = lastSeen(context, stream(topic, back), Clock.now())
 
+    /** Whether the server of a stream is only reachable on a Wi-Fi the phone is not on. */
+    fun outOfReach(context: Context, topic: String, back: Boolean): Boolean {
+        val state = Store.state.value
+        val found = state.topics.find { it.id == topic } ?: return false
+        val home = state.homeWifi[if (back) found.ackHost else found.server] ?: return false
+        val onWifi = Wifi.connected(context)
+        return isAway(home, onWifi, if (onWifi) Wifi.name(context) else null)
+    }
+
     /** A stream nobody has heard of yet counts as heard now, so it gets the usual five minutes. */
     private fun lastSeen(context: Context, id: String, now: Long): Long = seen[id]
         ?: prefs(context).getLong(id, 0).takeIf { it > 0 }

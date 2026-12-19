@@ -68,7 +68,9 @@ class ListenService : Service() {
 
     /** Opens the silent connections anew; false if there is none. */
     private fun reconnect(): Boolean {
-        val silent = silentJobs(jobs.keys, { topic, back -> Watch.lastSeen(this, topic, back) }, Clock.now())
+        // A server that is out of reach on purpose is silent for a good reason.
+        val here = jobs.keys.filterNot { Watch.outOfReach(this, it.substringBefore(' '), " ack:" in it) }
+        val silent = silentJobs(here, { topic, back -> Watch.lastSeen(this, topic, back) }, Clock.now())
         if (silent.isEmpty()) return false
         stayAwake()
         silent.forEach(::drop)
@@ -179,7 +181,11 @@ class ListenService : Service() {
                         Pinger.retest(id)
                     }
                     Watch.seen(this@ListenService, id, ack)
-                    Watch.evaluate(this@ListenService)
+                    // The messages that waited come first: judged before them, a sender would look quiet.
+                    launch {
+                        delay(BACKLOG_MILLIS)
+                        Watch.evaluate(this@ListenService)
+                    }
                     BackChannel.flush(this@ListenService)
                     wait = 1_000L
                     while (true) {
@@ -221,6 +227,7 @@ class ListenService : Service() {
     override fun onDestroy() {
         since = 0
         running = null
+        wakeLock?.takeIf { it.isHeld }?.release()
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networks)
         scope.cancel()
         val open = connections.all()
@@ -233,6 +240,7 @@ class ListenService : Service() {
 
     companion object {
         private const val AWAKE_MILLIS = 30_000L
+        private const val BACKLOG_MILLIS = 2_000L
         /** Only touched on the main thread, like the connections of the service. */
         private var running: ListenService? = null
 
