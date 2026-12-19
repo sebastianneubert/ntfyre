@@ -109,7 +109,7 @@ object Siren {
             val before = intent.getIntExtra("android.media.EXTRA_PREV_VOLUME_STREAM_VALUE", now)
             if (stream >= 0 && now != before) {
                 // The press meant "be quiet", not "change the volume": put it back.
-                runCatching { audio.setStreamVolume(stream, before, 0) }
+                quietly { audio.setStreamVolume(stream, before, 0) }
                 muteRinging(context)
             }
         }
