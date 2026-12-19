@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The closed alert about receiving nothing said "Topic: removed" although no topic had been removed.
+
 ## [0.8.0] - 2026-12-19
 
 ### Added
