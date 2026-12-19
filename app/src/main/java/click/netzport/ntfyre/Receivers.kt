@@ -17,9 +17,13 @@ class ActionReceiver : BroadcastReceiver() {
             // Brings the service back if it has died, then looks at how things are.
             val started = runCatching { ListenService.sync(context) }.isSuccess
             if (Store.state.value.active().topics.isEmpty()) return
-            // A service that cannot even start gets no time to connect.
-            if (started) Watch.evaluate(context) else Watch.evaluate(context, listeningSince = 0)
             Watch.schedule(context)
+            // A service that cannot even start gets no time to connect.
+            if (!started) Watch.evaluate(context, listeningSince = 0)
+            else {
+                ListenService.revive()
+                Watch.evaluate(context)
+            }
             return
         }
         val key = intent.data?.schemeSpecificPart ?: return
