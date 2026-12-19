@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A history of what connections and alarms did, to be shared from Maintenance when an alert comes
+  without an obvious reason (#78).
+
 ### Fixed
 
 - A connection that was lost while the phone slept could stay down until the screen came on, and

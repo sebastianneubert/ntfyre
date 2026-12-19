@@ -22,6 +22,16 @@ object Watch {
 
     val health = MutableStateFlow(Health())
     private val seen = HashMap<String, Long>()
+    /** What was last written to the history, so that only changes are. */
+    private var noted = emptyList<String>()
+
+    private fun note(context: Context, health: Health) {
+        val now = health.reasons.filter { it.cause.level >= Level.SILENT }.map { "${it.cause} ${it.topics.joinToString()}".trim() } +
+            health.away.map { "out of reach $it" }
+        if (now == noted) return
+        noted = now
+        History.add(context, "state: ${now.joinToString("; ").ifEmpty { "receiving" }}")
+    }
 
     private fun prefs(context: Context) = context.getSharedPreferences("health", Context.MODE_PRIVATE)
 
@@ -84,6 +94,7 @@ object Watch {
         // Without topics there is nothing that could get lost.
         val result = if (topics.isEmpty()) Health() else Health.assess(streams, device(context).copy(wifiName = wifiName), now, listeningSince)
         health.value = result
+        note(context, result)
         notify(context, result)
         follow(context, result, streams, now)
         return result
@@ -234,6 +245,7 @@ object Watch {
         }.apply()
 
         next.raise?.let { priority ->
+            History.add(context, "not receiving: alert with priority $priority")
             val blind = health.reasons.filter { it.cause.level == Level.BLIND }
             val names = blind.flatMap { it.topics }.distinct()
                 .joinToString { id -> Store.state.value.topics.find { it.id == id }?.shownName ?: id }
@@ -253,7 +265,10 @@ object Watch {
         next.wakeAt?.let { setAlarm(context, "escalate", it) }
         if (next.settle) {
             if (outage == null) context.getSystemService(AlarmManager::class.java).cancel(alarm(context, "escalate"))
-            if (alert != null && alert.status != Status.DONE) Alerts.done(context, alert.key, by = "Ntfyre")
+            if (alert != null && alert.status != Status.DONE) {
+                History.add(context, if (outage == null) "receiving again: alert closed" else "something else failed: alert closed")
+                Alerts.done(context, alert.key, by = "Ntfyre")
+            }
         }
     }
 
