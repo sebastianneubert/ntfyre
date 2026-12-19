@@ -2,7 +2,7 @@ package click.netzport.ntfyre
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import java.io.File
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
@@ -51,7 +51,7 @@ object History {
      */
     fun report(context: Context) {
         val lines = all(context).map { redacted(it, Store.state.value.topics) }
-        quietly { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(issueUrl(lines)))) }
+        quietly { context.startActivity(Intent(Intent.ACTION_VIEW, issueUrl(lines).toUri())) }
     }
 
     /** Opens the share sheet with everything that is kept. */
