@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- A history of what connections and alarms did, to be shared from Maintenance when an alert comes
+- Logs of what connections and alarms did, to be shared from Maintenance when an alert comes
   without an obvious reason, or to be put into a GitHub issue with servers and topics renamed (#78).
 
 ### Fixed
