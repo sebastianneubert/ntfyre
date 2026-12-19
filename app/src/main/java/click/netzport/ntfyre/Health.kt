@@ -279,7 +279,7 @@ data class BeatDue(val kind: Kind, val amount: Long) {
 }
 
 /** Where a sender stands: on time, late, or gone long enough for the alert. */
-enum class Beat(@androidx.annotation.StringRes val label: Int) {
+enum class Beat(@param:androidx.annotation.StringRes val label: Int) {
     WAITING(R.string.beat_waiting), ON_TIME(R.string.beat_on_time), OVERDUE(R.string.beat_overdue), MISSED_TWICE(R.string.beat_missed_twice), MISSING(R.string.beat_missing),
 }
 
