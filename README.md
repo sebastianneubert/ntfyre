@@ -49,6 +49,12 @@ response channel, heartbeat, what Android has to allow, and a test that shows wh
 Every step can be passed over, and it is under "Settings", "Setup assistant" later. On ntfy.sh anybody who
 knows the name of a topic can read along, so keep the suggested one or pick one nobody will guess.
 
+## A new phone
+
+Nothing of Ntfyre is backed up, and a transfer from the old phone leaves it out. On `ntfy.sh` the name of a
+topic is all it takes to read along, so it should not end up anywhere else. Set the app up again: Android
+wants its permissions and battery settings for it anyway, and an alarm is worth trying on a new phone.
+
 ## Sending something
 
     curl -H "Title: Disk almost full" -H "Priority: 4" -d "/data at 92 %" ntfy.sh/your-topic

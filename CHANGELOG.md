@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- A transfer to a new phone takes nothing of Ntfyre along, as there is no backup either.
 - The APK no longer carries the list of its libraries that only Google could read.
 
 ### Fixed
