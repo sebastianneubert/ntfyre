@@ -7,7 +7,7 @@ activityCompose = "1.12.0"
 coreKtx = "1.17.0"
 lifecycle = "2.11.1"
 junit = "4.13.2"
-orgJson = "20250107"
+orgJson = "20261213"
 testRunner = "1.7.0"
 testExt = "1.3.0"
 
