@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- A setup assistant for the first start (also in the settings): server with a check, topics, response channel, heartbeat, what Android has to allow, and a test that shows whether the alert arrived, the response channel answered and a heartbeat was seen. The page of a topic has the same test.
+- A setup assistant for the first start (also in the settings): server with a check, topics with their name, color and icon, your name, response channel, heartbeat, what Android has to allow, and a test that shows whether the alert arrived, the response channel answered and a heartbeat was seen. The page of a topic has the same test.
 
 ### Changed
 

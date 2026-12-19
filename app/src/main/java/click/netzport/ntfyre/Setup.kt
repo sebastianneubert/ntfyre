@@ -86,7 +86,10 @@ fun SetupAssistant(state: State, onSignIn: (String) -> Unit, onClose: () -> Unit
                     when (step) {
                         Step.SERVER -> ServerStep(state, onSignIn)
                         Step.TOPICS -> TopicsStep(state, onSignIn)
-                        Step.BACK_CHANNEL -> EachTopic(state) { BackChannelSetting(it) { next -> save(context, next) } }
+                        Step.BACK_CHANNEL -> {
+                            YourName(state)
+                            EachTopic(state) { BackChannelSetting(it) { next -> save(context, next) } }
+                        }
                         Step.HEARTBEAT -> EachTopic(state) { HeartbeatSetting(it) { next -> save(context, next) } }
                         Step.PHONE -> PhoneStep(state)
                         Step.TEST -> EachTopic(state) { TopicTest(it) }
@@ -101,6 +104,21 @@ fun SetupAssistant(state: State, onSignIn: (String) -> Unit, onClose: () -> Unit
             }
         }
     }
+}
+
+/** The name others see with an acknowledgement; the same field as under "General". */
+@Composable
+private fun YourName(state: State) {
+    val context = LocalContext.current
+    OutlinedTextField(
+        value = state.name,
+        onValueChange = { name -> Store.update(context) { it.copy(name = name.take(40)) } },
+        label = { Text(stringResource(R.string.your_name_in_all_topics)) },
+        placeholder = { Text(state.copy(name = "").userName()) },
+        supportingText = { Text(stringResource(R.string.shown_to_others_when_you_acknowledge_a)) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
@@ -179,15 +197,29 @@ private fun TopicsStep(state: State, onSignIn: (String) -> Unit) {
     var failed by remember { mutableStateOf<Triple<String, String, Int?>?>(null) }
     val parsed = parseTopic(input, state.defaultServer)
     val taken = parsed != null && (state.topics.any { it.id == topicId(parsed.first, parsed.second) } || state.isBackChannel(parsed.first, parsed.second))
+    // Which topic has its name, color and icon open; a new one opens its own if it is the first.
+    var looking by rememberSaveable { mutableStateOf(state.topics.firstOrNull()?.id.orEmpty()) }
     fun add(server: String, name: String) {
         Store.update(context) {
             it.copy(topics = it.topics + Topic(server, name, DEFAULT_COLOR, DEFAULT_ICON, Clock.now() / 1000, tone = DEFAULT_TONE))
         }
         ListenService.sync(context)
+        if (state.topics.isEmpty()) looking = topicId(server, name)
         failed = null
         input = suggestedTopicName()
     }
-    state.topics.forEach { Text("✓ ${hostOf(it.server)}/${it.name}") }
+    state.topics.forEach { topic ->
+        key(topic.id) {
+            val open = looking == topic.id
+            Group {
+                Entry(
+                    topic.shownName, "${hostOf(topic.server)}/${topic.name}", leading = { Badge(topic) },
+                    note = if (open) null else R.drawable.sym_tune to stringResource(R.string.screen_look),
+                ) { looking = if (open) "" else topic.id }
+            }
+            if (open) Look(topic) { save(context, it) }
+        }
+    }
     OutlinedTextField(
         value = input,
         onValueChange = { input = it; failed = null },
