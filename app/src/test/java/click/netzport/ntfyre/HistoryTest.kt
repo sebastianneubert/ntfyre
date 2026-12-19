@@ -41,6 +41,21 @@ class HistoryTest {
     }
 
     @Test
+    fun `names that only an error message knows go as well`() {
+        assertEquals("closed: server1/<topic>", redacted("closed: https://ntfy.example.org/gone", topics))
+        assertEquals(
+            "javax.net.ssl.SSLPeerUnverifiedException: Hostname <host> not verified: [<host>]",
+            redacted("javax.net.ssl.SSLPeerUnverifiedException: Hostname old.example.com not verified: [nas.home.lan]", topics),
+        )
+        assertEquals("Ntfyre 0.7.0 on ntfy.sh", redacted("Ntfyre 0.7.0 on ntfy.sh", topics))
+    }
+
+    @Test
+    fun `a very long entry is cut`() {
+        assertEquals(300, appended(emptyList(), "x".repeat(1000), max = 2).single().length)
+    }
+
+    @Test
     fun `a long history loses its oldest entries in the link`() {
         val url = issueUrl(listOf("Ntfyre 1.0") + List(500) { "entry-$it" }, max = 2000)
         assertTrue(url.length <= 2000)

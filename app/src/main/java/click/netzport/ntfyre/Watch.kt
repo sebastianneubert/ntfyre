@@ -28,7 +28,8 @@ object Watch {
     private fun note(context: Context, health: Health) {
         val now = health.reasons.filter { it.cause.level >= Level.SILENT }.map { "${it.cause} ${it.topics.joinToString()}".trim() } +
             health.away.map { "out of reach $it" }
-        if (now == noted) return
+        // While a connection is being opened, what was wrong is not judged, which is no recovery.
+        if (health.pending || now == noted) return
         noted = now
         History.add(context, "state: ${now.joinToString("; ").ifEmpty { "receiving" }}")
     }

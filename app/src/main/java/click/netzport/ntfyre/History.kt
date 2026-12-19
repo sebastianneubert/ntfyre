@@ -63,7 +63,10 @@ object History {
 }
 
 /** [lines] with [line] at the end, without the oldest ones beyond [max]. An entry is one line. */
-fun appended(lines: List<String>, line: String, max: Int) = (lines + line.replace('\n', ' ')).takeLast(max)
+fun appended(lines: List<String>, line: String, max: Int) = (lines + line.replace('\n', ' ').take(MAX_LINE)).takeLast(max)
+
+/** An error can bring a whole certificate with it; its start says enough. */
+private const val MAX_LINE = 300
 
 /**
  * [line] without what tells where to reach the user: a topic name on the public server is all it
@@ -81,12 +84,15 @@ fun redacted(line: String, topics: List<Topic>): String {
         text = text.replace(Regex("/${Regex.escape(name)}(?![-_A-Za-z0-9])"), "/topic${i + 1}")
     }
     return text
+        .replace(Regex("""(?<!\w)(server\d+)/(?!topic\d)[-_A-Za-z0-9]+"""), "$1/<topic>")
         // What is left belongs to topics that have been removed since.
         .replace(Regex("""https://ntfy\.sh/(?!topic\d)[-_A-Za-z0-9]+"""), "https://ntfy.sh/<topic>")
         .replace(Regex("""https?://(?!ntfy\.sh)[^\s"]+"""), "<url>")
         .replace(Regex("""host "(?!server\d)[^"]+\""""), "host \"<host>\"")
         .replace(Regex("""\b\d{1,3}(\.\d{1,3}){3}\b"""), "<address>")
         .replace(Regex("""(?<![\w:])([0-9a-fA-F]{0,4}:){3,}[0-9a-fA-F]{0,4}"""), "<address>")
+        // Any other name of a host, as a certificate lists them; class names of errors stay.
+        .replace(Regex("""(?<![\w.-])(?!(java|javax|android|kotlin)\.)(?!ntfy\.sh\b)(?:[\w-]+\.)+[A-Za-z]{2,}\b"""), "<host>")
 }
 
 /** A link to a new issue holding the newest of [lines] that fit: GitHub refuses longer ones. */
