@@ -247,7 +247,7 @@ fun HomeWifiSetting(server: String) {
     }
     val location = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         asked++
-        if (it[Manifest.permission.ACCESS_FINE_LOCATION] == true) save(Wifi.name(context).orEmpty())
+        if (it[Manifest.permission.ACCESS_FINE_LOCATION] == true) save(Wifi.name(context, fresh = true).orEmpty())
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -256,7 +256,7 @@ fun HomeWifiSetting(server: String) {
             Switch(checked = home != null, onCheckedChange = { on ->
                 when {
                     !on -> save(null)
-                    Wifi.granted(context, Manifest.permission.ACCESS_FINE_LOCATION) -> save(Wifi.name(context).orEmpty())
+                    Wifi.granted(context, Manifest.permission.ACCESS_FINE_LOCATION) -> save(Wifi.name(context, fresh = true).orEmpty())
                     else -> location.launch(
                         arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
                     )

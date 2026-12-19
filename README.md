@@ -104,6 +104,8 @@ first, the siren after fifty. Acknowledge or mute it to make it wait.
 For a server of your own that only exists in your home network (not ntfy.sh), switch on "Only reachable at home" under "Home Wi-Fi" in the topic.
 Away from that Wi-Fi the app stays calm. Android hands out Wi-Fi names only with the location
 permission, set to "all the time".
+The app uses it for nothing but that name, which it reads once when the phone joins a Wi-Fi (or
+every ten minutes while it cannot be read). Without "Only reachable at home" it reads nothing.
 
 This is young. I use it myself, but it has not been through months of reboots, bad networks and
 long nights yet. Do not make it the only way you learn that something is on fire.
