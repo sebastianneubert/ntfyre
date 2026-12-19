@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The APK no longer carries the list of its libraries that only Google could read.
+
 ### Fixed
 
 - The closed alert about receiving nothing said "Topic: removed" although no topic had been removed.

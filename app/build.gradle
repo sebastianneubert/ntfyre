@@ -34,6 +34,11 @@ android {
         versionName appVersion
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
+    // The list of dependencies that AGP puts into the APK is encrypted for Google alone; F-Droid rejects it.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
     signingConfigs {
         if (keystore && keystorePassword) {
             release {
