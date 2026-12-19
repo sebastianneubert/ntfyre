@@ -181,7 +181,7 @@ class ListenService : Service() {
         val state = Store.state.value
         val header = state.logins[server] ?: return
         if (!header.startsWith("Bearer ") || server in state.accounts) return
-        runCatching {
+        quietly {
             val connection = Http.open(URL("$server/v1/account"), header, setup = {
                 it.connectTimeout = 10_000
                 it.readTimeout = 10_000

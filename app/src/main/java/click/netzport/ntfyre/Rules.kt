@@ -255,7 +255,7 @@ fun State.received(topicId: String, message: Message, now: Long): Received {
         time = time,
         count = (old?.count ?: 0) + 1,
         status = status,
-        mutedUntil = if (muted) old!!.mutedUntil else 0,
+        mutedUntil = if (muted) old.mutedUntil else 0,
         lastId = id,
         rangAt = if (status == Status.OPEN && !silent) now else lastRang,
         reopened = reopened || old?.reopened == true,
