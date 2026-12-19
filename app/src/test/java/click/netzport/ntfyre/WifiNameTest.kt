@@ -25,16 +25,34 @@ class WifiNameTest {
         assertEquals(2, reads)
     }
 
-    @Test fun aNameThatCouldNotBeReadIsTriedAgainLaterNotEveryTime() {
+    @Test fun aNameThatIsNotThereYetIsTriedAgainSoon() {
         answer = null
         name(1)
-        now += 9 * minute
-        name(1)
-        assertEquals(1, reads)
-        answer = "home"
-        now += minute
-        assertEquals("home", name(1))
+        answer = "cafe"
+        now += 5_000
+        assertEquals(null, name(1))
+        now += 5_000
+        assertEquals("cafe", name(1))
         assertEquals(2, reads)
+    }
+
+    @Test fun aNameThatStaysUnreadableIsOnlyTriedEveryTenMinutes() {
+        answer = null
+        // Asked every second for an hour: often at first, then six times more.
+        repeat(3600) { name(1); now += 1_000 }
+        assertEquals(12 + 5, reads)
+    }
+
+    @Test fun aNewConnectionStartsTheQuickTriesAnew() {
+        answer = null
+        name(1)
+        now += 60 * minute
+        name(1)
+        name(2)
+        val before = reads
+        now += 10_000
+        name(2)
+        assertEquals(before + 1, reads)
     }
 
     @Test fun theButtonForTheCurrentNetworkReadsAnew() {

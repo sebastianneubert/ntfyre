@@ -80,7 +80,7 @@ class ListenService : Service() {
         Store.load(this)
         Notifier.createChannels(this)
         foreground()
-        Alerts.wake(this)
+        Alerts.wake(this, onStart = true)
         follow()
         Watch.schedule(this)
         Watch.evaluate(this)

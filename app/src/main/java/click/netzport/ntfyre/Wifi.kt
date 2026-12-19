@@ -29,7 +29,8 @@ object Wifi {
     /**
      * Null without the permission, or with location switched off. Android counts every reading of the
      * name as a location access, so it is read once per Wi-Fi connection and remembered: a connection
-     * to another network is another [android.net.Network]. [fresh] reads it anyway, for the button
+     * to another network is another [android.net.Network], and so is a change of what the app may
+     * read. [fresh] reads it anyway, for the button
      * with which the user takes the current network as home.
      */
     @Suppress("DEPRECATION")
@@ -38,7 +39,7 @@ object Wifi {
         val networks = connectivity.allNetworks.filter {
             connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
         }.map { it.networkHandle }.toSet()
-        return cache.get(networks, Clock.now(), fresh) {
+        return cache.get(networks to allowedAlways(context), Clock.now(), fresh) {
             context.getSystemService(WifiManager::class.java).connectionInfo?.ssid
                 ?.removeSurrounding("\"")
                 ?.takeIf { it.isNotEmpty() && it != WifiManager.UNKNOWN_SSID }
@@ -46,22 +47,30 @@ object Wifi {
     }
 }
 
-/** How long a name that could not be read is believed, before it is tried again. */
+/**
+ * A name that cannot be read counts as "at home", which is loud when away, so it is soon tried again:
+ * after [SETTLING_RETRY_MILLIS] while the connection is new, as the name may not be there yet, and
+ * only every [UNREADABLE_NAME_MILLIS] later, when something else keeps it from the app.
+ */
+const val SETTLING_MILLIS = 2 * 60_000L
+const val SETTLING_RETRY_MILLIS = 10_000L
 const val UNREADABLE_NAME_MILLIS = 10 * 60_000L
 
-/** The name of the Wi-Fi, as long as the connections stay the same ones. */
+/** The name of the Wi-Fi, as long as the [connection] stays the same. */
 class NameCache {
-    private var networks: Set<Long> = emptySet()
+    private var connection: Any? = null
     private var name: String? = null
+    private var since = 0L
     private var readAt = 0L
 
     @Synchronized
-    fun get(connected: Set<Long>, now: Long, fresh: Boolean, read: () -> String?): String? {
-        // Without a permission or with location off there is no name; that may change while connected.
-        val outdated = name == null && now - readAt >= UNREADABLE_NAME_MILLIS
-        if (fresh || connected != networks || outdated) {
+    fun get(connection: Any, now: Long, fresh: Boolean, read: () -> String?): String? {
+        val changed = connection != this.connection
+        if (changed) since = now
+        val wait = if (now - since < SETTLING_MILLIS) SETTLING_RETRY_MILLIS else UNREADABLE_NAME_MILLIS
+        if (fresh || changed || (name == null && now - readAt >= wait)) {
             name = read()
-            networks = connected
+            this.connection = connection
             readAt = now
         }
         return name
