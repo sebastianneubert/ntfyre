@@ -349,7 +349,8 @@ internal fun ClosedRow(alert: Alert, topic: Topic?, focused: Boolean = false) {
         }
         if (expanded) Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (alert.message.isNotEmpty()) Text(remember(alert.message, alert.markdown) { if (alert.markdown) markdown(alert.message) else AnnotatedString(alert.message) }, color = Muted)
-            Detail(stringResource(R.string.topic), topic?.shownName ?: stringResource(R.string.removed))
+            // The app's own alert belongs to no topic, unless it is about a single one.
+            if (topic != null || alert.topicId != OWN_TOPIC) Detail(stringResource(R.string.topic), topic?.shownName ?: stringResource(R.string.removed))
             Detail(stringResource(R.string.alerted), moment(alert.openedAt))
             // Alerts closed before this was recorded have no closing time.
             Detail(stringResource(R.string.open_for), if (alert.closedAt > 0) span(alert.closedAt - alert.openedAt) else stringResource(R.string.not_recorded))
