@@ -1,0 +1,19 @@
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    labels: [dependencies]
+    # The Gradle wrapper is in no group, so it gets a pull request of its own.
+    groups:
+      androidx:
+        patterns: ["androidx.*"]
+      toolchain:
+        patterns: ["com.android.*", "org.jetbrains.kotlin*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    labels: [dependencies]
