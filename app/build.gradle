@@ -23,7 +23,9 @@ def strict = findProperty("warningsAsErrors") != null
 
 android {
     namespace = "click.netzport.ntfyre"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
     defaultConfig {
         applicationId "click.netzport.ntfyre"
         minSdk 31
