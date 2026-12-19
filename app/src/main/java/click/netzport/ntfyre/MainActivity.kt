@@ -1,14 +1,9 @@
 package click.netzport.ntfyre
 
 import android.content.res.Resources
-import android.Manifest
-import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Color
-import android.net.Uri
 import android.os.Bundle
-import android.os.PowerManager
-import android.provider.Settings
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -16,14 +11,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : ComponentActivity() {
-    private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        askForBattery()
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // The app is always dark, so the system bar icons must always be light.
@@ -35,7 +25,7 @@ class MainActivity : ComponentActivity() {
         // A restored activity has seen its intent; only a fresh launch is a tap on a notification.
         if (savedInstanceState == null) take(intent)
         setContent { App() }
-        if (savedInstanceState == null) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        // No permission is asked for at the start: the setup assistant does, and the health card says what is missing.
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -60,16 +50,6 @@ class MainActivity : ComponentActivity() {
 
         /** The alert a tapped notification asks to see; the list shows it and clears this again. */
         val focus = MutableStateFlow<String?>(null)
-    }
-
-    @SuppressLint("BatteryLife")
-    private fun askForBattery() {
-        if (getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) return
-        // Ask once; whoever declined has the health check to remind them.
-        val asked = getSharedPreferences("health", MODE_PRIVATE)
-        if (asked.getBoolean("askedBattery", false)) return
-        asked.edit().putBoolean("askedBattery", true).apply()
-        startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
     }
 }
 

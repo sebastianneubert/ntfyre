@@ -6,8 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A setup assistant for the first start (also in the settings): server with a check, topics with their name, color and icon, your name, response channel, heartbeat, what Android has to allow, and a test that shows whether the alert arrived, the response channel answered and a heartbeat was seen. The page of a topic has the same test.
+
 ### Changed
 
+- The app no longer asks for permissions on its own when it starts. The setup assistant asks, with the reason next to each question, and the card above the alerts shows what is missing.
 - With "Only reachable at home", the name of the Wi-Fi is read once per connection and not every half minute. Android counts each reading as a location access.
 
 ### Fixed
