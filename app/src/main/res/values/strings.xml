@@ -207,7 +207,7 @@
     <string name="heartbeat_last">Last %1$s · %2$s</string>
     <string name="heartbeat_none_received">None received yet</string>
     <string name="heartbeat_rate_help">Expected heartbeat rate. The sender of this topic is expected to send a message with the tag \"heartbeat\" and priority 1 every %1$s. If the heartbeat is missing twice, the app waits 2 more minutes and then shows an alert. Any other message on the topic counts as a heartbeat too.</string>
-    <string name="in_progress">In progress</string>
+    <string name="alert_in_progress">In progress</string>
     <string name="invalid_topic">Not a valid server or topic.</string>
     <string name="invite_name_on">%1$s on %2$s</string>
     <string name="invite_offer">Somebody writing to %1$s offers to share who takes its alerts.</string>
