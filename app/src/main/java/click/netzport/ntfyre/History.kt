@@ -38,26 +38,34 @@ object History {
 
     private fun read(file: File) = if (file.exists()) file.readLines() else emptyList()
 
-    /** The version of the app and everything that is kept. */
-    private fun all(context: Context): List<String> {
+    /**
+     * Hands the version of the app and everything that is kept to [use], on the main thread. Reading
+     * waits its turn behind what is still to be written, so nobody waits for it on the screen.
+     */
+    private fun collect(context: Context, use: (List<String>) -> Unit) {
+        val file = file(context.applicationContext)
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        // Behind what is still waiting to be written.
-        return listOf("Ntfyre $version") + writer.submit<List<String>> { read(file(context)) }.get()
+        writer.execute {
+            quietly {
+                val lines = listOf("Ntfyre $version") + read(file)
+                context.mainExecutor.execute { quietly { use(lines) } }
+            }
+        }
     }
 
     /**
      * Opens a new issue with the history in the browser. The repository is public, so servers and
      * topics get other names, and nothing is sent before the user does so there.
      */
-    fun report(context: Context) {
-        val lines = all(context).map { redacted(it, Store.state.value.topics) }
-        quietly { context.startActivity(Intent(Intent.ACTION_VIEW, issueUrl(lines).toUri())) }
+    fun report(context: Context) = collect(context) { lines ->
+        val url = issueUrl(lines.map { redacted(it, Store.state.value.topics) })
+        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
     }
 
     /** Opens the share sheet with everything that is kept. */
-    fun share(context: Context) {
+    fun share(context: Context) = collect(context) { lines ->
         val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-            .putExtra(Intent.EXTRA_TEXT, all(context).joinToString("\n"))
+            .putExtra(Intent.EXTRA_TEXT, lines.joinToString("\n"))
         context.startActivity(Intent.createChooser(send, null))
     }
 }
