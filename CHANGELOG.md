@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- With "Only reachable at home", the name of the Wi-Fi is read once per connection and not every half minute. Android counts each reading as a location access.
+
 ## [0.6.0] - 2026-12-17
 
 ### Added
