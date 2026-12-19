@@ -115,7 +115,7 @@ What changed is in the [changelog](CHANGELOG.md).
 
 ## Building it
 
-JDK 17 and the Android SDK (platform 36):
+JDK 17 and the Android SDK (platform 37):
 
     export JAVA_HOME=$(/usr/libexec/java_home -v 17)   # macOS
     ./gradlew :app:assembleDebug
