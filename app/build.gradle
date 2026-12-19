@@ -68,8 +68,9 @@ android {
         warningsAsErrors = strict
         // What was there when the check began; anything new fails.
         baseline = file("lint-baseline.xml")
-        // These turn red when somebody else publishes a release, not when this code changes.
-        disable "AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable"
+        // These turn red when somebody else publishes a release or the machine has a newer SDK,
+        // not when this code changes.
+        disable "AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable", "OldTargetApi"
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
