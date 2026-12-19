@@ -269,6 +269,15 @@
     <string name="remove_text">Its alerts no longer arrive on this phone.</string>
     <string name="remove_title">Remove %1$s?</string>
     <string name="removed">removed</string>
+    <string name="share_logs">Share logs</string>
+    <string name="share_logs_help">What connections and alarms did. Names your servers and topics.</string>
+    <string name="report_logs">Report an issue on GitHub</string>
+    <string name="report_logs_help">A public issue with the logs, servers and topics renamed. You send it.</string>
+    <string name="clear_logs">Clear logs</string>
+    <string name="clear_logs_help">Deletes everything logged so far</string>
+    <string name="clear_logs_title">Clear logs?</string>
+    <string name="clear_logs_text">The logs of connections and alarms are deleted. Alerts and topics stay.</string>
+    <string name="clear_logs_action">Clear</string>
     <string name="reset_action">Reset</string>
     <string name="reset_text">History and response times start again. Alerts and topics stay.</string>
     <string name="reset_title">Reset stats?</string>

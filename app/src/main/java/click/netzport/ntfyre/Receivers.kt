@@ -13,6 +13,7 @@ class ActionReceiver : BroadcastReceiver() {
             return
         }
         if (intent.action == "health" || intent.action == "escalate") {
+            History.add(context, "alarm ${intent.action}")
             Notifier.createChannels(context)
             // Brings the service back if it has died, then looks at how things are.
             val started = runCatching { ListenService.sync(context) }.isSuccess
@@ -39,6 +40,7 @@ class ActionReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         Store.load(context)
+        History.add(context, "after ${intent.action?.substringAfterLast('.')}")
         Watch.repost(context)
         Notifier.restore(context)
         ListenService.sync(context)

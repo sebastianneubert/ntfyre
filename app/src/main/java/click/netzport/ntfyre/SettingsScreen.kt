@@ -391,6 +391,7 @@ private fun Maintenance(state: State) {
     var reset by rememberSaveable { mutableStateOf(false) }
     var clean by rememberSaveable { mutableStateOf(false) }
     var testing by rememberSaveable { mutableStateOf(false) }
+    var forget by rememberSaveable { mutableStateOf(false) }
     val listening = state.active()
     val closed = listening.alerts.count { it.status == Status.DONE }
     Group {
@@ -413,6 +414,18 @@ private fun Maintenance(state: State) {
             onClick = if (none) null else ({ testing = true }),
         )
     }
+    Group {
+        Entry(stringResource(R.string.share_logs), stringResource(R.string.share_logs_help), R.drawable.sym_terminal) { History.share(context) }
+        Entry(stringResource(R.string.report_logs), stringResource(R.string.report_logs_help), R.drawable.sym_bug_report) { History.report(context) }
+        Entry(stringResource(R.string.clear_logs), stringResource(R.string.clear_logs_help), R.drawable.sym_close) { forget = true }
+    }
+    if (forget) Confirm(
+        stringResource(R.string.clear_logs_title),
+        stringResource(R.string.clear_logs_text),
+        action = stringResource(R.string.clear_logs_action),
+        onDismiss = { forget = false },
+        onConfirm = { History.clear(context) },
+    )
     if (testing) SendTest(listening.topics) { testing = false }
     if (reset) Confirm(
         stringResource(R.string.reset_title),

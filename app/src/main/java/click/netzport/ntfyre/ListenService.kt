@@ -44,6 +44,7 @@ class ListenService : Service() {
             network = available
             if (before == null || before == available) return
             stayAwake()
+            History.add(this@ListenService, "network changed, Wi-Fi: ${if (Wifi.connected(this@ListenService)) "yes" else "no"}")
             // The new network gets the same time to connect as a fresh start.
             since = Clock.now()
             jobs.keys.toList().forEach(::drop)
@@ -66,6 +67,8 @@ class ListenService : Service() {
         lock.acquire(AWAKE_MILLIS)
     }
 
+    private fun label(id: String, ack: Boolean) = if (ack) "$id (response channel)" else id
+
     /** Opens the silent connections anew and looks again when they have had their time. */
     private fun reconnect() {
         // A server that is out of reach on purpose is silent for a good reason.
@@ -78,6 +81,7 @@ class ListenService : Service() {
         stayAwake()
         silent.forEach {
             reconnecting[it.substringBefore(' ') to (" ack:" in it)] = now + RECONNECT_GRACE_MILLIS
+            History.add(this, "silent, opening anew: ${label(it.substringBefore(' '), " ack:" in it)}")
             drop(it)
         }
         follow()
@@ -87,6 +91,7 @@ class ListenService : Service() {
     override fun onCreate() {
         super.onCreate()
         running = this
+        History.add(this, "service started")
         since = Clock.now()
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(networks, Handler(mainLooper))
         scope.launch {
@@ -153,6 +158,8 @@ class ListenService : Service() {
     /** Follows the alerts of a topic, or with [ack] its back channel. */
     private suspend fun CoroutineScope.listen(job: String, id: String, ack: Boolean) {
         var wait = 1_000L
+        // A server out of reach fails every minute: written down once, until something changes.
+        var failure: String? = null
         while (true) {
             ensureActive()
             val topic = Store.state.value.topics.find { it.id == id } ?: return
@@ -186,6 +193,8 @@ class ListenService : Service() {
                         backConnected.update { it + id }
                         Pinger.retest(id)
                     }
+                    History.add(this@ListenService, "connected: ${label(id, ack)}")
+                    failure = null
                     Watch.seen(this@ListenService, id, ack)
                     // The messages that waited come first: judged before them, a sender would look quiet.
                     launch {
@@ -205,9 +214,15 @@ class ListenService : Service() {
                             else Alerts.receive(this@ListenService, topic, JSONObject(line))
                         }
                     }
+                    ensureActive()
+                    History.add(this@ListenService, "closed by the server: ${label(id, ack)}")
                 }
             } catch (e: Exception) {
                 android.util.Log.w("Ntfyre", "connection to $job failed: ${e.message}")
+                // A dropped connection fails too, which is no news.
+                ensureActive()
+                if (e.toString() != failure) History.add(this@ListenService, "failed: ${label(id, ack)}: $e")
+                failure = e.toString()
             }
             ensureActive()
             if (ack) backConnected.update { it - id } else connected.update { it - id }
@@ -233,6 +248,7 @@ class ListenService : Service() {
     override fun onDestroy() {
         since = 0
         running = null
+        History.add(this, "service stopped")
         reconnecting.clear()
         wakeLock?.takeIf { it.isHeld }?.release()
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networks)
