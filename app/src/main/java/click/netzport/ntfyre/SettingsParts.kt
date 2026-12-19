@@ -38,6 +38,8 @@ fun Entry(
     note: Pair<Int, String>? = null,
     onClick: (() -> Unit)? = null,
 ) {
+    // Deprecated since Compose 1.13; to be replaced, see #76.
+    @Suppress("DEPRECATION")
     ListItem(
         headlineContent = { Text(title, color = titleColor) },
         supportingContent = supporting?.let {
