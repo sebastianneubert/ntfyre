@@ -3,11 +3,6 @@ package click.netzport.ntfyre
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.Handler
-import android.os.Looper
-
-/** Within the ten seconds a broadcast may take. */
-private const val RECONNECT_MILLIS = 8_000L
 
 class ActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -25,14 +20,9 @@ class ActionReceiver : BroadcastReceiver() {
             Watch.schedule(context)
             // A service that cannot even start gets no time to connect.
             if (!started) Watch.evaluate(context, listeningSince = 0)
-            else if (!ListenService.revive()) Watch.evaluate(context)
             else {
-                // The new connections get a moment before they are judged.
-                val pending = goAsync()
-                Handler(Looper.getMainLooper()).postDelayed({
-                    Watch.evaluate(context.applicationContext)
-                    pending.finish()
-                }, RECONNECT_MILLIS)
+                ListenService.revive()
+                Watch.evaluate(context)
             }
             return
         }

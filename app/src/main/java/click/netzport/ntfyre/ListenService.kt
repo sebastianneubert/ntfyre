@@ -66,16 +66,22 @@ class ListenService : Service() {
         lock.acquire(AWAKE_MILLIS)
     }
 
-    /** Opens the silent connections anew; false if there is none. */
-    private fun reconnect(): Boolean {
+    /** Opens the silent connections anew and looks again when they have had their time. */
+    private fun reconnect() {
         // A server that is out of reach on purpose is silent for a good reason.
         val here = jobs.keys.filterNot { Watch.outOfReach(this, it.substringBefore(' '), " ack:" in it) }
-        val silent = silentJobs(here, { topic, back -> Watch.lastSeen(this, topic, back) }, Clock.now())
-        if (silent.isEmpty()) return false
+        val now = Clock.now()
+        val silent = silentJobs(here, { topic, back -> Watch.lastSeen(this, topic, back) }, now)
+            // One that is still connecting keeps its time: it must not be put off again and again.
+            .filterNot { isReconnecting(it.substringBefore(' '), " ack:" in it) }
+        if (silent.isEmpty()) return
         stayAwake()
-        silent.forEach(::drop)
+        silent.forEach {
+            reconnecting[it.substringBefore(' ') to (" ack:" in it)] = now + RECONNECT_GRACE_MILLIS
+            drop(it)
+        }
         follow()
-        return true
+        Handler(mainLooper).postDelayed({ Watch.evaluate(applicationContext) }, RECONNECT_GRACE_MILLIS + 500)
     }
 
     override fun onCreate() {
@@ -227,6 +233,7 @@ class ListenService : Service() {
     override fun onDestroy() {
         since = 0
         running = null
+        reconnecting.clear()
         wakeLock?.takeIf { it.isHeld }?.release()
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networks)
         scope.cancel()
@@ -241,11 +248,18 @@ class ListenService : Service() {
     companion object {
         private const val AWAKE_MILLIS = 30_000L
         private const val BACKLOG_MILLIS = 2_000L
+        /** A little more than the timeout for connecting; shorter than [AWAKE_MILLIS]. */
+        private const val RECONNECT_GRACE_MILLIS = 20_000L
+        private val reconnecting = java.util.concurrent.ConcurrentHashMap<Pair<String, Boolean>, Long>()
+
+        fun isReconnecting(topic: String, back: Boolean) = (reconnecting[topic to back] ?: 0) > Clock.now()
         /** Only touched on the main thread, like the connections of the service. */
         private var running: ListenService? = null
 
         /** For an alarm that woke the phone, see [reconnect]. */
-        fun revive(): Boolean = running?.reconnect() == true
+        fun revive() {
+            running?.reconnect()
+        }
 
         /** When the running service started, 0 if it is not running. */
         @Volatile

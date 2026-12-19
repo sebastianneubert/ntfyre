@@ -72,7 +72,7 @@ object Watch {
             val echoLost = back && Pinger.pings.value[Pinger.key(topic)]?.lost == true
             val heard = lastSeen(context, stream(topic.id, back), now)
             val quiet = !back && quietSender(context, topic, away, heard, now)
-            return Stream(topic.id, back, heard, refused, away, echoLost, quiet)
+            return Stream(topic.id, back, heard, refused, away, echoLost, quiet, ListenService.isReconnecting(topic.id, back))
         }
         // Only a connected back channel can answer; a missing connection is reported as such.
         Pinger.tick(context, topics) { topic -> topic.id in ListenService.backConnected.value }

@@ -23,4 +23,22 @@ class ReconnectTest {
         assertEquals(listOf(alerts), silent(now - timing.stale - 1, now))
         assertEquals(listOf(back), silent(now, now - 10 * 60_000))
     }
+
+    private fun assess(reconnecting: Boolean) = Health.assess(
+        listOf(Stream(topic, false, now - 10 * 60_000, reconnecting = reconnecting)), Device(), now, listeningSince = 0, timing,
+    )
+
+    @Test
+    fun `a stream that is connecting anew is not judged yet`() {
+        val health = assess(reconnecting = true)
+        assertEquals(emptyList<Reason>(), health.reasons)
+        assertEquals(true, health.pending)
+    }
+
+    @Test
+    fun `once its time is over it counts as offline`() {
+        val health = assess(reconnecting = false)
+        assertEquals(listOf(Reason(Cause.OFFLINE, listOf(topic))), health.reasons)
+        assertEquals(false, health.pending)
+    }
 }

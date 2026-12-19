@@ -73,6 +73,8 @@ data class Stream(
     val echoLost: Boolean = false,
     /** The sender promised a sign of life on this topic and has not given one. */
     val senderQuiet: Boolean = false,
+    /** Just opened anew after a silence: not judged until its time to connect is over. */
+    val reconnecting: Boolean = false,
 )
 
 /** [ssid] is null if the name of the current Wi-Fi cannot be read; then assume the worst: at home. */
@@ -118,7 +120,7 @@ data class Health(
             val starting = now - listeningSince < timing.grace
             val here = streams.filter { !it.away }
             val gone = here.filter { !it.refused && now - it.lastSeen > timing.gone }
-            val judged = if (starting) emptyList() else gone
+            val judged = if (starting) emptyList() else gone.filter { !it.reconnecting }
             val quiet = here.filter { !it.back && it.senderQuiet && !it.refused && it !in gone }
             fun topics(list: List<Stream>) = list.map { it.topic }.distinct()
             fun reason(cause: Cause, list: List<Stream>) = Reason(cause, topics(list)).takeIf { list.isNotEmpty() }
@@ -128,7 +130,7 @@ data class Health(
                 reasons = listOfNotNull(
                     reason(Cause.REFUSED, here.filter { it.refused && !it.back }),
                     reason(Cause.OFFLINE, judged.filter { !it.back }),
-                    reason(Cause.SENDER_QUIET, if (starting) emptyList() else quiet),
+                    reason(Cause.SENDER_QUIET, if (starting) emptyList() else quiet.filter { !it.reconnecting }),
                     reason(Cause.NOTIFICATIONS_OFF, !device.notifications),
                     reason(Cause.CHANNEL_BLOCKED, !device.channels),
                     reason(Cause.ALARM_VOLUME, !device.alarmVolume),
@@ -141,7 +143,7 @@ data class Health(
                     reason(Cause.BACKGROUND, !device.backgroundFree),
                 ),
                 fresh = here.none { now - it.lastSeen > timing.stale },
-                pending = starting && (gone.isNotEmpty() || quiet.isNotEmpty()),
+                pending = (gone + quiet).any { starting || it.reconnecting },
                 away = topics(streams.filter { it.away }),
             )
         }
