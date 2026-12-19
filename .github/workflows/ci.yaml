@@ -40,7 +40,7 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
-      - run: ./gradlew :app:testDebugUnitTest
+      - run: ./gradlew :app:testDebugUnitTest -PwarningsAsErrors
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
@@ -58,7 +58,11 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
-      - run: ./gradlew :app:lintDebug
+      - run: ./gradlew :app:lintDebug -PwarningsAsErrors
+      # The log of Gradle only gives the number of hints.
+      - name: Lint report
+        if: always()
+        run: cat app/build/reports/lint-results-debug.txt || true
       - if: failure()
         uses: actions/upload-artifact@v7
         with:

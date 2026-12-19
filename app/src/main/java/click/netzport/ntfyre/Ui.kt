@@ -46,7 +46,7 @@ internal val Alert.tab
         else -> Status.OPEN
     }
 
-internal class Tab(@StringRes val label: Int, val status: Status, val icon: Int)
+internal class Tab(@param:StringRes val label: Int, val status: Status, val icon: Int)
 
 internal val tabs = listOf(
     Tab(R.string.tab_open, Status.OPEN, R.drawable.sym_notifications_active),

@@ -6,7 +6,7 @@ plugins {
 // Semantic version from the latest git tag, e.g. 0.2.0, or 0.2.0-3-g1a2b3c4 between releases.
 def describedVersion = providers.exec {
     commandLine "git", "describe", "--tags", "--match", "[0-9]*.[0-9]*.[0-9]*", "--dirty"
-    ignoreExitValue true
+    ignoreExitValue = true
 }.standardOutput.asText.get().trim()
 def appVersion = findProperty("appVersion") ?: describedVersion ?: "0.0.0-dev"
 def (major, minor, patch) = (appVersion =~ /^(\d+)\.(\d+)\.(\d+)/).with { it.find() ? [1, 2, 3].collect { i -> it.group(i) as int } : [0, 0, 0] }
@@ -18,8 +18,11 @@ if (signingFile.exists()) signingFile.withInputStream { signing.load(it) }
 def keystore = System.getenv("NTFYRE_KEYSTORE") ?: signing.getProperty("storeFile")
 def keystorePassword = System.getenv("NTFYRE_KEYSTORE_PASSWORD") ?: signing.getProperty("password")
 
+// The CI passes -PwarningsAsErrors, so that no new warning gets in unnoticed.
+def strict = findProperty("warningsAsErrors") != null
+
 android {
-    namespace "click.netzport.ntfyre"
+    namespace = "click.netzport.ntfyre"
     compileSdk 36
     defaultConfig {
         applicationId "click.netzport.ntfyre"
@@ -47,9 +50,9 @@ android {
         }
         release {
             resValue "bool", "fast_timing", "false"
-            signingConfig signingConfigs.findByName("release")
+            signingConfig = signingConfigs.findByName("release")
             minifyEnabled true
-            shrinkResources true
+            shrinkResources = true
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")
             // For trying a release build next to an installed one: -PidSuffix=.rc
             applicationIdSuffix findProperty("idSuffix")
@@ -58,12 +61,26 @@ android {
     // A second copy installed next to the app gets its own icon.
     if (findProperty("idSuffix")) sourceSets.debug.res.srcDir "src/demo/res"
     buildFeatures {
-        compose true
-        resValues true
+        compose = true
+        resValues = true
+    }
+    lint {
+        warningsAsErrors = strict
+        // What was there when the check began; anything new fails.
+        baseline = file("lint-baseline.xml")
+        // Only reported: these would turn red when somebody else publishes a release or the machine has a newer SDK,
+        // not when this code changes.
+        informational += ["AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable", "OldTargetApi"]
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+kotlin {
+    compilerOptions {
+        allWarningsAsErrors = strict
     }
 }
 

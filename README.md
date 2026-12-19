@@ -125,6 +125,10 @@ version is tagged. To run all of it locally:
 
     ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
 
+In pull requests a new warning of the Kotlin compiler or of lint fails the check. Add
+`-PwarningsAsErrors` to the command above to get the same locally. The lint warnings that were there
+before are listed in `app/lint-baseline.xml`.
+
 `main` only changes through pull requests. For a release, the changes have to be written down under
 `[Unreleased]` in `CHANGELOG.md`. Then, on an up to date `main`:
 

@@ -40,7 +40,7 @@ import kotlinx.coroutines.withContext
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
 
-enum class Screen(@StringRes val title: Int) {
+enum class Screen(@param:StringRes val title: Int) {
     MENU(R.string.screen_menu),
     TOPICS(R.string.screen_topics),
     GENERAL(R.string.screen_general),

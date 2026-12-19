@@ -25,11 +25,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -48,7 +46,7 @@ object Setup {
     fun done(context: Context) = prefs(context).edit().putBoolean("done", true).apply()
 }
 
-private enum class Step(@StringRes val title: Int, @StringRes val intro: Int) {
+private enum class Step(@param:StringRes val title: Int, @param:StringRes val intro: Int) {
     SERVER(R.string.setup_server_title, R.string.setup_server_intro),
     TOPICS(R.string.setup_topics_title, R.string.setup_topics_intro),
     BACK_CHANNEL(R.string.screen_back_channel, R.string.setup_back_channel_intro),
@@ -305,7 +303,7 @@ private fun Allowance(@StringRes title: Int, @StringRes why: Int, granted: Boole
 fun TopicTest(topic: Topic) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboardManager.current
+    val copy = rememberCopy()
     val state by Store.state.collectAsStateWithLifecycle()
     val pings by Pinger.pings.collectAsStateWithLifecycle()
     val listening by ListenService.backConnected.collectAsStateWithLifecycle()
@@ -359,7 +357,7 @@ fun TopicTest(topic: Topic) {
         val command = alertCommand(topic.server, topic.name, state.logins[topic.server] != null)
         Text(stringResource(R.string.setup_from_your_tools), style = MaterialTheme.typography.bodySmall, color = Muted)
         SelectionContainer { Text(command, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
-        TextButton(onClick = { clipboard.setText(AnnotatedString(command)) }) { Text(stringResource(R.string.copy_command)) }
+        TextButton(onClick = { copy(command) }) { Text(stringResource(R.string.copy_command)) }
     }
 }
 

@@ -1,6 +1,7 @@
 package click.netzport.ntfyre
 
 import android.Manifest
+import android.content.ClipData
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -14,10 +15,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -29,12 +30,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Puts a text on the clipboard; the system only takes it from a coroutine. */
+@Composable
+internal fun rememberCopy(): (String) -> Unit {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    return { text -> scope.launch { clipboard.setClipEntry(ClipData.newPlainText("plain text", text).toClipEntry()) } }
+}
+
 /** Optional topic with write access; only with it can alerts be acknowledged. */
 @Composable
 fun BackChannelSetting(topic: Topic, onChange: (Topic) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboardManager.current
+    val copy = rememberCopy()
     val state by Store.state.collectAsStateWithLifecycle()
     var public by remember(topic.id) { mutableStateOf(isPublic(topic.ackHost)) }
     val server = if (public && !isPublic(topic.server)) PUBLIC_SERVER else topic.server
@@ -110,7 +119,7 @@ fun BackChannelSetting(topic: Topic, onChange: (Topic) -> Unit) {
                     enabled = topic.id in listening && ping?.waiting != true,
                     onClick = { Pinger.test(context, topic) },
                 ) { Text(stringResource(R.string.test_now)) }
-                TextButton(onClick = { clipboard.setText(AnnotatedString(topic.ackTopic)) }) { Text(stringResource(R.string.copy_name)) }
+                TextButton(onClick = { copy(topic.ackTopic) }) { Text(stringResource(R.string.copy_name)) }
                 TextButton(onClick = { onChange(topic.copy(ackTopic = "", ackServer = "")) }) { Text(stringResource(R.string.turn_off)) }
             }
             return@Column
@@ -166,11 +175,11 @@ fun BackChannelSetting(topic: Topic, onChange: (Topic) -> Unit) {
 /** The command that grants write access, to copy: rights can only be given on the server. */
 @Composable
 fun AccessCommand(account: String?, topic: String) {
-    val clipboard = LocalClipboardManager.current
+    val copy = rememberCopy()
     val command = accessCommand(account, topic)
     Text(stringResource(R.string.access_command_help), style = MaterialTheme.typography.bodySmall)
     SelectionContainer { Text(command, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
-    TextButton(onClick = { clipboard.setText(AnnotatedString(command)) }) { Text(stringResource(R.string.copy_command)) }
+    TextButton(onClick = { copy(command) }) { Text(stringResource(R.string.copy_command)) }
 }
 
 /** Asks about the back channel somebody offered; nothing changes without a yes. */
@@ -349,7 +358,7 @@ fun HeartbeatTable(topic: Topic) {
 @Composable
 fun HeartbeatSetting(topic: Topic, onChange: (Topic) -> Unit) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
+    val copy = rememberCopy()
     val state by Store.state.collectAsStateWithLifecycle()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val rate = when (val minutes = topic.beatEvery) {
@@ -384,7 +393,7 @@ fun HeartbeatSetting(topic: Topic, onChange: (Topic) -> Unit) {
                 color = Muted,
             )
             SelectionContainer { Text(command, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
-            TextButton(onClick = { clipboard.setText(AnnotatedString(command)) }) { Text(stringResource(R.string.copy_command)) }
+            TextButton(onClick = { copy(command) }) { Text(stringResource(R.string.copy_command)) }
         }
     }
 }
