@@ -45,11 +45,7 @@ import kotlinx.coroutines.withContext
 object Setup {
     private fun prefs(context: Context) = context.getSharedPreferences("setup", Context.MODE_PRIVATE)
     fun pending(context: Context) = !prefs(context).getBoolean("done", false) && Store.state.value.topics.isEmpty()
-    fun done(context: Context) {
-        prefs(context).edit().putBoolean("done", true).apply()
-        // Whoever passed over the question there must not get it as a dialog at the next start.
-        context.getSharedPreferences("health", Context.MODE_PRIVATE).edit().putBoolean("askedBattery", true).apply()
-    }
+    fun done(context: Context) = prefs(context).edit().putBoolean("done", true).apply()
 }
 
 private enum class Step(@StringRes val title: Int, @StringRes val intro: Int) {

@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The app no longer asks for permissions on its own when it starts. The setup assistant asks, with the reason next to each question, and the card above the alerts shows what is missing.
 - With "Only reachable at home", the name of the Wi-Fi is read once per connection and not every half minute. Android counts each reading as a location access.
 
 ### Fixed
