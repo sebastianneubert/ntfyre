@@ -180,12 +180,12 @@ private fun Move(topic: Topic, state: State, onDismiss: () -> Unit, onMove: (Str
     var name by rememberSaveable { mutableStateOf(topic.name) }
     val url = serverUrl(server)
     val valid = url != null && isTopicName(name)
-    val changed = valid && topicId(url!!, name) != topic.id
+    val changed = valid && topicId(url, name) != topic.id
     val problem = when {
         !valid -> stringResource(R.string.invalid_topic)
         !changed -> null
-        state.topics.any { it.id == topicId(url!!, name) } -> stringResource(R.string.already_subscribed)
-        state.isBackChannel(url!!, name) -> stringResource(R.string.is_response_channel)
+        state.topics.any { it.id == topicId(url, name) } -> stringResource(R.string.already_subscribed)
+        state.isBackChannel(url, name) -> stringResource(R.string.is_response_channel)
         else -> null
     }
     val plain = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false)

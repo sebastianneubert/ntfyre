@@ -30,7 +30,7 @@ fun About() {
     }
 
     @Composable
-    fun Link(label: String, url: String) = TextButton(onClick = { runCatching { browser.openUri(url) } }) { Text(label) }
+    fun Link(label: String, url: String) = TextButton(onClick = { quietly { browser.openUri(url) } }) { Text(label) }
 
     Column(
         Modifier.padding(horizontal = 8.dp),

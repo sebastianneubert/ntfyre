@@ -119,7 +119,7 @@ internal fun HealthCard(reasons: List<Reason>, onFix: (Reason) -> Unit) {
                     Text(Watch.text(context, reason), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Muted)
                     TextButton(onClick = {
                         val intent = Watch.fix(context, reason.cause)
-                        if (intent == null) onFix(reason) else runCatching { context.startActivity(intent) }
+                        if (intent == null) onFix(reason) else quietly { context.startActivity(intent) }
                     }) { Text(stringResource(R.string.fix)) }
                 }
             }
