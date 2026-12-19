@@ -2,11 +2,13 @@ package click.netzport.ntfyre
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -43,7 +45,11 @@ import kotlinx.coroutines.withContext
 object Setup {
     private fun prefs(context: Context) = context.getSharedPreferences("setup", Context.MODE_PRIVATE)
     fun pending(context: Context) = !prefs(context).getBoolean("done", false) && Store.state.value.topics.isEmpty()
-    fun done(context: Context) = prefs(context).edit().putBoolean("done", true).apply()
+    fun done(context: Context) {
+        prefs(context).edit().putBoolean("done", true).apply()
+        // Whoever passed over the question there must not get it as a dialog at the next start.
+        context.getSharedPreferences("health", Context.MODE_PRIVATE).edit().putBoolean("askedBattery", true).apply()
+    }
 }
 
 private enum class Step(@StringRes val title: Int, @StringRes val intro: Int) {
@@ -265,7 +271,8 @@ private fun PhoneStep(state: State) {
     LifecycleResumeEffect(Unit) { looked++; onPauseOrDispose {} }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         // Android stops asking after two refusals; then only its settings can allow it.
-        if (!granted) context.startActivity(
+        val asksAgain = (context as? Activity)?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == true
+        if (!granted && !asksAgain) context.startActivity(
             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
         )
         looked++
@@ -307,51 +314,70 @@ fun TopicTest(topic: Topic) {
     val pings by Pinger.pings.collectAsStateWithLifecycle()
     val listening by ListenService.backConnected.collectAsStateWithLifecycle()
     var nonce by rememberSaveable(topic.id) { mutableStateOf("") }
+    var testedAt by rememberSaveable(topic.id) { mutableStateOf(0L) }
     var sending by remember { mutableStateOf(false) }
-    var code by remember(topic.id) { mutableStateOf<Int?>(null) }
-    var sent by remember(topic.id) { mutableStateOf(false) }
-    fun publish(text: String, headers: Map<String, String>) {
+    // The status of publishing, 0 if the server was not reached, null while nothing has been answered.
+    var code by rememberSaveable(topic.id) { mutableStateOf<Int?>(null) }
+    var beatCode by rememberSaveable(topic.id) { mutableStateOf<Int?>(null) }
+    fun publish(text: String, headers: Map<String, String>, done: (Int) -> Unit) {
         sending = true
-        sent = false
         scope.launch {
-            code = withContext(Dispatchers.IO) { BackChannel.post(topic.server, topic.name, text, headers) }
+            done(withContext(Dispatchers.IO) { BackChannel.post(topic.server, topic.name, text, headers) } ?: 0)
             sending = false
-            sent = true
         }
+    }
+    // Nothing is listened to on a topic that is switched off, so nothing could arrive.
+    if (!topic.enabled) {
+        Text(stringResource(R.string.setup_test_switched_off))
+        return
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.everyone_subscribed_to_the_topic_gets), style = MaterialTheme.typography.bodySmall, color = Muted)
         Button(enabled = !sending, onClick = {
             nonce = java.util.UUID.randomUUID().toString().take(8)
-            publish(setupTestText(nonce), mapOf("Title" to "Test from Ntfyre", "Priority" to "3"))
+            testedAt = SystemClock.elapsedRealtime()
+            code = null
+            publish(setupTestText(nonce), mapOf("Title" to "Test from Ntfyre", "Priority" to "3")) { code = it }
             if (topic.ackTopic.isNotEmpty() && topic.id in listening) Pinger.test(context, topic)
         }) { Text(stringResource(if (sending) R.string.sending else R.string.setup_send_test)) }
         val arrived = nonce.isNotEmpty() && state.testArrived(topic.id, nonce)
         if (nonce.isNotEmpty()) {
-            Check(stringResource(R.string.setup_check_sent), sent && code == 200)
-            if (sent && code != 200) Text(
-                when {
-                    code == null -> stringResource(R.string.server_unreachable)
-                    needsLogin(code) -> stringResource(R.string.no_write_access_code, code!!)
-                    else -> stringResource(R.string.server_answered, code!!)
-                },
-                color = MaterialTheme.colorScheme.error,
-            )
+            Check(stringResource(R.string.setup_check_sent), code == 200)
+            code?.takeIf { it != 200 }?.let { Refusal(it) }
             Check(stringResource(R.string.setup_check_arrived), arrived)
-            if (sent && code == 200 && !arrived) Text(stringResource(R.string.setup_waiting), style = MaterialTheme.typography.bodySmall, color = Muted)
-            if (topic.ackTopic.isNotEmpty()) Check(stringResource(R.string.setup_check_response), pings[Pinger.key(topic)]?.roundTrip != null)
+            if (code == 200 && !arrived) Text(stringResource(R.string.setup_waiting), style = MaterialTheme.typography.bodySmall, color = Muted)
+            if (topic.ackTopic.isNotEmpty()) {
+                val ping = pings[Pinger.key(topic)]
+                Check(stringResource(R.string.setup_check_response), ping?.answeredSince(testedAt) == true)
+                if (ping?.lost == true) Text(stringResource(R.string.ping_lost), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
         }
         if (topic.beatEvery > 0) {
             Check(stringResource(R.string.setup_check_heartbeat), topic.lastBeat > 0)
             OutlinedButton(enabled = !sending, onClick = {
-                publish("alive", mapOf("Tags" to "heartbeat", "Priority" to "1"))
+                beatCode = null
+                publish("alive", mapOf("Tags" to "heartbeat", "Priority" to "1")) { beatCode = it }
             }) { Text(stringResource(R.string.setup_send_heartbeat)) }
+            beatCode?.let { if (it == 200) Text(stringResource(R.string.setup_heartbeat_sent), style = MaterialTheme.typography.bodySmall, color = Muted) else Refusal(it) }
         }
         val command = alertCommand(topic.server, topic.name, state.logins[topic.server] != null)
         Text(stringResource(R.string.setup_from_your_tools), style = MaterialTheme.typography.bodySmall, color = Muted)
         SelectionContainer { Text(command, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
         TextButton(onClick = { clipboard.setText(AnnotatedString(command)) }) { Text(stringResource(R.string.copy_command)) }
     }
+}
+
+/** Why publishing did not work; 0 stands for a server that was not reached. */
+@Composable
+private fun Refusal(code: Int) {
+    Text(
+        when {
+            code == 0 -> stringResource(R.string.server_unreachable)
+            needsLogin(code) -> stringResource(R.string.no_write_access_code, code)
+            else -> stringResource(R.string.server_answered, code)
+        },
+        color = MaterialTheme.colorScheme.error,
+    )
 }
 
 @Composable

@@ -385,4 +385,6 @@
     <string name="setup_waiting">Waiting for it. If nothing comes, check the connection shown at the top of the app.</string>
     <string name="setup_send_heartbeat">Send a heartbeat</string>
     <string name="setup_from_your_tools">From your own tools, an alert is sent like this:</string>
+    <string name="setup_test_switched_off">This topic is switched off. Switch it on to try it.</string>
+    <string name="setup_heartbeat_sent">Heartbeat sent.</string>
 </resources>

@@ -53,4 +53,13 @@ class SetupTest {
         }
         assertEquals(null, serverStatus("http://127.0.0.1:${server.address.port}", null))
     }
+
+    @Test fun onlyAPingSentForThisTestCountsAsAnswered() {
+        val earlier = Ping().start(100, 100, "a").returned("a", 150)
+        assertEquals(false, earlier.answeredSince(1_000))
+        val mine = earlier.start(1_000, 1_000, "b")
+        assertEquals(false, mine.answeredSince(1_000))
+        assertEquals(true, mine.returned("b", 1_200).answeredSince(1_000))
+        assertEquals(false, mine.copy(attempt = 0, lost = true).answeredSince(1_000))
+    }
 }

@@ -15,6 +15,12 @@ fun setupTestText(nonce: String) = "It works. Sent by the Ntfyre setup, $nonce."
 /** Whether the test with [nonce] has arrived on this phone. */
 fun State.testArrived(topicId: String, nonce: String) = alerts.any { it.topicId == topicId && nonce in it.message }
 
+/**
+ * Whether a ping that started at [since] or later (both on the clock of [Ping.startedAt]) has come back.
+ * The round trip of an earlier one says nothing about the channel now.
+ */
+fun Ping.answeredSince(since: Long) = !waiting && !lost && roundTrip != null && (startedAt ?: Long.MIN_VALUE) >= since
+
 /** The command that sends an alert from a shell. With a login the sender has to fill in theirs. */
 fun alertCommand(server: String, name: String, login: Boolean) =
     "curl ${if (login) "-u USER:PASSWORD " else ""}-H \"Title: Test for Ntfyre\" -H \"Priority: 3\" -d \"It works\" $server/$name"
