@@ -35,7 +35,8 @@ class MainActivity : ComponentActivity() {
         // A restored activity has seen its intent; only a fresh launch is a tap on a notification.
         if (savedInstanceState == null) take(intent)
         setContent { App() }
-        if (savedInstanceState == null) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        // On a first start the setup assistant asks, with the reasons next to the questions.
+        if (savedInstanceState == null && !Setup.pending(this)) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     override fun onNewIntent(intent: Intent) {

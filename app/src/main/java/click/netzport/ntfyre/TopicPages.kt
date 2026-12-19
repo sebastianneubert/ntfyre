@@ -139,6 +139,7 @@ fun TopicOverview(
             modifier = Modifier.alpha(if (possible) 1f else 0.5f),
             onClick = if (possible) ({ onOpen(Screen.WIFI) }) else null,
         )
+        Entry(stringResource(R.string.setup_send_test), stringResource(R.string.setup_test_entry_help), R.drawable.sym_bolt) { onOpen(Screen.TEST) }
     }
     Group {
         Entry(stringResource(R.string.remove_topic), titleColor = MaterialTheme.colorScheme.error) { removing = true }

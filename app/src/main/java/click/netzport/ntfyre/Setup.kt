@@ -1,0 +1,328 @@
+package click.netzport.ntfyre
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** The setup assistant opens by itself once: on a start with no topic, until it is closed. */
+object Setup {
+    private fun prefs(context: Context) = context.getSharedPreferences("setup", Context.MODE_PRIVATE)
+    fun pending(context: Context) = !prefs(context).getBoolean("done", false) && Store.state.value.topics.isEmpty()
+    fun done(context: Context) = prefs(context).edit().putBoolean("done", true).apply()
+}
+
+private enum class Step(@StringRes val title: Int, @StringRes val intro: Int) {
+    SERVER(R.string.setup_server_title, R.string.setup_server_intro),
+    TOPICS(R.string.setup_topics_title, R.string.setup_topics_intro),
+    BACK_CHANNEL(R.string.screen_back_channel, R.string.setup_back_channel_intro),
+    HEARTBEAT(R.string.screen_heartbeat, R.string.setup_heartbeat_intro),
+    PHONE(R.string.setup_phone_title, R.string.setup_phone_intro),
+    TEST(R.string.setup_test_title, R.string.setup_test_intro),
+}
+
+private val plain = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri)
+
+private fun save(context: Context, next: Topic) {
+    Store.update(context) { it.copy(topics = it.topics.map { t -> if (t.id == next.id) next else t }) }
+    ListenService.sync(context)
+}
+
+/** Step by step to a topic that is known to work; every step can be passed over. */
+@Composable
+fun SetupAssistant(state: State, onSignIn: (String) -> Unit, onClose: () -> Unit) {
+    val context = LocalContext.current
+    var index by rememberSaveable { mutableIntStateOf(0) }
+    val step = Step.entries[index]
+    BackHandler { if (index > 0) index-- else onClose() }
+    Surface(color = Ink, modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.setup_step, index + 1, Step.entries.size), Modifier.weight(1f), color = Muted)
+                TextButton(onClick = onClose) { Text(stringResource(R.string.setup_skip_all)) }
+            }
+            LinearProgressIndicator(progress = { (index + 1f) / Step.entries.size }, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp))
+            key(step) {
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Text(stringResource(step.title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text(stringResource(step.intro), color = Muted)
+                    when (step) {
+                        Step.SERVER -> ServerStep(state, onSignIn)
+                        Step.TOPICS -> TopicsStep(state, onSignIn)
+                        Step.BACK_CHANNEL -> EachTopic(state) { BackChannelSetting(it) { next -> save(context, next) } }
+                        Step.HEARTBEAT -> EachTopic(state) { HeartbeatSetting(it) { next -> save(context, next) } }
+                        Step.PHONE -> PhoneStep(state)
+                        Step.TEST -> EachTopic(state) { TopicTest(it) }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(enabled = index > 0, onClick = { index-- }) { Text(stringResource(R.string.back)) }
+                Button(onClick = { if (index < Step.entries.lastIndex) index++ else onClose() }) {
+                    Text(stringResource(if (index < Step.entries.lastIndex) R.string.setup_next else R.string.setup_finish))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EachTopic(state: State, content: @Composable (Topic) -> Unit) {
+    val topics = state.topics.filter { it.enabled }
+    if (topics.isEmpty()) Text(stringResource(R.string.setup_needs_topic))
+    topics.forEach { topic ->
+        key(topic.id) {
+            Inset {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(topic.shownName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    content(topic)
+                }
+            }
+        }
+    }
+}
+
+/** What a failed look at a server says, and the login if that is what is missing. */
+@Composable
+private fun Outcome(code: Int?, server: String, onSignIn: (String) -> Unit) {
+    Text(
+        when {
+            code == null -> stringResource(R.string.server_unreachable)
+            needsLogin(code) -> stringResource(R.string.setup_login_needed, code)
+            else -> stringResource(R.string.server_answered, code)
+        },
+        color = MaterialTheme.colorScheme.error,
+    )
+    if (needsLogin(code)) OutlinedButton(onClick = { onSignIn(server) }) { Text(stringResource(R.string.sign_in)) }
+}
+
+@Composable
+private fun ServerStep(state: State, onSignIn: (String) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val server = serverUrl(state.defaultServer)
+    var checking by remember { mutableStateOf(false) }
+    // The address and login that were checked, and what the server said.
+    var checked by remember { mutableStateOf<Pair<Pair<String, String?>, Int?>?>(null) }
+    val asked = server?.let { it to state.logins[it] }
+    OutlinedTextField(
+        value = state.defaultServer,
+        onValueChange = { typed -> Store.update(context) { it.copy(defaultServer = typed.trim()) } },
+        label = { Text(stringResource(R.string.default_server)) },
+        placeholder = { Text("ntfy.sh") },
+        supportingText = { if (server == null) Text(stringResource(R.string.not_a_server)) },
+        isError = server == null,
+        singleLine = true,
+        keyboardOptions = plain,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(enabled = server != null && !checking, onClick = {
+            val (address, login) = asked ?: return@Button
+            checking = true
+            scope.launch {
+                val code = withContext(Dispatchers.IO) { serverStatus(address, login) }
+                checked = (address to login) to code
+                checking = false
+            }
+        }) { Text(stringResource(if (checking) R.string.checking else R.string.setup_check_server)) }
+        if (server != null && !isPublic(server)) OutlinedButton(onClick = { onSignIn(server) }) { Text(stringResource(R.string.sign_in)) }
+    }
+    checked?.takeIf { it.first == asked }?.let { (_, code) ->
+        if (code == 200) Text(stringResource(R.string.setup_server_ok)) else Outcome(code, server.orEmpty(), onSignIn)
+    }
+}
+
+@Composable
+private fun TopicsStep(state: State, onSignIn: (String) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var input by rememberSaveable { mutableStateOf(suggestedTopicName()) }
+    var checking by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf<Triple<String, String, Int?>?>(null) }
+    val parsed = parseTopic(input, state.defaultServer)
+    val taken = parsed != null && (state.topics.any { it.id == topicId(parsed.first, parsed.second) } || state.isBackChannel(parsed.first, parsed.second))
+    fun add(server: String, name: String) {
+        Store.update(context) {
+            it.copy(topics = it.topics + Topic(server, name, DEFAULT_COLOR, DEFAULT_ICON, Clock.now() / 1000, tone = DEFAULT_TONE))
+        }
+        ListenService.sync(context)
+        failed = null
+        input = suggestedTopicName()
+    }
+    state.topics.forEach { Text("✓ ${hostOf(it.server)}/${it.name}") }
+    OutlinedTextField(
+        value = input,
+        onValueChange = { input = it; failed = null },
+        label = { Text(stringResource(R.string.topic_or_https_server_topic)) },
+        supportingText = {
+            Text(
+                when {
+                    taken -> stringResource(R.string.already_subscribed)
+                    parsed != null -> stringResource(R.string.add_on, hostOf(parsed.first))
+                    else -> stringResource(R.string.setup_topic_invalid)
+                },
+            )
+        },
+        isError = taken || parsed == null,
+        singleLine = true,
+        keyboardOptions = plain,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    if (parsed != null && isPublic(parsed.first)) Text(stringResource(R.string.setup_public_warning), style = MaterialTheme.typography.bodySmall, color = Muted)
+    Button(enabled = parsed != null && !taken && !checking, onClick = {
+        val (server, name) = parsed ?: return@Button
+        checking = true
+        failed = null
+        scope.launch {
+            val code = withContext(Dispatchers.IO) { topicStatus(server, name, Store.state.value.logins[server]) }
+            checking = false
+            if (code == 200) add(server, name) else failed = Triple(server, name, code)
+        }
+    }) { Text(stringResource(if (checking) R.string.checking else R.string.subscribe)) }
+    failed?.let { (server, name, code) ->
+        Outcome(code, server, onSignIn)
+        // Somebody setting up away from the server must not be stuck.
+        TextButton(onClick = { add(server, name) }) { Text(stringResource(R.string.setup_add_anyway)) }
+    }
+}
+
+@SuppressLint("BatteryLife")
+@Composable
+private fun PhoneStep(state: State) {
+    val context = LocalContext.current
+    // Read again whenever the user comes back from a dialog or the Android settings.
+    var looked by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) { looked++; onPauseOrDispose {} }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        // Android stops asking after two refusals; then only its settings can allow it.
+        if (!granted) context.startActivity(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+        )
+        looked++
+    }
+    val notifications = remember(looked) { context.getSystemService(NotificationManager::class.java).areNotificationsEnabled() }
+    val battery = remember(looked) { context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName) }
+    Allowance(R.string.setup_notifications, R.string.setup_notifications_why, notifications) {
+        ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+    Allowance(R.string.setup_battery, R.string.why_battery, battery) {
+        context.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")))
+    }
+    // Only a server of one's own can be at home; location is asked for nothing else.
+    state.topics.map { it.server }.distinct().filter(::homeWifiPossible).forEach { server ->
+        key(server) { Inset { HomeWifiSetting(server) } }
+    }
+}
+
+@Composable
+private fun Allowance(@StringRes title: Int, @StringRes why: Int, granted: Boolean, onAllow: () -> Unit) {
+    Inset {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(title), fontWeight = FontWeight.Bold)
+                Text(stringResource(why), style = MaterialTheme.typography.bodySmall, color = Muted)
+            }
+            if (granted) Text(stringResource(R.string.setup_allowed)) else Button(onClick = onAllow) { Text(stringResource(R.string.setup_allow)) }
+        }
+    }
+}
+
+/** Sends a test alert the way any sender would, and shows how far it got. Also on the page of a topic. */
+@Composable
+fun TopicTest(topic: Topic) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboardManager.current
+    val state by Store.state.collectAsStateWithLifecycle()
+    val pings by Pinger.pings.collectAsStateWithLifecycle()
+    val listening by ListenService.backConnected.collectAsStateWithLifecycle()
+    var nonce by rememberSaveable(topic.id) { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var code by remember(topic.id) { mutableStateOf<Int?>(null) }
+    var sent by remember(topic.id) { mutableStateOf(false) }
+    fun publish(text: String, headers: Map<String, String>) {
+        sending = true
+        sent = false
+        scope.launch {
+            code = withContext(Dispatchers.IO) { BackChannel.post(topic.server, topic.name, text, headers) }
+            sending = false
+            sent = true
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.everyone_subscribed_to_the_topic_gets), style = MaterialTheme.typography.bodySmall, color = Muted)
+        Button(enabled = !sending, onClick = {
+            nonce = java.util.UUID.randomUUID().toString().take(8)
+            publish(setupTestText(nonce), mapOf("Title" to "Test from Ntfyre", "Priority" to "3"))
+            if (topic.ackTopic.isNotEmpty() && topic.id in listening) Pinger.test(context, topic)
+        }) { Text(stringResource(if (sending) R.string.sending else R.string.setup_send_test)) }
+        val arrived = nonce.isNotEmpty() && state.testArrived(topic.id, nonce)
+        if (nonce.isNotEmpty()) {
+            Check(stringResource(R.string.setup_check_sent), sent && code == 200)
+            if (sent && code != 200) Text(
+                when {
+                    code == null -> stringResource(R.string.server_unreachable)
+                    needsLogin(code) -> stringResource(R.string.no_write_access_code, code!!)
+                    else -> stringResource(R.string.server_answered, code!!)
+                },
+                color = MaterialTheme.colorScheme.error,
+            )
+            Check(stringResource(R.string.setup_check_arrived), arrived)
+            if (sent && code == 200 && !arrived) Text(stringResource(R.string.setup_waiting), style = MaterialTheme.typography.bodySmall, color = Muted)
+            if (topic.ackTopic.isNotEmpty()) Check(stringResource(R.string.setup_check_response), pings[Pinger.key(topic)]?.roundTrip != null)
+        }
+        if (topic.beatEvery > 0) {
+            Check(stringResource(R.string.setup_check_heartbeat), topic.lastBeat > 0)
+            OutlinedButton(enabled = !sending, onClick = {
+                publish("alive", mapOf("Tags" to "heartbeat", "Priority" to "1"))
+            }) { Text(stringResource(R.string.setup_send_heartbeat)) }
+        }
+        val command = alertCommand(topic.server, topic.name, state.logins[topic.server] != null)
+        Text(stringResource(R.string.setup_from_your_tools), style = MaterialTheme.typography.bodySmall, color = Muted)
+        SelectionContainer { Text(command, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
+        TextButton(onClick = { clipboard.setText(AnnotatedString(command)) }) { Text(stringResource(R.string.copy_command)) }
+    }
+}
+
+@Composable
+private fun Check(label: String, done: Boolean) {
+    Text((if (done) "✓  " else "○  ") + label, color = if (done) Scheme.onSurface else Muted)
+}

@@ -67,6 +67,7 @@ fun App() {
         var settings by rememberSaveable { mutableStateOf(listOf<Page>()) }
         var showStats by remember { mutableStateOf(false) }
         var signIn by remember { mutableStateOf<String?>(null) }
+        var setup by rememberSaveable { mutableStateOf(Setup.pending(context)) }
         // Ask for the login as soon as a server refuses, without the user having to look for it.
         LaunchedEffect(refused) { if (refused.isNotEmpty()) signIn = refused.first() }
         val wanted = tabs[tab].status
@@ -85,6 +86,7 @@ fun App() {
             val key = focus ?: return@LaunchedEffect
             settings = listOf()
             showStats = false
+            setup = false
             tab = if (all.active().alerts.find { it.key == key }?.tab == Status.DONE) 1 else 0
         }
         // Scrolls once per notification: a new alert coming in meanwhile must not pull the list back.
@@ -138,7 +140,7 @@ fun App() {
         }
 
         // Screen readers must not find the alerts behind the settings.
-        Box(Modifier.fillMaxSize().background(Ink).then(if (settings.isEmpty()) Modifier else Modifier.clearAndSetSemantics {})) {
+        Box(Modifier.fillMaxSize().background(Ink).then(if (settings.isEmpty() && !setup) Modifier else Modifier.clearAndSetSemantics {})) {
             Backdrop()
             CompositionLocalProvider(LocalContentColor provides Scheme.onBackground) {
                 Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -219,14 +221,23 @@ fun App() {
                 }
             }
         }
-        SettingsScreen(settings, all, connected, onNavigate = { settings = it }, onSignIn = { signIn = it })
+        SettingsScreen(settings, all, connected, onNavigate = { settings = it }, onSignIn = { signIn = it }, onSetup = {
+            settings = listOf()
+            setup = true
+        })
+        if (setup) CompositionLocalProvider(LocalContentColor provides Scheme.onBackground) {
+            SetupAssistant(all, onSignIn = { signIn = it }) {
+                Setup.done(context)
+                setup = false
+            }
+        }
         if (showStats) Sheet(stringResource(R.string.statistics), onClose = { showStats = false }) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp)) {
                 Statistics(state.history, state.topics, state.alerts)
             }
         }
         // A login asked for comes first: joining may well need it.
-        if (signIn == null) Invitation(state)
+        if (signIn == null && !setup) Invitation(state)
         signIn?.let { server ->
             SignIn(server, onDismiss = { signIn = null }) { header ->
                 Store.update(context) { it.copy(logins = it.logins + (server to header)) }

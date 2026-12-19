@@ -1,0 +1,35 @@
+package click.netzport.ntfyre
+
+import java.net.URL
+import java.security.SecureRandom
+import kotlin.random.Random
+import kotlin.random.asKotlinRandom
+
+/** A topic name nobody guesses: on a public server, knowing it is all it takes to read and write. */
+fun suggestedTopicName(random: Random = SecureRandom().asKotlinRandom()): String =
+    "alerts-" + String(CharArray(10) { "abcdefghijkmnpqrstuvwxyz23456789".random(random) })
+
+/** What the assistant sends to try a topic; the [nonce] tells it apart from earlier tries. */
+fun setupTestText(nonce: String) = "It works. Sent by the Ntfyre setup, $nonce."
+
+/** Whether the test with [nonce] has arrived on this phone. */
+fun State.testArrived(topicId: String, nonce: String) = alerts.any { it.topicId == topicId && nonce in it.message }
+
+/** The command that sends an alert from a shell. With a login the sender has to fill in theirs. */
+fun alertCommand(server: String, name: String, login: Boolean) =
+    "curl ${if (login) "-u USER:PASSWORD " else ""}-H \"Title: Test for Ntfyre\" -H \"Priority: 3\" -d \"It works\" $server/$name"
+
+/** HTTP status of reading from [url], or null if the server cannot be reached. Nothing is published. */
+fun statusOf(url: String, login: String?): Int? = runCatching {
+    val connection = Http.open(URL(url), login, setup = {
+        it.connectTimeout = 10_000
+        it.readTimeout = 10_000
+    })
+    connection.responseCode.also { connection.disconnect() }
+}.getOrNull()
+
+/** Whether the server answers at all; ntfy says so under this address. */
+fun serverStatus(server: String, login: String?) = statusOf("$server/v1/health", login)
+
+/** Whether the topic may be read with this login. */
+fun topicStatus(server: String, name: String, login: String?) = statusOf("$server/$name/json?poll=1&since=1s", login)

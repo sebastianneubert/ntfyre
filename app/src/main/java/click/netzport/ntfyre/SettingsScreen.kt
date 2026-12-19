@@ -51,6 +51,7 @@ enum class Screen(@StringRes val title: Int) {
     TONE(R.string.screen_tone),
     BACK_CHANNEL(R.string.screen_back_channel),
     WIFI(R.string.screen_wifi),
+    TEST(R.string.setup_test_title),
     HEARTBEAT(R.string.screen_heartbeat),
 }
 
@@ -65,6 +66,7 @@ fun SettingsScreen(
     connected: Set<String>,
     onNavigate: (List<Page>) -> Unit,
     onSignIn: (String) -> Unit,
+    onSetup: () -> Unit,
 ) {
     // Keeps the scroll position of a page while another one lies on top of it.
     val saved = rememberSaveableStateHolder()
@@ -108,6 +110,7 @@ fun SettingsScreen(
                     // The pages know their topic by its id, which changes with a move.
                     onMoved = { old, new -> onNavigate(shown.map { if (it.topic == old) it.copy(topic = new) else it }) },
                     onSignIn = onSignIn,
+                    onSetup = onSetup,
                 )
             }
         }
@@ -124,6 +127,7 @@ private fun SettingsPage(
     onOpen: (Page) -> Unit,
     onMoved: (String, String) -> Unit,
     onSignIn: (String) -> Unit,
+    onSetup: () -> Unit,
 ) {
     val context = LocalContext.current
     val topic = state.topics.find { it.id == page.topic }
@@ -164,7 +168,7 @@ private fun SettingsPage(
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             when (page.screen) {
-                Screen.MENU -> Menu(state, onOpen)
+                Screen.MENU -> Menu(state, onOpen, onSetup)
                 Screen.TOPICS -> TopicList(
                     state, connected,
                     onOpen = { onOpen(Page(Screen.TOPIC, it.id)) },
@@ -192,6 +196,7 @@ private fun SettingsPage(
                 Screen.TONE -> if (topic != null) Tone(topic, ::save)
                 Screen.BACK_CHANNEL -> if (topic != null) Inset { BackChannelSetting(topic, ::save) }
                 Screen.WIFI -> if (topic != null) Inset { HomeWifiSetting(topic.server) }
+                Screen.TEST -> if (topic != null) Inset { TopicTest(topic) }
                 Screen.HEARTBEAT -> if (topic != null) {
                     Inset { HeartbeatSetting(topic, ::save) }
                     // A topic that is switched off expects nothing.
@@ -207,7 +212,7 @@ private fun SettingsPage(
 }
 
 @Composable
-private fun Menu(state: State, onOpen: (Page) -> Unit) {
+private fun Menu(state: State, onOpen: (Page) -> Unit, onSetup: () -> Unit) {
     Group {
         Entry(stringResource(R.string.general), stringResource(R.string.your_name_default_server_date_format), R.drawable.sym_tune, Color(0xFF8B5CF6)) { onOpen(Page(Screen.GENERAL)) }
         val count = state.topics.size
@@ -218,6 +223,7 @@ private fun Menu(state: State, onOpen: (Page) -> Unit) {
         Entry(stringResource(R.string.maintenance), stringResource(R.string.statistics_closed_messages_test), R.drawable.sym_build, Color(0xFF14B8A6)) {
             onOpen(Page(Screen.MAINTENANCE))
         }
+        Entry(stringResource(R.string.setup_entry), stringResource(R.string.setup_entry_help), R.drawable.sym_bolt, Color(0xFFF59E0B), onClick = onSetup)
     }
     Group {
         Entry(stringResource(R.string.about_ntfyre), stringResource(R.string.version_privacy_license), R.drawable.ic_bell, Color(0xFF475569)) { onOpen(Page(Screen.ABOUT)) }
