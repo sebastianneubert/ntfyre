@@ -271,6 +271,8 @@
     <string name="removed">removed</string>
     <string name="share_history">Share history</string>
     <string name="share_history_help">What connections and alarms did. Names your servers and topics.</string>
+    <string name="report_history">Report on GitHub</string>
+    <string name="report_history_help">A public issue with the history, servers and topics renamed. You send it.</string>
     <string name="clear_history">Clear history</string>
     <string name="clear_history_help">Starts it anew</string>
     <string name="clear_history_title">Clear history?</string>

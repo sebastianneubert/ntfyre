@@ -2,7 +2,9 @@ package click.netzport.ntfyre
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import java.io.File
+import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -36,16 +38,69 @@ object History {
 
     private fun read(file: File) = if (file.exists()) file.readLines() else emptyList()
 
-    /** Opens the share sheet with everything that is kept. */
-    fun share(context: Context) {
+    /** The version of the app and everything that is kept. */
+    private fun all(context: Context): List<String> {
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
         // Behind what is still waiting to be written.
-        val lines = writer.submit<List<String>> { read(file(context)) }.get()
+        return listOf("Ntfyre $version") + writer.submit<List<String>> { read(file(context)) }.get()
+    }
+
+    /**
+     * Opens a new issue with the history in the browser. The repository is public, so servers and
+     * topics get other names, and nothing is sent before the user does so there.
+     */
+    fun report(context: Context) {
+        val lines = all(context).map { redacted(it, Store.state.value.topics) }
+        quietly { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(issueUrl(lines)))) }
+    }
+
+    /** Opens the share sheet with everything that is kept. */
+    fun share(context: Context) {
         val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-            .putExtra(Intent.EXTRA_TEXT, (listOf("Ntfyre $version") + lines).joinToString("\n"))
+            .putExtra(Intent.EXTRA_TEXT, all(context).joinToString("\n"))
         context.startActivity(Intent.createChooser(send, null))
     }
 }
 
 /** [lines] with [line] at the end, without the oldest ones beyond [max]. An entry is one line. */
 fun appended(lines: List<String>, line: String, max: Int) = (lines + line.replace('\n', ' ')).takeLast(max)
+
+/**
+ * [line] without what tells where to reach the user: a topic name on the public server is all it
+ * takes to write to it.
+ */
+fun redacted(line: String, topics: List<Topic>): String {
+    val servers = topics.flatMap { listOf(it.server, it.ackHost) }.distinct().filterNot(::isPublic)
+    val names = topics.flatMap { listOf(it.name, it.ackTopic) }.filter { it.isNotEmpty() }.distinct()
+    var text = line
+    // The longest first: one name may be the start of another.
+    servers.withIndex().sortedByDescending { it.value.length }.forEach { (i, server) ->
+        text = text.replace(server, "server${i + 1}").replace(hostOf(server), "server${i + 1}")
+    }
+    names.withIndex().forEach { (i, name) ->
+        text = text.replace(Regex("/${Regex.escape(name)}(?![-_A-Za-z0-9])"), "/topic${i + 1}")
+    }
+    return text
+        // What is left belongs to topics that have been removed since.
+        .replace(Regex("""https://ntfy\.sh/(?!topic\d)[-_A-Za-z0-9]+"""), "https://ntfy.sh/<topic>")
+        .replace(Regex("""https?://(?!ntfy\.sh)[^\s"]+"""), "<url>")
+        .replace(Regex("""host "(?!server\d)[^"]+\""""), "host \"<host>\"")
+        .replace(Regex("""\b\d{1,3}(\.\d{1,3}){3}\b"""), "<address>")
+        .replace(Regex("""(?<![\w:])([0-9a-fA-F]{0,4}:){3,}[0-9a-fA-F]{0,4}"""), "<address>")
+}
+
+/** A link to a new issue holding the newest of [lines] that fit: GitHub refuses longer ones. */
+fun issueUrl(lines: List<String>, max: Int = 7000): String {
+    fun url(kept: List<String>): String {
+        val body = "What happened, and when?\n\n\n```\n" + kept.joinToString("\n") + "\n```\n"
+        return "$REPOSITORY/issues/new?title=${encoded("Report from the app")}&body=${encoded(body)}"
+    }
+    // The first line names the version and stays.
+    var from = 1
+    while (from < lines.size && url(lines.take(1) + lines.drop(from)).length > max) from++
+    return url(lines.take(1) + lines.drop(from))
+}
+
+private const val REPOSITORY = "https://github.com/sebastianneubert/ntfyre"
+
+private fun encoded(text: String) = URLEncoder.encode(text, "UTF-8")

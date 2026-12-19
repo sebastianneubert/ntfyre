@@ -416,6 +416,7 @@ private fun Maintenance(state: State) {
     }
     Group {
         Entry(stringResource(R.string.share_history), stringResource(R.string.share_history_help), R.drawable.sym_terminal) { History.share(context) }
+        Entry(stringResource(R.string.report_history), stringResource(R.string.report_history_help), R.drawable.sym_bug_report) { History.report(context) }
         Entry(stringResource(R.string.clear_history), stringResource(R.string.clear_history_help), R.drawable.sym_close) { forget = true }
     }
     if (forget) Confirm(

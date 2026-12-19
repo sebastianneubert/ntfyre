@@ -1,6 +1,8 @@
 package click.netzport.ntfyre
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HistoryTest {
@@ -12,5 +14,37 @@ class HistoryTest {
     @Test
     fun `an entry stays one line`() {
         assertEquals(listOf("failed: no route"), appended(emptyList(), "failed: no\nroute", max = 2))
+    }
+
+    private val topics = listOf(
+        Topic("https://ntfy.example.org", "alerts", 0, 0, since = 0, ackTopic = "alerts-ack"),
+        Topic("https://ntfy.sh", "secret-x7k2", 0, 0, since = 0),
+    )
+
+    @Test
+    fun `servers and topics get other names`() {
+        assertEquals(
+            "failed: server1/topic1 (response channel), server1/topic2: Unable to resolve host \"server1\"",
+            redacted("failed: https://ntfy.example.org/alerts (response channel), https://ntfy.example.org/alerts-ack: Unable to resolve host \"ntfy.example.org\"", topics)
+        )
+        assertEquals("connected: https://ntfy.sh/topic3", redacted("connected: https://ntfy.sh/secret-x7k2", topics))
+    }
+
+    @Test
+    fun `what belongs to a removed topic goes too, and so do addresses`() {
+        assertEquals("connected: https://ntfy.sh/<topic>", redacted("connected: https://ntfy.sh/old-one", topics))
+        assertEquals("connected: <url>", redacted("connected: https://other.example.com/x", topics))
+        assertEquals(
+            "12-19 17:24:06 failed to connect to /<address> from /<address>",
+            redacted("12-19 17:24:06 failed to connect to /192.168.1.32 from /fe80::1c2a:3bff:fe4d:5e6f", topics),
+        )
+    }
+
+    @Test
+    fun `a long history loses its oldest entries in the link`() {
+        val url = issueUrl(listOf("Ntfyre 1.0") + List(500) { "entry-$it" }, max = 2000)
+        assertTrue(url.length <= 2000)
+        assertTrue("Ntfyre+1.0" in url && "entry-499" in url)
+        assertFalse("entry-0%0A" in url)
     }
 }
