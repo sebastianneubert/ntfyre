@@ -8,6 +8,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Handler
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +43,7 @@ class ListenService : Service() {
             val before = network
             network = available
             if (before == null || before == available) return
+            stayAwake()
             // The new network gets the same time to connect as a fresh start.
             since = Clock.now()
             jobs.keys.toList().forEach(::drop)
@@ -50,8 +52,33 @@ class ListenService : Service() {
         }
     }
 
+    private var wakeLock: PowerManager.WakeLock? = null
+
+    /**
+     * Keeps the phone awake long enough to connect. While it sleeps, neither the pause between
+     * two attempts nor the timeout of a dead connection runs on.
+     */
+    private fun stayAwake() {
+        val lock = wakeLock ?: getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ntfyre:reconnect")
+            .apply { setReferenceCounted(false) }
+            .also { wakeLock = it }
+        lock.acquire(AWAKE_MILLIS)
+    }
+
+    /** Opens the silent connections anew; false if there is none. */
+    private fun reconnect(): Boolean {
+        val silent = silentJobs(jobs.keys, { topic, back -> Watch.lastSeen(this, topic, back) }, Clock.now())
+        if (silent.isEmpty()) return false
+        stayAwake()
+        silent.forEach(::drop)
+        follow()
+        return true
+    }
+
     override fun onCreate() {
         super.onCreate()
+        running = this
         since = Clock.now()
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(networks, Handler(mainLooper))
         scope.launch {
@@ -193,6 +220,7 @@ class ListenService : Service() {
 
     override fun onDestroy() {
         since = 0
+        running = null
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networks)
         scope.cancel()
         val open = connections.all()
@@ -204,6 +232,13 @@ class ListenService : Service() {
     }
 
     companion object {
+        private const val AWAKE_MILLIS = 30_000L
+        /** Only touched on the main thread, like the connections of the service. */
+        private var running: ListenService? = null
+
+        /** For an alarm that woke the phone, see [reconnect]. */
+        fun revive(): Boolean = running?.reconnect() == true
+
         /** When the running service started, 0 if it is not running. */
         @Volatile
         var since = 0L

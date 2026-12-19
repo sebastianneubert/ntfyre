@@ -36,6 +36,10 @@ object Watch {
         if (now - prefs(context).getLong(id, 0) >= 60_000) prefs(context).edit().putLong(id, now).apply()
     }
 
+    /** When something last arrived on a stream. */
+    @Synchronized
+    fun lastSeen(context: Context, topic: String, back: Boolean): Long = lastSeen(context, stream(topic, back), Clock.now())
+
     /** A stream nobody has heard of yet counts as heard now, so it gets the usual five minutes. */
     private fun lastSeen(context: Context, id: String, now: Long): Long = seen[id]
         ?: prefs(context).getLong(id, 0).takeIf { it > 0 }

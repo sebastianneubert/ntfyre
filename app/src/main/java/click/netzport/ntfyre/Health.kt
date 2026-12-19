@@ -78,6 +78,13 @@ data class Stream(
 /** [ssid] is null if the name of the current Wi-Fi cannot be read; then assume the worst: at home. */
 fun isAway(home: String, onWifi: Boolean, ssid: String?) = home.isNotBlank() && (!onWifi || (ssid != null && ssid != home))
 
+/**
+ * The connections of [jobs] that have been silent for longer than a living one ever is. A job is
+ * named by its topic, followed by "alerts" or "ack:" for the back channel.
+ */
+fun silentJobs(jobs: Collection<String>, lastSeen: (topic: String, back: Boolean) -> Long, now: Long, timing: Timing = Timing.current) =
+    jobs.filter { now - lastSeen(it.substringBefore(' '), " ack:" in it) > timing.stale }
+
 /** What the phone allows. */
 data class Device(
     val notifications: Boolean = true,

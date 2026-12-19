@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A connection that was lost while the phone slept could stay down until the screen came on, and
+  the app said it received nothing. The alarms that look at the connections now open silent ones
+  again and keep the phone awake for that, as does a change of the network (#75).
+
 ## [0.7.0] - 2026-12-19
 
 ### Added
