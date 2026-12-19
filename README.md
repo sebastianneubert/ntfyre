@@ -9,11 +9,10 @@ An Android app for [ntfy](https://ntfy.sh) alerts that you have to deal with. Un
 Website with a live demo: <https://sebastianneubert.github.io/ntfyre/>
 
 <p>
-  <img src="docs/screenshots/open.png" width="19%" alt="Open alerts, tinted by priority">
-  <img src="docs/screenshots/closed.png" width="19%" alt="Closed alerts">
-  <img src="docs/screenshots/stats.png" width="19%" alt="Statistics">
-  <img src="docs/screenshots/look.png" width="19%" alt="Name, color and icon of a topic">
-  <img src="docs/screenshots/quiet.png" width="19%" alt="All quiet">
+  <img src="docs/screenshots/open.png" width="23%" alt="Open alerts, tinted by priority">
+  <img src="docs/screenshots/stats.png" width="23%" alt="Statistics">
+  <img src="docs/screenshots/look.png" width="23%" alt="Name, color and icon of a topic">
+  <img src="docs/screenshots/quiet.png" width="23%" alt="All quiet">
 </p>
 
 ## Why
@@ -25,7 +24,7 @@ So every alert here stays on the list until you close it. You can mute it for a 
 again when the time is up. Priority 5 sets off a siren, even in Do Not Disturb. If a whole stack of
 messages arrives at once, only the first few make noise.
 
-There is not much to set up. Add a topic and you are done. Name, color, icon and alarm tone per topic are there if you want them
+There is not much to set up. On the first start an assistant leads to a topic and tries it out; add a topic and you are done. Name, color, icon and alarm tone per topic are there if you want them
 (thirty colors in six rows of shades, a good number of icons, and eleven tones, all of them made for Ntfyre).
 A topic you do not want for a while can be switched off in the list under "Settings", "Topics".
 
@@ -45,8 +44,10 @@ Android 12 or newer. Get the APK from the [latest release](https://github.com/se
 open it on your phone and allow the installation. Allow notifications, and let the app run without
 battery restrictions, otherwise Android will put it to sleep and you miss things.
 
-Then add a topic. On ntfy.sh anybody who knows the name can read along, so pick one nobody will guess,
-or use your own server.
+The setup assistant of the first start does the rest: server, topics with their name, color and icon,
+response channel, heartbeat, what Android has to allow, and a test that shows whether the alert arrived.
+Every step can be passed over, and it is under "Settings", "Setup assistant" later. On ntfy.sh anybody who
+knows the name of a topic can read along, so keep the suggested one or pick one nobody will guess.
 
 ## Sending something
 
