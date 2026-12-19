@@ -1,7 +1,7 @@
 # Every version of the build in one place.
 [versions]
-agp = "9.0.0"
-kotlin = "2.2.10"
+agp = "9.5.3"
+kotlin = "2.5.0"
 composeBom = "2025.12.00"
 activityCompose = "1.12.0"
 coreKtx = "1.17.0"
