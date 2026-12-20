@@ -9,8 +9,12 @@ import xml.etree.ElementTree as ElementTree
 
 title, folder = sys.argv[1], sys.argv[2]
 rows, failures, total = [], [], [0, 0, 0]
+suites = []
 for path in sorted(glob.glob(f"{folder}/**/TEST-*.xml", recursive=True)):
-    suite = ElementTree.parse(path).getroot()
+    root = ElementTree.parse(path).getroot()
+    # Unit tests give one suite per file; the emulator wraps one per class in a <testsuites>.
+    suites += [root] if root.tag == "testsuite" else root.findall("testsuite")
+for suite in suites:
     cases = suite.findall("testcase")
     failed = skipped = 0
     for case in cases:
