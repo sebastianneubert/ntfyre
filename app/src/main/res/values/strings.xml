@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<!-- PluralsCandidate is ignored where no word changes with the number, or where the number is never 1. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="about_ntfy">About ntfy</string>
     <string name="about_ntfyre">About Ntfyre</string>
     <string name="ack">Ack</string>
@@ -120,13 +121,16 @@
     <string name="access_command_help">Run this on your server, then try again. With Docker, put \"docker exec CONTAINER\" in front.</string>
     <string name="action_mute_1h">Mute 1 h</string>
     <string name="activity_part">" · %1$d %2$s"</string>
-    <string name="activity_peak_day">Peak: %1$d per day</string>
-    <string name="activity_peak_hour">Peak: %1$d per hour</string>
-    <string name="activity_picked">%1$d alerts from %2$s</string>
+    <string name="activity_peak_day" tools:ignore="PluralsCandidate">Peak: %1$d per day</string>
+    <string name="activity_peak_hour" tools:ignore="PluralsCandidate">Peak: %1$d per hour</string>
+    <plurals name="activity_picked">
+        <item quantity="one">%1$d alert from %2$s</item>
+        <item quantity="other">%1$d alerts from %2$s</item>
+    </plurals>
     <string name="add_default_invalid">The default server is not a valid address.</string>
     <string name="add_name_alone">A name alone goes to %1$s</string>
     <string name="add_on">On %1$s</string>
-    <string name="alarm_more_ringing">%1$d more ringing</string>
+    <string name="alarm_more_ringing" tools:ignore="PluralsCandidate">%1$d more ringing</string>
     <string name="all_quiet">All quiet</string>
     <string name="already_subscribed">Already subscribed.</string>
     <string name="avg_ack">Avg. time to ack</string>
@@ -153,8 +157,8 @@
     <string name="chip_5">5 min</string>
     <string name="clean_action">Clean</string>
     <string name="clean_text">They are deleted and no longer count in the response times. Alerts muted forever stay.</string>
-    <string name="closed_count">%1$d closed</string>
-    <string name="closed_n">%1$d closed</string>
+    <string name="closed_count" tools:ignore="PluralsCandidate">%1$d closed</string>
+    <string name="closed_n" tools:ignore="PluralsCandidate">%1$d closed</string>
     <string name="color_blue">Blue</string>
     <string name="color_fire_orange">Fire orange</string>
     <string name="color_green">Green</string>
@@ -173,12 +177,12 @@
     <string name="due_next_h">next in %1$d h</string>
     <string name="due_next_min">next in %1$d min</string>
     <string name="due_overdue">overdue</string>
-    <string name="dur_days">%1$d days</string>
+    <string name="dur_days" tools:ignore="PluralsCandidate">%1$d days</string>
     <string name="dur_h">%1$d h</string>
     <string name="dur_lt_min">&lt;1 min</string>
     <string name="every_24">Every 24 hours</string>
     <string name="every_hour">Every hour</string>
-    <string name="every_minutes">Every %1$d minutes</string>
+    <string name="every_minutes" tools:ignore="PluralsCandidate">Every %1$d minutes</string>
     <string name="from_name">from %1$s</string>
     <string name="hb_alert">Alert</string>
     <string name="hb_connected_since">Connected since</string>
@@ -193,11 +197,11 @@
     <string name="hb_none_yet">None yet</string>
     <string name="hb_not_connected">Not connected</string>
     <string name="hb_received">Received</string>
-    <string name="hb_received_value">%1$d since %2$s</string>
+    <string name="hb_received_value" tools:ignore="PluralsCandidate">%1$d since %2$s</string>
     <string name="hb_status">Status</string>
     <string name="header_all_off">All topics off</string>
     <string name="header_away">" · away from home"</string>
-    <string name="header_connected">%1$d of %2$d connected</string>
+    <string name="header_connected" tools:ignore="PluralsCandidate">%1$d of %2$d connected</string>
     <string name="header_no_topics">No topics yet</string>
     <string name="health_blind">Not receiving alerts</string>
     <string name="health_degraded">Listening, with limitations</string>
@@ -216,12 +220,12 @@
     <string name="join">Join</string>
     <string name="join_intro">On %1$s. To join others, paste their name here.</string>
     <string name="join_public_note">" The server sees who acknowledges."</string>
-    <string name="jump_ack">%1$d ack</string>
-    <string name="jump_muted">%1$d muted</string>
-    <string name="jump_open">%1$d open</string>
+    <string name="jump_ack" tools:ignore="PluralsCandidate">%1$d ack</string>
+    <string name="jump_muted" tools:ignore="PluralsCandidate">%1$d muted</string>
+    <string name="jump_open" tools:ignore="PluralsCandidate">%1$d open</string>
     <string name="line_counts">%1$d in 24 h · %2$d in 7 days</string>
-    <string name="line_muted">%1$d muted</string>
-    <string name="line_urgent">" · %1$d urgent"</string>
+    <string name="line_muted" tools:ignore="PluralsCandidate">%1$d muted</string>
+    <string name="line_urgent" tools:ignore="PluralsCandidate">" · %1$d urgent"</string>
     <string name="move_old_server">Alerts stay. The response channel is on the old server and is switched off.</string>
     <string name="move_stay">Alerts stay. New ones come from here.</string>
     <string name="mute_1_hour">1 hour</string>
@@ -232,7 +236,7 @@
     <string name="mute_until_tomorrow">Until tomorrow 8:00</string>
     <string name="muted_all_come_back">all come back</string>
     <string name="muted_forever">Muted forever</string>
-    <string name="muted_forever_n">%1$d forever</string>
+    <string name="muted_forever_n" tools:ignore="PluralsCandidate">%1$d forever</string>
     <string name="muted_forever_word">forever</string>
     <string name="muted_rings_in">rings in %1$s</string>
     <string name="muted_tap">tap to show all</string>
@@ -263,7 +267,7 @@
     <string name="priority_urgent">Urgent</string>
     <string name="rate_24">24 hours</string>
     <string name="rate_hour">hour</string>
-    <string name="rate_minutes">%1$d minutes</string>
+    <string name="rate_minutes" tools:ignore="PluralsCandidate">%1$d minutes</string>
     <string name="rate_x">x minutes</string>
     <string name="remove_action">Remove</string>
     <string name="remove_text">Its alerts no longer arrive on this phone.</string>
@@ -303,8 +307,8 @@
     <string name="shared_ok">Shared. Ntfyre on the other phones asks whether to join.</string>
     <string name="sharing_busy">Sharing …</string>
     <string name="subscribe_to_a_topic">Subscribe to a topic</string>
-    <string name="summary_open">%1$d open</string>
-    <string name="summary_open_flood">%1$d open • flood protection active</string>
+    <string name="summary_open" tools:ignore="PluralsCandidate">%1$d open</string>
+    <string name="summary_open_flood" tools:ignore="PluralsCandidate">%1$d open • flood protection active</string>
     <string name="switch_on_a_topic">Switch on a topic</string>
     <string name="tab_closed">Closed</string>
     <string name="tab_open">Open</string>

@@ -1,12 +1,10 @@
 package click.netzport.ntfyre
 
-import androidx.compose.ui.res.pluralStringResource
-import androidx.annotation.StringRes
 import android.app.NotificationManager
 import android.content.Intent
 import android.provider.Settings
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -15,30 +13,33 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.Alignment
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.ui.semantics.Role
 
 enum class Screen(@param:StringRes val title: Int) {
     MENU(R.string.screen_menu),
@@ -327,7 +328,7 @@ private fun SendTest(topics: List<Topic>, onDismiss: () -> Unit) {
     var sending by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     val topic = topics.find { it.id == chosen }
-    val resources = androidx.compose.ui.platform.LocalContext.current.resources
+    val resources = LocalResources.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.send_test_messages)) },

@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -46,7 +47,7 @@ fun now(): Long {
 
 @Composable
 private fun duration(millis: Long): String {
-    val resources = androidx.compose.ui.platform.LocalContext.current.resources
+    val resources = LocalResources.current
     return when {
         millis < 60_000 -> resources.getString(R.string.dur_lt_min)
         millis < HOUR -> resources.getString(R.string.time_min, (millis / 60_000).toInt())
@@ -276,7 +277,7 @@ private fun Activity(history: List<Event>, topics: List<Topic>, time: Long) {
     }
     fun tint(column: Int) = if (column < topics.size) Color(palette.pick(topics[column].color)) else Accent
     val others = stringResource(R.string.others)
-    val resources = androidx.compose.ui.platform.LocalContext.current.resources
+    val resources = LocalResources.current
     fun label(column: Int) = if (column < topics.size) topics[column].shownName else others
     val counts = IntArray(slots) { perTopic[it].sum() }
     val max = counts.max().coerceAtLeast(1)
@@ -291,7 +292,7 @@ private fun Activity(history: List<Event>, topics: List<Topic>, time: Long) {
         }
         Text(
             picked?.let { index ->
-                stringResource(R.string.activity_picked, counts[index], start(index)) +
+                pluralStringResource(R.plurals.activity_picked, counts[index], counts[index], start(index)) +
                     (0 until columns).filter { perTopic[index][it] > 0 }.joinToString("") { resources.getString(R.string.activity_part, perTopic[index][it], label(it)) }
             } ?: stringResource(if (week) R.string.activity_peak_day else R.string.activity_peak_hour, counts.max()),
             style = MaterialTheme.typography.labelMedium,

@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -299,7 +300,7 @@ fun Look(topic: Topic, onChange: (Topic) -> Unit) {
         }
     }
     Group(stringResource(R.string.icon)) {
-        val resources = LocalContext.current.resources
+        val resources = LocalResources.current
         // As many to a row as fit, spread so that the margins left and right are the same.
         BoxWithConstraints(Modifier.fillMaxWidth().background(Panel).padding(12.dp)) {
             val columns = (maxWidth / 48.dp).toInt().coerceAtLeast(1)

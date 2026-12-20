@@ -1,5 +1,6 @@
 package click.netzport.ntfyre
 
+import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.app.AlarmManager
 import android.app.NotificationChannel
@@ -8,11 +9,12 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
-import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Watches whether alerts can get through, and says so when they cannot. */
@@ -44,7 +46,7 @@ object Watch {
         val id = stream(topic, back)
         val now = Clock.now()
         seen[id] = now
-        if (now - prefs(context).getLong(id, 0) >= 60_000) prefs(context).edit().putLong(id, now).apply()
+        if (now - prefs(context).getLong(id, 0) >= 60_000) prefs(context).edit { putLong(id, now) }
     }
 
     /** When something last arrived on a stream. */
@@ -63,7 +65,7 @@ object Watch {
     /** A stream nobody has heard of yet counts as heard now, so it gets the usual five minutes. */
     private fun lastSeen(context: Context, id: String, now: Long): Long = seen[id]
         ?: prefs(context).getLong(id, 0).takeIf { it > 0 }
-        ?: now.also { prefs(context).edit().putLong(id, now).apply() }
+        ?: now.also { prefs(context).edit { putLong(id, now) } }
 
     @Synchronized
     fun evaluate(context: Context, listeningSince: Long = ListenService.since.takeIf { it > 0 } ?: Clock.now()): Health {
@@ -111,11 +113,11 @@ object Watch {
         val saved = prefs(context)
         val id = beatKey(topic)
         val old = saved.all.keys.filter { it.startsWith("beat:${topic.id}|") && (it != id || topic.beatEvery == 0) }
-        if (old.isNotEmpty()) saved.edit().apply { old.forEach(::remove) }.apply()
+        if (old.isNotEmpty()) saved.edit { old.forEach(::remove) }
         if (topic.beatEvery == 0) return false
         val before = saved.getLong(id, 0).takeIf { it > 0 }
         val base = beatBase(before, away, lastSeen, now)
-        if (base != before) saved.edit().putLong(id, base).apply()
+        if (base != before) saved.edit { putLong(id, base) }
         return senderQuiet(topic.beatEvery * Timing.current.minute, topic.lastBeat, base, now)
     }
 
@@ -128,7 +130,7 @@ object Watch {
         }
         if (old.isEmpty()) return
         old.forEach(seen::remove)
-        prefs(context).edit().apply { old.forEach(::remove) }.apply()
+        prefs(context).edit { old.forEach(::remove) }
     }
 
     private fun device(context: Context): Device {
@@ -180,8 +182,10 @@ object Watch {
     }
 
     /** The system setting that solves a reason, or null if it is solved inside the app. */
+    // The dialog the Play Store restricts: an app that has to ring needs it, and this one is not there.
+    @SuppressLint("BatteryLife")
     fun fix(context: Context, cause: Cause): Intent? {
-        val own = Uri.parse("package:${context.packageName}")
+        val own = "package:${context.packageName}".toUri()
         return when (cause) {
             Cause.OFFLINE -> Intent(Settings.ACTION_WIRELESS_SETTINGS)
             Cause.NOTIFICATIONS_OFF, Cause.CHANNEL_BLOCKED ->
@@ -204,7 +208,7 @@ object Watch {
         if (bad.isEmpty()) {
             if (before != null) {
                 manager.cancel(TAG, 1)
-                prefs(context).edit().remove("notified").apply()
+                prefs(context).edit { remove("notified") }
             }
             return
         }
@@ -224,7 +228,7 @@ object Watch {
                 .setSilent(true)
                 .build(),
         )
-        prefs(context).edit().putString("notified", now).apply()
+        prefs(context).edit { putString("notified", now) }
     }
 
     /** Receiving nothing: an alert of its own that gets more urgent until somebody reacts. See [Outage]. */
@@ -239,11 +243,11 @@ object Watch {
         val alert = Store.state.value.alerts.find { it.key == Alerts.CONNECTION }
         val next = Outage.next(current, health, streams, alert, now)
         val outage = next.outage
-        saved.edit().apply {
+        saved.edit {
             if (outage == null) remove("outage.start").remove("outage.stage").remove("outage.since").remove("outage.covers")
             else putLong("outage.start", outage.start).putInt("outage.stage", outage.escalation.stage)
                 .putLong("outage.since", outage.escalation.since).putStringSet("outage.covers", outage.covers)
-        }.apply()
+        }
 
         next.raise?.let { priority ->
             History.add(context, "not receiving: alert with priority $priority")
@@ -284,7 +288,7 @@ object Watch {
     }
 
     /** After a reboot or update no notification is left, whatever was posted before. */
-    fun repost(context: Context) = prefs(context).edit().remove("notified").apply()
+    fun repost(context: Context) = prefs(context).edit { remove("notified") }
 
     /** The watchdog: looks again in a quarter of an hour, even if the app is asleep or gone by then. */
     fun schedule(context: Context) = setAlarm(context, "health", Clock.now() + Timing.current.watchdog)

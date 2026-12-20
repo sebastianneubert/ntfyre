@@ -6,7 +6,6 @@ import android.app.Activity
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
@@ -22,6 +21,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +33,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +45,7 @@ import kotlinx.coroutines.withContext
 object Setup {
     private fun prefs(context: Context) = context.getSharedPreferences("setup", Context.MODE_PRIVATE)
     fun pending(context: Context) = !prefs(context).getBoolean("done", false) && Store.state.value.topics.isEmpty()
-    fun done(context: Context) = prefs(context).edit().putBoolean("done", true).apply()
+    fun done(context: Context) = prefs(context).edit { putBoolean("done", true) }
 }
 
 private enum class Step(@param:StringRes val title: Int, @param:StringRes val intro: Int) {
@@ -256,13 +258,14 @@ private fun TopicsStep(state: State, onSignIn: (String) -> Unit) {
     }
 }
 
-@SuppressLint("BatteryLife")
+@SuppressLint("BatteryLife", "InlinedApi") // InlinedApi: POST_NOTIFICATIONS, see below.
 @Composable
 private fun PhoneStep(state: State) {
     val context = LocalContext.current
     // Read again whenever the user comes back from a dialog or the Android settings.
     var looked by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) { looked++; onPauseOrDispose {} }
+    // Android 12 has no such permission and refuses at once, which leads to the settings below: what is needed there.
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         // Android stops asking after two refusals; then only its settings can allow it.
         val asksAgain = (context as? Activity)?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == true
@@ -277,7 +280,7 @@ private fun PhoneStep(state: State) {
         ask.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
     Allowance(R.string.setup_battery, R.string.why_battery, battery) {
-        context.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")))
+        context.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:${context.packageName}".toUri()))
     }
     // Only a server of one's own can be at home; location is asked for nothing else.
     state.topics.map { it.server }.distinct().filter(::homeWifiPossible).forEach { server ->
@@ -308,7 +311,7 @@ fun TopicTest(topic: Topic) {
     val pings by Pinger.pings.collectAsStateWithLifecycle()
     val listening by ListenService.backConnected.collectAsStateWithLifecycle()
     var nonce by rememberSaveable(topic.id) { mutableStateOf("") }
-    var testedAt by rememberSaveable(topic.id) { mutableStateOf(0L) }
+    var testedAt by rememberSaveable(topic.id) { mutableLongStateOf(0L) }
     var sending by remember { mutableStateOf(false) }
     // The status of publishing, 0 if the server was not reached, null while nothing has been answered.
     var code by rememberSaveable(topic.id) { mutableStateOf<Int?>(null) }

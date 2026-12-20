@@ -1,16 +1,17 @@
 package click.netzport.ntfyre
 
-import android.content.res.Resources
 import android.content.Intent
+import android.content.res.Resources
 import android.graphics.Color
 import android.os.Bundle
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.ui.platform.LocalResources
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : ComponentActivity() {
@@ -64,7 +65,7 @@ fun Resources.ago(time: Long): String {
 }
 
 @androidx.compose.runtime.Composable
-fun ago(time: Long) = androidx.compose.ui.platform.LocalContext.current.resources.ago(time)
+fun ago(time: Long) = LocalResources.current.ago(time)
 
 /**
  * One way to write dates and times, as chosen in the general settings: [full] with the zone, [time]
@@ -113,4 +114,4 @@ fun Resources.span(millis: Long): String {
 }
 
 @androidx.compose.runtime.Composable
-fun span(millis: Long) = androidx.compose.ui.platform.LocalContext.current.resources.span(millis)
+fun span(millis: Long) = LocalResources.current.span(millis)
