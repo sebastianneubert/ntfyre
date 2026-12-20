@@ -4,8 +4,9 @@ plugins {
 }
 
 // Semantic version from the latest git tag, e.g. 0.2.0, or 0.2.0-3-g1a2b3c4 between releases.
+// No mark for local changes: F-Droid takes the signing out of this file and has to get the same APK.
 def describedVersion = providers.exec {
-    commandLine "git", "describe", "--tags", "--match", "[0-9]*.[0-9]*.[0-9]*", "--dirty"
+    commandLine "git", "describe", "--tags", "--match", "[0-9]*.[0-9]*.[0-9]*"
     ignoreExitValue = true
 }.standardOutput.asText.get().trim()
 def appVersion = findProperty("appVersion") ?: describedVersion ?: "0.0.0-dev"

@@ -28,7 +28,9 @@ mv CHANGELOG.tmp CHANGELOG.md
 code="$(echo "${version%%-*}" | awk -F. '{print $1 * 1000000 + $2 * 1000 + $3}')"
 store="fastlane/metadata/android/en-US/changelogs/$code.txt"
 echo "$notes" | grep -v '^###' | sed '/^$/d' | awk '{ n += length($0) + 1 } n <= 500' > "$store"
-git add CHANGELOG.md "$store"
+# F-Droid looks here for new versions, as it cannot work out what app/build.gradle does.
+printf 'versionName=%s\nversionCode=%s\n' "$version" "$code" > version.properties
+git add CHANGELOG.md "$store" version.properties
 git commit -qm "Release $version"
 git push -q -u origin "release-$version"
 gh pr create --base main --head "release-$version" --title "Release $version" --body "$notes"
