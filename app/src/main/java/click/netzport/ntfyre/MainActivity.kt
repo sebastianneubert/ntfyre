@@ -21,7 +21,7 @@ class MainActivity : ComponentActivity() {
         val bars = SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
         Store.load(this)
-        Notifier.createChannels(this)
+        Notifications.current.createChannels(this)
         ListenService.sync(this)
         // A restored activity has seen its intent; only a fresh launch is a tap on a notification.
         if (savedInstanceState == null) take(intent)

@@ -8,12 +8,12 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.app.NotificationCompat
 
-object Notifier {
+object Notifier : Notifications {
     /** The notification Android demands for the connection; the user can hide it in the settings of this channel. */
     const val SERVICE_CHANNEL = "service"
     private const val SUMMARY = 2
 
-    fun createChannels(context: Context) {
+    override fun createChannels(context: Context) {
         // Silent on purpose: Siren provides sound and vibration.
         val alarm = NotificationChannel("siren", context.getString(R.string.channel_alarm), NotificationManager.IMPORTANCE_HIGH).apply {
             setSound(null, null)
@@ -42,8 +42,7 @@ object Notifier {
         else -> stripMarkdown(alert.message)
     }
 
-    /** [alarm] false shows a priority 5 alert without siren and alarm screen. */
-    fun show(context: Context, alert: Alert, silent: Boolean = false, alarm: Boolean = true) {
+    override fun show(context: Context, alert: Alert, silent: Boolean, alarm: Boolean) {
         if (Store.state.value.isOff(alert.topicId)) return
         val channel = when (alert.priority) {
             5 -> "siren"
@@ -86,11 +85,7 @@ object Notifier {
         summarize(context, alert.topicId, channel)
     }
 
-    /**
-     * Shows the open alerts again, without sound or siren: a reboot takes all notifications.
-     * Not all of them, as Android drops new ones from an app that already shows too many.
-     */
-    fun restore(context: Context, alerts: List<Alert> = Store.state.value.active().alerts) {
+    override fun restore(context: Context, alerts: List<Alert>) {
         createChannels(context)
         alerts.filter { it.status == Status.OPEN }
             .sortedByDescending { it.priority }.take(RESTORE_LIMIT)
@@ -126,9 +121,9 @@ object Notifier {
         manager(context).notify(topicId, SUMMARY, summary)
     }
 
-    fun cancelSummary(context: Context, topicId: String) = manager(context).cancel(topicId, SUMMARY)
+    override fun cancelSummary(context: Context, topicId: String) = manager(context).cancel(topicId, SUMMARY)
 
-    fun cancel(context: Context, key: String) {
+    override fun cancel(context: Context, key: String) {
         Alarm.current.stop(key)
         manager(context).cancel(key, 1)
         // Remove the bundle together with its last alert.

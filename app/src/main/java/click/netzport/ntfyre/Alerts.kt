@@ -57,7 +57,7 @@ object Alerts {
         Store.update(context) { state ->
             state.received(topic.id, received, Clock.now()).also { result = it }.state
         }
-        result?.let { it.ring?.let { alert -> Notifier.show(context, alert, it.silent) } }
+        result?.let { it.ring?.let { alert -> Notifications.current.show(context, alert, it.silent) } }
         BackChannel.apply(context, alertKey(topic.id, received))
     }
 
@@ -75,7 +75,7 @@ object Alerts {
             val alert = outageAlert(state.alerts.find { it.key == CONNECTION }, priority, message, now, title, about)
             state.copy(alerts = state.alerts.filter { it.key != CONNECTION } + alert)
         }
-        Store.state.value.alerts.find { it.key == CONNECTION }?.let { Notifier.show(context, it) }
+        Store.state.value.alerts.find { it.key == CONNECTION }?.let { Notifications.current.show(context, it) }
     }
 
     /** Acknowledge: tell the others over the back channel. */
@@ -96,7 +96,7 @@ object Alerts {
     /** Marks an alert as being worked on and stops its ringing. */
     fun acknowledged(context: Context, key: String, by: String, at: Long, mine: Boolean = false) {
         change(context, key) { it.acknowledgedBy(by, at, mine) }
-        Notifier.cancel(context, key)
+        Notifications.current.cancel(context, key)
     }
 
     /** Hand an acknowledged alert back and tell the others. */
@@ -117,7 +117,7 @@ object Alerts {
     /** Puts an alert back among the open ones. Nobody is on it any more, so it rings again. */
     fun released(context: Context, key: String, by: String, at: Long) {
         change(context, key) { it.handedBack(by, at, Clock.now()) }
-        Store.state.value.alerts.find { it.key == key }?.let { Notifier.show(context, it) }
+        Store.state.value.alerts.find { it.key == key }?.let { Notifications.current.show(context, it) }
     }
 
     fun done(context: Context, key: String, by: String? = null) = set(context, key, Status.DONE, 0, by)
@@ -131,12 +131,12 @@ object Alerts {
     fun move(context: Context, id: String, server: String, name: String) {
         // The key changes with the topic, so remember which alarms were ringing under the new one.
         val ringing = Alarm.current.ringing.value.filter { it.startsWith("$id#") }.map { "$server/$name" + it.removePrefix(id) }
-        Store.state.value.alerts.filter { it.topicId == id }.forEach { Notifier.cancel(context, it.key) }
-        Notifier.cancelSummary(context, id)
+        Store.state.value.alerts.filter { it.topicId == id }.forEach { Notifications.current.cancel(context, it.key) }
+        Notifications.current.cancelSummary(context, id)
         Store.update(context) { it.moved(id, server, name, Clock.now() / 1000) }
         val moved = topicId(server, name)
         Store.state.value.alerts.filter { it.topicId == moved && it.status == Status.OPEN }
-            .forEach { Notifier.show(context, it, silent = true, alarm = it.key in ringing) }
+            .forEach { Notifications.current.show(context, it, silent = true, alarm = it.key in ringing) }
         ListenService.sync(context)
         Watch.evaluate(context)
     }
@@ -146,11 +146,11 @@ object Alerts {
         Store.update(context) { it.switched(id, on, Clock.now()) }
         val own = Store.state.value.alerts.filter { it.topicId == id }
         if (on) {
-            Notifier.restore(context, own)
+            Notifications.current.restore(context, own)
             schedule(context)
         } else {
-            own.forEach { Notifier.cancel(context, it.key) }
-            Notifier.cancelSummary(context, id)
+            own.forEach { Notifications.current.cancel(context, it.key) }
+            Notifications.current.cancelSummary(context, id)
         }
         ListenService.sync(context)
         Watch.evaluate(context)
@@ -181,7 +181,7 @@ object Alerts {
         due.forEach { (alert, late) ->
             val silent = late || (rung > 0 && alert.priority < 5)
             if (!late) rung++
-            Notifier.show(context, alert, silent = silent, alarm = !late)
+            Notifications.current.show(context, alert, silent = silent, alarm = !late)
         }
         schedule(context)
     }
@@ -217,6 +217,6 @@ object Alerts {
         val state = Store.state.value
         val topic = state.topics.find { t -> t.id == state.alerts.find { it.key == key }?.topicId }
         change(context, key) { it.changedTo(status, mutedUntil, by ?: state.userName(topic), Clock.now()) }
-        Notifier.cancel(context, key)
+        Notifications.current.cancel(context, key)
     }
 }
