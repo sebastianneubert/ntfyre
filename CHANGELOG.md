@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-20
+
 ### Changed
 
 - A transfer to a new phone takes nothing of Ntfyre along, as there is no backup either.
