@@ -72,15 +72,18 @@ class WatchTest : DeviceTest() {
         fun problem() = notifications.activeNotifications.find { it.tag == "health" }
         silenced = true
         doNotDisturb("none", NotificationManager.INTERRUPTION_FILTER_NONE)
+        // Do not disturb goes on to mute the streams a moment later, which is a second problem.
+        Thread.sleep(1_000)
 
         val health = Watch.evaluate(context, listeningSince = now)
         assertTrue(health.reasons.any { it.cause == Cause.TOTAL_SILENCE })
         await("problem notified") { problem() != null }
         val posted = problem()!!.postTime
 
-        Watch.evaluate(context, listeningSince = now)
+        val again = Watch.evaluate(context, listeningSince = now)
         Thread.sleep(500)
-        assertEquals(posted, problem()!!.postTime)
+        assertEquals("the phone changed in between", health.reasons, again.reasons)
+        assertEquals("posted a second time", posted, problem()!!.postTime)
 
         doNotDisturb("off", NotificationManager.INTERRUPTION_FILTER_ALL)
         Watch.evaluate(context, listeningSince = now)
