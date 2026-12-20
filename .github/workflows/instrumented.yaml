@@ -1,0 +1,64 @@
+name: Emulator tests
+
+# The tests that need Android (app/src/androidTest). They take longer than the others, so they only run
+# when asked for: on every commit of a pull request labeled "emulator-tests", and on main when the app
+# itself changed.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - '!app/src/test/**'
+      - 'gradle/**'
+      - 'gradlew'
+      - '*.gradle'
+      - 'gradle.properties'
+      - '.github/workflows/instrumented.yaml'
+
+permissions:
+  contents: read
+
+jobs:
+  emulator:
+    name: Emulator tests
+    # Setting the label starts a run; setting any other label does not start one more.
+    if: >-
+      github.event_name == 'push' ||
+      (contains(github.event.pull_request.labels.*.name, 'emulator-tests') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'emulator-tests'))
+    # On the job, so that a run that is skipped does not cancel one that is working.
+    concurrency:
+      group: emulator-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      # The emulator needs the virtualisation of the runner.
+      - name: Allow KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # The Android Gradle plugin fetches, starts and stops the emulator itself (see app/build.gradle).
+      - run: ./gradlew :app:atd34DebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+      # Fails if nothing ran at all, which would otherwise look like success.
+      - name: Results
+        if: always()
+        run: |
+          find app/build/outputs/androidTest-results -name 'TEST-*.xml' -exec grep -hE '<testsuite |<testcase |<failure' {} + > results.txt || true
+          cat results.txt
+          grep -q '<testcase ' results.txt
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: emulator-test-reports
+          path: app/build/reports/
