@@ -31,7 +31,7 @@ class ActionReceiver : BroadcastReceiver() {
         when (intent.action) {
             "work" -> Alerts.work(context, key)
             "done" -> Alerts.done(context, key)
-            "silence" -> Siren.stop(key)
+            "silence" -> Alarm.current.stop(key)
             "mute" -> Alerts.mute(context, key, Clock.now() + 3_600_000)
         }
     }

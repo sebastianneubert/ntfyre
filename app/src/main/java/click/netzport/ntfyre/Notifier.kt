@@ -55,7 +55,7 @@ object Notifier {
         val body = notificationText(alert)
         val open = openAlert(context, alert.key)
         // Ringing starts first, so that the alarm screen finds the alert.
-        if (alert.priority == 5 && alarm) Siren.start(context, alert.key, topic?.tone ?: 0)
+        if (alert.priority == 5 && alarm) Alarm.current.start(context, alert.key, topic?.tone ?: 0)
         val alarmScreen = PendingIntent.getActivity(
             context, 1, Intent(context, AlarmActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
@@ -129,7 +129,7 @@ object Notifier {
     fun cancelSummary(context: Context, topicId: String) = manager(context).cancel(topicId, SUMMARY)
 
     fun cancel(context: Context, key: String) {
-        Siren.stop(key)
+        Alarm.current.stop(key)
         manager(context).cancel(key, 1)
         // Remove the bundle together with its last alert.
         val topicId = Store.state.value.alerts.find { it.key == key }?.topicId ?: return
