@@ -2,6 +2,7 @@
 
 [![Version](https://img.shields.io/github/v/release/sebastianneubert/ntfyre?label=version)](https://github.com/sebastianneubert/ntfyre/releases/latest)
 [![Tests](https://img.shields.io/github/actions/workflow/status/sebastianneubert/ntfyre/ci.yaml?branch=main&label=tests)](https://github.com/sebastianneubert/ntfyre/actions/workflows/ci.yaml)
+[![Emulator tests](https://img.shields.io/github/actions/workflow/status/sebastianneubert/ntfyre/instrumented.yaml?branch=main&event=push&label=emulator%20tests)](https://github.com/sebastianneubert/ntfyre/actions/workflows/instrumented.yaml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
 An Android app for [ntfy](https://ntfy.sh) alerts that you have to deal with. Unofficial, not part of the ntfy project.
@@ -133,6 +134,9 @@ version is tagged. To run all of it locally:
 
 In pull requests a new warning of the Kotlin compiler or of lint fails the check. Add
 `-PwarningsAsErrors` to the command above to get the same locally.
+
+The tests that need Android run on an emulator at GitHub: on every commit of a pull request with the label
+`emulator-tests`, and on `main` when the app has changed.
 
 `main` only changes through pull requests. For a release, the changes have to be written down under
 `[Unreleased]` in `CHANGELOG.md`. Then, on an up to date `main`:

@@ -71,6 +71,18 @@ android {
         compose = true
         resValues = true
     }
+    // The emulator of the CI, without what a test does not need (no Google, no screen to look at).
+    testOptions {
+        managedDevices {
+            localDevices {
+                atd34 {
+                    device = "Pixel 2"
+                    apiLevel = 34
+                    systemImageSource = "aosp-atd"
+                }
+            }
+        }
+    }
     lint {
         warningsAsErrors = strict
         // Only reported: these would turn red when somebody else publishes a release or the machine has a newer SDK,
