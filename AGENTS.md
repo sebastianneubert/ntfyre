@@ -1,5 +1,28 @@
 # For coding agents
 
+## Ways of working
+
+- Long builds are for CI: push and let GitHub check. Build here only what CI cannot, such as a demo APK,
+  and say so before.
+- `main` changes only through pull requests. Merge, tag and release only when asked to.
+- A change a user notices gets a line in `CHANGELOG.md` under `[Unreleased]`.
+- Fix warnings, or suppress them at the spot with the reason. No new lint baseline.
+
+## What the app stays
+
+- No Google dependencies, and releases can be rebuilt from their source (F-Droid relies on it, see
+  `.github/workflows/reproducible.yaml`).
+- No backup and no transfer to another device.
+- Logins, tokens and texts of messages never go into a log. Real server or topic names do not go into
+  issues or pull requests: on `ntfy.sh` the name of a topic is enough to read and write it.
+
+## Trying it on a device
+
+- Use the demo app (`-PidSuffix=.demo`) and leave the real one alone.
+- Test messages say that they come from Ntfyre.
+- **Nothing that rings or notifies on a real phone without asking first.** People may be asleep, or have
+  it on their ears.
+
 ## Emulator tests
 
 The tests in `app/src/androidTest` need Android. The workflow `.github/workflows/instrumented.yaml`
