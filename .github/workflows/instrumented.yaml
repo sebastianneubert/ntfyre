@@ -48,8 +48,24 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      # What takes longest to set up: the emulator, its system image and a booted device to start from.
+      # A cache filled on main serves every pull request. The number in the key goes up when the device changes.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            /usr/local/lib/android/sdk/emulator
+            /usr/local/lib/android/sdk/system-images/android-34/aosp_atd
+            ~/.android/avd/gradle-managed
+            ~/.config/.android/avd/gradle-managed
+          key: emulator-atd34-1
+      # What Gradle has built before; a new entry each time, started from the latest one.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: emulator-build-${{ github.sha }}
+          restore-keys: emulator-build-
       # The Android Gradle plugin fetches, starts and stops the emulator itself (see app/build.gradle).
-      - run: ./gradlew :app:atd34DebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+      - run: ./gradlew :app:atd34DebugAndroidTest --build-cache -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
       # Fails if nothing ran at all, which would otherwise look like success.
       - name: Results
         if: always()
