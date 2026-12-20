@@ -21,7 +21,7 @@ open class PingRounds(
     private val elapsed: () -> Long = SystemClock::elapsedRealtime,
     /** Stands still while the phone sleeps; measures how long a message takes. */
     private val uptime: () -> Long = SystemClock::uptimeMillis,
-    private val publish: (server: String, topic: String, body: String, headers: Map<String, String>) -> Int? =
+    private val publish: (server: String, topic: String, body: String, headers: Map<String, String>) -> Unit =
         { server, topic, body, headers -> BackChannel.post(server, topic, body, headers) },
     private val scope: CoroutineScope = Background.scope,
     /** Looks at the health again: a message came back, or its time is up. */
@@ -75,7 +75,7 @@ open class PingRounds(
         val app = context.applicationContext
         val body = JSONObject().put("ntfyre", "ping").put("nonce", nonce).toString()
         // Neither stored on the server nor pushed through Google: only whoever listens now gets it.
-        scope.launch { publish(topic.ackHost, topic.ackTopic, body, mapOf("Cache" to "no", "Firebase" to "no")) ; Unit }
+        scope.launch { publish(topic.ackHost, topic.ackTopic, body, mapOf("Cache" to "no", "Firebase" to "no")) }
         // Look again once the time is up, without waiting for the next regular check.
         scope.launch {
             delay(Timing.current.pingTimeout + 500)

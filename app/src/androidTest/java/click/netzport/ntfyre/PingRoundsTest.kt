@@ -17,7 +17,7 @@ class PingRoundsTest : DeviceTest() {
     private val rounds = PingRounds(
         elapsed = { elapsed },
         uptime = { uptime },
-        publish = { _, _, body, _ -> nonces += JSONObject(body).getString("nonce"); 200 },
+        publish = { _, _, body, _ -> nonces += JSONObject(body).getString("nonce") },
         scope = scope,
         lookAgain = {},
     )
