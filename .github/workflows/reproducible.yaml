@@ -47,7 +47,10 @@ jobs:
           java-version: '17'
       - name: Build without the key
         working-directory: elsewhere
-        run: ./gradlew :app:assembleRelease
+        # F-Droid takes the signing out of the build file first. Releases up to 0.8.0 marked that in their version.
+        run: |
+          grep -q '"--dirty"' app/build.gradle || sed -i '/signingConfig = /d' app/build.gradle
+          ./gradlew :app:assembleRelease
       # The tool F-Droid uses: it puts the signature of the release on our build and verifies the result.
       - name: Compare with the release
         working-directory: elsewhere
