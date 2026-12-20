@@ -153,7 +153,15 @@ ol li{padding:6px 0}
 footer{margin-top:90px;border-top:1px solid var(--line);padding-top:28px;padding-bottom:40px;color:var(--muted);font-size:.9rem}
 footer p{max-width:none}
 
-@media (min-width:881px) and (max-width:1100px){.shots{grid-template-columns:repeat(2,1fr)}}
+.slide{display:none}
+/* Where the pictures do not fit side by side, they slide. */
+@media (max-width:1100px){
+  .shots{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding:12px 4px;margin-top:20px;scrollbar-width:none}
+  .shots::-webkit-scrollbar{display:none}
+  .shots figure{flex:0 0 min(250px,72%);scroll-snap-align:start}
+  .slide{display:flex;justify-content:center;gap:12px;margin-top:8px}
+  .slide .btn{width:52px;padding:6px 0 10px;text-align:center;font-size:1.7rem;line-height:1.1}
+}
 @media (max-width:880px){
   .hero,.cards,.build{grid-template-columns:minmax(0,1fr)}
   nav a:not(.brand):not(.gh){display:none}
@@ -189,7 +197,6 @@ footer p{max-width:none}
   .ladder i{transform-origin:left}
   .ladder li:hover i{transform:scaleY(1.3)}
   .tabs{justify-content:center;margin-inline:auto}
-  .shots{grid-template-columns:minmax(0,1fr);max-width:320px;margin-inline:auto;gap:36px}
   .links{justify-content:center}
   pre.code{text-align:left;font-size:clamp(9px,2.5vw,13px);padding:14px}
   ol{text-align:left;max-width:360px;margin-inline:auto;padding-left:22px}
@@ -285,12 +292,16 @@ footer p{max-width:none}
 
   <section class="wrap">
     <h2>The app itself</h2>
-    <div class="shots">
+    <div class="shots" id="shots" tabindex="0" aria-label="Screenshots">
       <figure><img src="screenshots/open.png" alt="Open alerts, tinted by priority" loading="lazy"><figcaption>Open alerts. The stronger the color, the higher the priority</figcaption></figure>
       <figure><img src="screenshots/stats.png" alt="Statistics with activity by topic and response times" loading="lazy"><figcaption>Activity by topic and response times</figcaption></figure>
       <figure><img src="screenshots/look.png" alt="Name, color and icon of a topic" loading="lazy"><figcaption>Name, color and icon for every topic</figcaption></figure>
       <figure><img src="screenshots/quiet.png" alt="All quiet" loading="lazy"><figcaption>Nothing to do: all quiet</figcaption></figure>
     </div>
+    <p class="slide">
+      <button class="btn" data-slide="-1" aria-label="Previous screenshot">‹</button>
+      <button class="btn" data-slide="1" aria-label="Next screenshot">›</button>
+    </p>
   </section>
 
   <section class="wrap" id="open">
@@ -441,6 +452,11 @@ document.querySelectorAll('.case button').forEach(b => b.onclick = async () => {
   if (await show(chosen, true)) deliver(chosen);
 });
 show(chosen, true).then(ok => ok && deliver(chosen));
+
+document.querySelectorAll('[data-slide]').forEach(b => b.onclick = () => {
+  const row = $('#shots'), step = row.querySelector('figure').offsetWidth + 16;
+  row.scrollBy({left: step * b.dataset.slide, behavior: still ? 'auto' : 'smooth'});
+});
 
 // Embers behind the hero: the more urgent the alert, the more of them.
 const canvas = $('#embers'), ctx = canvas.getContext('2d');
