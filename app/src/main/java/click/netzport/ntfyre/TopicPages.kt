@@ -327,7 +327,7 @@ fun Look(topic: Topic, onChange: (Topic) -> Unit) {
 @Composable
 fun Tone(topic: Topic, onChange: (Topic) -> Unit) {
     val context = LocalContext.current
-    DisposableEffect(Unit) { onDispose { Siren.stopPreview() } }
+    DisposableEffect(Unit) { onDispose { Alarm.current.stopPreview() } }
     Text(stringResource(R.string.rings_for_priority_5_also_in_do_not_di), Modifier.padding(horizontal = 16.dp), color = Muted)
     Text(stringResource(R.string.sounds), Modifier.padding(start = 16.dp), style = MaterialTheme.typography.titleSmall, color = Accent)
     // Two columns, so that the list stays short; the first half down the left, the rest down the right.
@@ -342,7 +342,7 @@ fun Tone(topic: Topic, onChange: (Topic) -> Unit) {
                             leading = { RadioButton(selected = selected, onClick = null) },
                             modifier = Modifier.selectable(selected, role = Role.RadioButton) {
                                 onChange(topic.copy(tone = index))
-                                Siren.preview(context, index)
+                                Alarm.current.preview(context, index)
                             },
                         )
                     }

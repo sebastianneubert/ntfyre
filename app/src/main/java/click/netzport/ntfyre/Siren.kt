@@ -19,25 +19,25 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Rings for priority 5 until every such alert has been handled. It plays on the alarm
  * stream itself, because notification sounds are swallowed by Do Not Disturb and silent mode.
  */
 @SuppressLint("StaticFieldLeak") // What is kept is the context of the application, which lives as long as this does.
-object Siren {
-    /** Keys of the alerts that are ringing right now. */
-    val ringing = MutableStateFlow(emptySet<String>())
-    /** While the alarm screen keeps the display on, only the power button can turn it off. */
+object Siren : Alarm {
+    private val keys = MutableStateFlow(emptySet<String>())
+    override val ringing = keys.asStateFlow()
     @Volatile
-    var screenHeldUntil = 0L
+    override var screenHeldUntil = 0L
     private var player: MediaPlayer? = null
     // Android only lets the instance that started a vibration cancel it, so keep it.
     private var vibrator: Vibrator? = null
 
     @Synchronized
-    fun start(context: Context, key: String, tone: Int) {
-        ringing.value += key
+    override fun start(context: Context, key: String, tone: Int) {
+        keys.value += key
         // Set together with everything else, even if the sound fails.
         if (vibrator != null) return
         watchKeys(context.applicationContext, tone)
@@ -70,9 +70,8 @@ object Siren {
 
     private var preview: MediaPlayer? = null
 
-    /** Plays a tone once, at the volume the alarm would have. */
     @Synchronized
-    fun preview(context: Context, tone: Int) {
+    override fun preview(context: Context, tone: Int) {
         stopPreview()
         preview = MediaPlayer().apply {
             setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
@@ -83,7 +82,7 @@ object Siren {
     }
 
     @Synchronized
-    fun stopPreview() {
+    override fun stopPreview() {
         preview?.release()
         preview = null
     }
@@ -151,20 +150,19 @@ object Siren {
         silence = null
     }
 
-    /** What a hardware key does: five minutes of quiet. */
-    fun muteRinging(context: Context) {
-        val keys = ringing.value
+    override fun muteRinging(context: Context) {
+        val muted = keys.value
         val until = Clock.now() + KEY_MUTE_MILLIS
-        keys.forEach { Alerts.mute(context, it, until) }
+        muted.forEach { Alerts.mute(context, it, until) }
     }
 
     private fun uri(context: Context, tone: Int) =
         "android.resource://${context.packageName}/${tones.pick(tone).second}".toUri()
 
     @Synchronized
-    fun stop(key: String) {
-        ringing.value -= key
-        if (ringing.value.isNotEmpty()) return
+    override fun stop(key: String) {
+        keys.value -= key
+        if (keys.value.isNotEmpty()) return
         screenHeldUntil = 0
         player?.release()
         player = null

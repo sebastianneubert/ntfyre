@@ -40,10 +40,10 @@ class AlarmActivity : ComponentActivity() {
         setTurnScreenOn(true)
         // Stay lit for a short while only, to spare the battery if nobody is there.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        Siren.screenHeldUntil = SystemClock.elapsedRealtime() + LIT_MILLIS
+        Alarm.current.screenHeldUntil = SystemClock.elapsedRealtime() + LIT_MILLIS
         main.postDelayed({ window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }, LIT_MILLIS)
         Store.load(this)
-        setContent { Alarm(onFinished = ::finish) }
+        setContent { AlarmScreen(onFinished = ::finish) }
     }
 
     override fun onDestroy() {
@@ -58,7 +58,7 @@ class AlarmActivity : ComponentActivity() {
         if (event.keyCode != KeyEvent.KEYCODE_VOLUME_UP && event.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN) {
             return super.dispatchKeyEvent(event)
         }
-        if (event.action == KeyEvent.ACTION_DOWN) Siren.muteRinging(this)
+        if (event.action == KeyEvent.ACTION_DOWN) Alarm.current.muteRinging(this)
         return true
     }
 
@@ -68,8 +68,8 @@ class AlarmActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Alarm(onFinished: () -> Unit) {
-    val ringing by Siren.ringing.collectAsStateWithLifecycle()
+private fun AlarmScreen(onFinished: () -> Unit) {
+    val ringing by Alarm.current.ringing.collectAsStateWithLifecycle()
     val state by Store.state.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     val alert = state.alerts.find { it.key in ringing }

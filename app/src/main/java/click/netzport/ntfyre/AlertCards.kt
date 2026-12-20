@@ -163,7 +163,7 @@ private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = n
     var expanded by remember { mutableStateOf(onCollapse != null) }
     LaunchedEffect(focused) { if (focused) expanded = true }
     val ring = rememberRing(focused)
-    val ringing = alert.key in Siren.ringing.collectAsStateWithLifecycle().value
+    val ringing = alert.key in Alarm.current.ringing.collectAsStateWithLifecycle().value
     var menu by remember { mutableStateOf(false) }
     val color = Color(palette.pick(topic?.color ?: 0))
     val shape = RoundedCornerShape(24.dp)
@@ -198,7 +198,7 @@ private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = n
             )
             .then(if (ring > 0f) Modifier.border(3.dp, Color.White.copy(alpha = ring), shape) else Modifier)
             // While the siren rings for this alert, a tap on the card stops it, without muting the alert.
-            .clickable { if (ringing) Siren.stop(alert.key) else if (onCollapse != null) onCollapse() else expanded = !expanded }
+            .clickable { if (ringing) Alarm.current.stop(alert.key) else if (onCollapse != null) onCollapse() else expanded = !expanded }
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

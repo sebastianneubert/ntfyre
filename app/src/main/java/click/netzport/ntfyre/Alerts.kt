@@ -130,7 +130,7 @@ object Alerts {
     /** Subscribes a topic elsewhere. Notifications carry the old keys, so they are raised anew. */
     fun move(context: Context, id: String, server: String, name: String) {
         // The key changes with the topic, so remember which alarms were ringing under the new one.
-        val ringing = Siren.ringing.value.filter { it.startsWith("$id#") }.map { "$server/$name" + it.removePrefix(id) }
+        val ringing = Alarm.current.ringing.value.filter { it.startsWith("$id#") }.map { "$server/$name" + it.removePrefix(id) }
         Store.state.value.alerts.filter { it.topicId == id }.forEach { Notifier.cancel(context, it.key) }
         Notifier.cancelSummary(context, id)
         Store.update(context) { it.moved(id, server, name, Clock.now() / 1000) }
