@@ -75,7 +75,7 @@ open class PingRounds(
         val app = context.applicationContext
         val body = JSONObject().put("ntfyre", "ping").put("nonce", nonce).toString()
         // Neither stored on the server nor pushed through Google: only whoever listens now gets it.
-        scope.launch { publish(topic.ackHost, topic.ackTopic, body, mapOf("Cache" to "no", "Firebase" to "no")) }
+        scope.launch { publish(topic.ackHost, topic.ackTopic, body, mapOf("Cache" to "no", "Firebase" to "no")) ; Unit }
         // Look again once the time is up, without waiting for the next regular check.
         scope.launch {
             delay(Timing.current.pingTimeout + 500)
