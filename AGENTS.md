@@ -28,3 +28,18 @@ runs them.
 - Only actions of GitHub and of Gradle, pinned by commit hash.
 - The emulator is cached under a key with a number (`emulator-atd34-1`). Raise it when the device
   changes.
+
+## Before a merge
+
+Every pull request gets a review of its own before it is merged, also a small one. Read the whole diff
+closely, as an Android expert, with an eye on:
+
+- **Security:** what leaves the phone or ends up in logs, permissions, exported components, how logins and
+  topic names are handled, what a sender of a message could do with it.
+- **Performance:** work on the main thread, wake locks, alarms and battery, reads and writes that grow
+  with the amount of data.
+- **Best practices:** how Android wants it done on every version from `minSdk` to the newest, no
+  deprecated calls, lifecycle and threads.
+
+Green checks are not this review. Note its result as a comment on the pull request: what was fixed, what
+was left and why, and what was not tried. Changes after the review mean looking again at what changed.
