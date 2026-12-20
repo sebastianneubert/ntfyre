@@ -70,8 +70,11 @@ object History {
     }
 }
 
-/** [error] without what differs at every attempt, so that the same failure is written down once. */
-fun failureKind(error: String) = error.replace(Regex("""\(port \d+\)"""), "")
+/**
+ * [error] without the port the phone took for this attempt, so that the same failure is written down
+ * once. The port of the server stays: another one is another failure.
+ */
+fun failureKind(error: String) = error.replace(Regex("""(from /\S+) \(port \d+\)"""), "$1")
 
 /** [lines] with [line] at the end, without the oldest ones beyond [max]. An entry is one line. */
 fun appended(lines: List<String>, line: String, max: Int) = (lines + line.replace('\n', ' ').take(MAX_LINE)).takeLast(max)
