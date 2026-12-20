@@ -7,17 +7,50 @@ import android.content.Intent
 import org.json.JSONObject
 import java.util.Calendar
 
-/** Rules for what happens to an incoming message and to the user's decision. */
-object Alerts {
+/** The alerts of the app. */
+object Alerts : AlertActions() {
+    /** The app's own alert about receiving nothing, and the pseudo topic it lives in. */
+    const val CONNECTION = "$OWN_TOPIC#connection"
+}
+
+/** Has [ActionReceiver] called when the next mute ends. */
+private fun wakeByAlarm(context: Context, at: Long) {
+    val alarms = context.getSystemService(AlarmManager::class.java)
+    val intent = PendingIntent.getBroadcast(
+        context, 0, Intent(context, ActionReceiver::class.java).setAction("wake"), PendingIntent.FLAG_IMMUTABLE,
+    )
+    if (alarms.canScheduleExactAlarms()) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
+    else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
+}
+
+/**
+ * What happens to an incoming message and to the user's decision. The rules are pure and in the state;
+ * this ties them to the rest of the app, which is handed in, so that tests can stand in for it. The
+ * app has one, [Alerts].
+ */
+open class AlertActions(
+    private val state: () -> State = { Store.state.value },
+    private val update: (Context, (State) -> State) -> Unit = { context, edit -> Store.update(context, change = edit) },
+    private val load: (Context) -> Unit = { Store.load(it) },
+    private val notifications: () -> Notifications = { Notifications.current },
+    private val alarm: () -> Alarm = { Alarm.current },
+    private val backChannel: () -> ResponseChannel = { BackChannel },
+    private val now: () -> Long = { Clock.now() },
+    /** Looks at the health again. */
+    private val lookAgain: (Context) -> Unit = { Watch.evaluate(it) },
+    /** Opens and closes connections to match the topics. */
+    private val resubscribe: (Context) -> Unit = { ListenService.sync(it) },
+    private val wakeAt: (Context, Long) -> Unit = ::wakeByAlarm,
+) {
     fun receive(context: Context, topic: Topic, json: JSONObject) {
         // The connection may still deliver while its topic is being switched off.
-        if (Store.state.value.isOff(topic.id)) return
+        if (state().isOff(topic.id)) return
         val event = json.optString("event")
         val id = json.optString("id")
         val sequence = json.optString("sequence_id").ifEmpty { id }
 
         if (event == "message_delete" || event == "message_clear") {
-            Store.state.value.withdrawn(topic.id, sequence)?.let { done(context, it.key, by = "sender") }
+            state().withdrawn(topic.id, sequence)?.let { done(context, it.key, by = "sender") }
             return
         }
         if (event != "message") return
@@ -27,42 +60,39 @@ object Alerts {
         val priority = json.optInt("priority", 3)
         val tags = json.optJSONArray("tags")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty()
         if (isHeartbeat(priority, tags)) {
-            Store.update(context) { state ->
+            update(context) { state ->
                 state.copy(topics = state.topics.map {
                     if (it.id != topic.id) it
                     // A server clock running ahead must not buy the sender extra time.
-                    else it.heard(id, json.optLong("time")).beaten(minOf(time, Clock.now()))
+                    else it.heard(id, json.optLong("time")).beaten(minOf(time, now()))
                 })
             }
             // Ends a "quiet sender" right away.
-            Watch.evaluate(context)
+            lookAgain(context)
             return
         }
         if (isInvite(priority, tags)) {
-            Store.update(context) { it.invited(topic.id, id, json.optLong("time"), message) }
+            update(context) { it.invited(topic.id, id, json.optLong("time"), message) }
             return
         }
         // An alert counts as a sign of life too. A server clock running ahead must not buy extra time.
-        Store.update(context) { it.alive(topic.id, minOf(time, Clock.now())) }
-        if (topic.beatEvery > 0) Watch.evaluate(context)
+        update(context) { it.alive(topic.id, minOf(time, now())) }
+        if (topic.beatEvery > 0) lookAgain(context)
         val received = Message(id, sequence, json.optLong("time"), json.optString("title"), message, priority,
             markdown = json.optString("content_type").startsWith("text/markdown"))
         if (stateTitle(received.title)?.resolved == true) {
             var close: Alert? = null
-            Store.update(context) { state -> state.resolved(topic.id, received).also { close = it.close }.state }
+            update(context) { state -> state.resolved(topic.id, received).also { close = it.close }.state }
             close?.let { done(context, it.key, by = "sender") }
             return
         }
         var result: Received? = null
-        Store.update(context) { state ->
-            state.received(topic.id, received, Clock.now()).also { result = it }.state
+        update(context) { state ->
+            state.received(topic.id, received, now()).also { result = it }.state
         }
-        result?.let { it.ring?.let { alert -> Notifications.current.show(context, alert, it.silent) } }
-        BackChannel.apply(context, alertKey(topic.id, received))
+        result?.let { it.ring?.let { alert -> notifications().show(context, alert, it.silent) } }
+        backChannel().apply(context, alertKey(topic.id, received))
     }
-
-    /** The app's own alert about receiving nothing, and the pseudo topic it lives in. */
-    const val CONNECTION = "$OWN_TOPIC#connection"
 
     /** Whether there is anybody to tell, or it is the app's own alert. */
     fun ackable(state: State, alert: Alert) = alert.topicId == OWN_TOPIC ||
@@ -70,54 +100,54 @@ object Alerts {
 
     /** Raises the app's own alert, or moves it up to [priority]. */
     fun raise(context: Context, priority: Int, title: String, message: String, about: String = "") {
-        val now = Clock.now()
-        Store.update(context) { state ->
-            val alert = outageAlert(state.alerts.find { it.key == CONNECTION }, priority, message, now, title, about)
-            state.copy(alerts = state.alerts.filter { it.key != CONNECTION } + alert)
+        val now = now()
+        update(context) { state ->
+            val alert = outageAlert(state.alerts.find { it.key == Alerts.CONNECTION }, priority, message, now, title, about)
+            state.copy(alerts = state.alerts.filter { it.key != Alerts.CONNECTION } + alert)
         }
-        Store.state.value.alerts.find { it.key == CONNECTION }?.let { Notifications.current.show(context, it) }
+        state().alerts.find { it.key == Alerts.CONNECTION }?.let { notifications().show(context, it) }
     }
 
     /** Acknowledge: tell the others over the back channel. */
     fun work(context: Context, key: String) {
-        val state = Store.state.value
-        val alert = state.alerts.find { it.key == key } ?: return
+        val current = state()
+        val alert = current.alerts.find { it.key == key } ?: return
         if (alert.topicId == OWN_TOPIC) {
-            acknowledged(context, key, state.userName(), Clock.now(), mine = true)
+            acknowledged(context, key, current.userName(), now(), mine = true)
             return
         }
-        val topic = state.topics.find { it.id == alert.topicId }?.takeIf { it.ackTopic.isNotEmpty() } ?: return
-        val by = state.userName(topic)
-        val at = Clock.now()
+        val topic = current.topics.find { it.id == alert.topicId }?.takeIf { it.ackTopic.isNotEmpty() } ?: return
+        val by = current.userName(topic)
+        val at = now()
         acknowledged(context, key, by, at, mine = true)
-        BackChannel.ack(context, topic, alert, by, at)
+        backChannel().ack(context, topic, alert, by, at)
     }
 
     /** Marks an alert as being worked on and stops its ringing. */
     fun acknowledged(context: Context, key: String, by: String, at: Long, mine: Boolean = false) {
         change(context, key) { it.acknowledgedBy(by, at, mine) }
-        Notifications.current.cancel(context, key)
+        notifications().cancel(context, key)
     }
 
     /** Hand an acknowledged alert back and tell the others. */
     fun release(context: Context, key: String) {
-        val state = Store.state.value
-        val alert = state.alerts.find { it.key == key && it.status == Status.WORKING } ?: return
+        val current = state()
+        val alert = current.alerts.find { it.key == key && it.status == Status.WORKING } ?: return
         if (alert.topicId == OWN_TOPIC) {
-            released(context, key, alert.ackBy, Clock.now())
+            released(context, key, alert.ackBy, now())
             return
         }
-        val topic = state.topics.find { it.id == alert.topicId }?.takeIf { it.ackTopic.isNotEmpty() } ?: return
+        val topic = current.topics.find { it.id == alert.topicId }?.takeIf { it.ackTopic.isNotEmpty() } ?: return
         val by = alert.ackBy
-        val at = Clock.now()
+        val at = now()
         released(context, key, by, at)
-        BackChannel.release(context, topic, alert, by, at)
+        backChannel().release(context, topic, alert, by, at)
     }
 
     /** Puts an alert back among the open ones. Nobody is on it any more, so it rings again. */
     fun released(context: Context, key: String, by: String, at: Long) {
-        change(context, key) { it.handedBack(by, at, Clock.now()) }
-        Store.state.value.alerts.find { it.key == key }?.let { Notifications.current.show(context, it) }
+        change(context, key) { it.handedBack(by, at, now()) }
+        state().alerts.find { it.key == key }?.let { notifications().show(context, it) }
     }
 
     fun done(context: Context, key: String, by: String? = null) = set(context, key, Status.DONE, 0, by)
@@ -130,46 +160,46 @@ object Alerts {
     /** Subscribes a topic elsewhere. Notifications carry the old keys, so they are raised anew. */
     fun move(context: Context, id: String, server: String, name: String) {
         // The key changes with the topic, so remember which alarms were ringing under the new one.
-        val ringing = Alarm.current.ringing.value.filter { it.startsWith("$id#") }.map { "$server/$name" + it.removePrefix(id) }
-        Store.state.value.alerts.filter { it.topicId == id }.forEach { Notifications.current.cancel(context, it.key) }
-        Notifications.current.cancelSummary(context, id)
-        Store.update(context) { it.moved(id, server, name, Clock.now() / 1000) }
+        val ringing = alarm().ringing.value.filter { it.startsWith("$id#") }.map { "$server/$name" + it.removePrefix(id) }
+        state().alerts.filter { it.topicId == id }.forEach { notifications().cancel(context, it.key) }
+        notifications().cancelSummary(context, id)
+        update(context) { it.moved(id, server, name, now() / 1000) }
         val moved = topicId(server, name)
-        Store.state.value.alerts.filter { it.topicId == moved && it.status == Status.OPEN }
-            .forEach { Notifications.current.show(context, it, silent = true, alarm = it.key in ringing) }
-        ListenService.sync(context)
-        Watch.evaluate(context)
+        state().alerts.filter { it.topicId == moved && it.status == Status.OPEN }
+            .forEach { notifications().show(context, it, silent = true, alarm = it.key in ringing) }
+        resubscribe(context)
+        lookAgain(context)
     }
 
     /** Switches a topic off or on. Off takes its notifications and siren along. */
     fun switch(context: Context, id: String, on: Boolean) {
-        Store.update(context) { it.switched(id, on, Clock.now()) }
-        val own = Store.state.value.alerts.filter { it.topicId == id }
+        update(context) { it.switched(id, on, now()) }
+        val own = state().alerts.filter { it.topicId == id }
         if (on) {
-            Notifications.current.restore(context, own)
+            notifications().restore(context, own)
             schedule(context)
         } else {
-            own.forEach { Notifications.current.cancel(context, it.key) }
-            Notifications.current.cancelSummary(context, id)
+            own.forEach { notifications().cancel(context, it.key) }
+            notifications().cancelSummary(context, id)
         }
-        ListenService.sync(context)
-        Watch.evaluate(context)
+        resubscribe(context)
+        lookAgain(context)
     }
 
     fun cleanClosed(context: Context) {
         // A closed outage alert restarts the escalation; let that be noted while it is still there.
-        Watch.evaluate(context)
-        Store.update(context) { it.withoutClosed() }
+        lookAgain(context)
+        update(context) { it.withoutClosed() }
     }
 
-    fun resetStats(context: Context) = Store.update(context) { it.withStatsReset() }
+    fun resetStats(context: Context) = update(context) { it.withStatsReset() }
 
     /** Brings back every alert whose mute has run out. Only the most urgent one makes a sound. */
     fun wake(context: Context, onStart: Boolean = false) {
-        Store.load(context)
-        val now = Clock.now()
+        load(context)
+        val now = now()
         var due = emptyList<Waking>()
-        Store.update(context) { state ->
+        update(context) { state ->
             due = state.waking(now, if (onStart) LATE_WAKE_MILLIS else Long.MAX_VALUE)
             val byKey = due.associate { it.alert.key to it.alert }
             state.copy(alerts = state.alerts.map { byKey[it.key] ?: it })
@@ -181,26 +211,21 @@ object Alerts {
         due.forEach { (alert, late) ->
             val silent = late || (rung > 0 && alert.priority < 5)
             if (!late) rung++
-            Notifications.current.show(context, alert, silent = silent, alarm = !late)
+            notifications().show(context, alert, silent = silent, alarm = !late)
         }
         schedule(context)
     }
 
     /** One system alarm for the next mute that ends. */
     private fun schedule(context: Context) {
-        val next = Store.state.value.active().alerts
+        val next = state().active().alerts
             .filter { it.status == Status.MUTED && it.mutedUntil != FOREVER }
             .minOfOrNull { it.mutedUntil } ?: return
-        val alarms = context.getSystemService(AlarmManager::class.java)
-        val intent = PendingIntent.getBroadcast(
-            context, 0, Intent(context, ActionReceiver::class.java).setAction("wake"), PendingIntent.FLAG_IMMUTABLE,
-        )
-        if (alarms.canScheduleExactAlarms()) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, intent)
-        else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, intent)
+        wakeAt(context, next)
     }
 
-    fun tomorrowMorning(now: Long = Clock.now()): Long = Calendar.getInstance().apply {
-        timeInMillis = now
+    fun tomorrowMorning(at: Long = now()): Long = Calendar.getInstance().apply {
+        timeInMillis = at
         // In the small hours "tomorrow morning" means this morning.
         if (get(Calendar.HOUR_OF_DAY) >= 5) add(Calendar.DAY_OF_YEAR, 1)
         set(Calendar.HOUR_OF_DAY, 8)
@@ -210,13 +235,13 @@ object Alerts {
     }.timeInMillis
 
     private fun change(context: Context, key: String, to: (Alert) -> Alert) {
-        Store.update(context) { state -> state.copy(alerts = state.alerts.map { if (it.key == key) to(it) else it }) }
+        update(context) { state -> state.copy(alerts = state.alerts.map { if (it.key == key) to(it) else it }) }
     }
 
     private fun set(context: Context, key: String, status: Status, mutedUntil: Long, by: String? = null) {
-        val state = Store.state.value
-        val topic = state.topics.find { t -> t.id == state.alerts.find { it.key == key }?.topicId }
-        change(context, key) { it.changedTo(status, mutedUntil, by ?: state.userName(topic), Clock.now()) }
-        Notifications.current.cancel(context, key)
+        val current = state()
+        val topic = current.topics.find { t -> t.id == current.alerts.find { it.key == key }?.topicId }
+        change(context, key) { it.changedTo(status, mutedUntil, by ?: current.userName(topic), now()) }
+        notifications().cancel(context, key)
     }
 }

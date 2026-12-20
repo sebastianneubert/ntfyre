@@ -158,4 +158,47 @@ class AlertsTest : DeviceTest() {
 
         assertEquals("Another", alert().title)
     }
+
+    @Test fun aNewMessageForADoneAlertOpensItAgain() {
+        val topic = topic()
+        use(topic)
+        val key = receive(topic, "m1")
+        Alerts.done(context, key)
+
+        now += minute
+        Alerts.receive(context, topic, message("m2"))
+
+        assertEquals(Status.OPEN, alert().status)
+    }
+
+    @Test fun aMessageTheSenderTakesBackIsClosed() {
+        val topic = topic()
+        use(topic)
+        receive(topic, "m1")
+
+        Alerts.receive(context, topic, message("x", event = "message_delete", sequence = "m1"))
+
+        assertEquals(Status.DONE, alert().status)
+    }
+
+    @Test fun theAppsOwnAlertIsAcknowledgedWithoutTellingAnybody() {
+        use(topic(ackTopic = "back"))
+        Alerts.raise(context, 3, "Not receiving alerts", "No connection")
+
+        Alerts.work(context, Alerts.CONNECTION)
+
+        assertEquals(Status.WORKING, alert().status)
+        assertTrue(Store.state.value.outbox.isEmpty())
+    }
+
+    @Test fun closedAlertsCanBeCleared() {
+        val topic = topic()
+        use(topic)
+        val key = receive(topic, "m1")
+        Alerts.done(context, key)
+
+        Alerts.cleanClosed(context)
+
+        assertTrue(Store.state.value.alerts.none { it.key == key })
+    }
 }
