@@ -116,6 +116,16 @@ ul.plain li{padding:12px 0;border-bottom:1px solid var(--line)}
 pre.code{font:13px/1.8 var(--mono);background:#090a0e;border:1px solid var(--line);border-radius:14px;padding:18px;overflow-x:auto;margin-top:18px}
 ol{margin:18px 0 26px 22px}
 ol li{padding:6px 0}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;max-width:680px;margin-top:24px}
+.tabs input{position:absolute;opacity:0}
+.tabs label{padding:9px 24px;border-radius:999px;border:1px solid var(--line);font-weight:700;cursor:pointer}
+.tabs input:checked+label{background:var(--text);color:var(--ink)}
+.tabs input:focus-visible+label{outline:3px solid var(--ember);outline-offset:3px}
+.panel{display:none;flex-basis:100%;min-width:0;margin-top:8px;padding:24px;background:var(--panel);border:1px solid var(--line);border-radius:18px}
+.panel p+p,.panel pre{margin-top:18px}
+.panel pre.code{white-space:pre-wrap;word-break:break-all}
+#way-apk:checked~.apk,#way-fdroid:checked~.fdroid{display:block}
+
 footer{margin-top:90px;border-top:1px solid var(--line);padding-top:28px;padding-bottom:40px;color:var(--muted);font-size:.9rem}
 footer p{max-width:none}
 
@@ -152,6 +162,7 @@ footer p{max-width:none}
   .ladder li{display:grid;grid-template-columns:64px 1fr;column-gap:12px;align-items:center}
   .ladder i{grid-column:1/-1;height:10px;width:var(--w);border-radius:5px;margin:0 0 4px;background:linear-gradient(90deg,var(--ember),var(--flare))}
 
+  .tabs{justify-content:center;margin-inline:auto}
   .shots{grid-template-columns:minmax(0,1fr);max-width:320px;margin-inline:auto;gap:36px}
   .two{gap:44px}
   pre.code{text-align:left;font-size:clamp(9px,2.5vw,13px);padding:14px}
@@ -280,17 +291,30 @@ cd ntfyre
 
   <section class="wrap" id="install">
     <h2>Install it</h2>
+    <div class="tabs">
+      <input type="radio" name="way" id="way-apk" checked>
+      <label for="way-apk">APK</label>
+      <input type="radio" name="way" id="way-fdroid">
+      <label for="way-fdroid">F-Droid</label>
+
+      <div class="panel apk">
+        <p>Get the APK from the latest release, open it on your phone and allow the installation.</p>
+        <p><a class="btn main" href="https://github.com/sebastianneubert/ntfyre/releases/latest">Download the APK</a></p>
+      </div>
+
+      <div class="panel fdroid">
+        <p>With the <a href="https://f-droid.org">F-Droid app</a> you get updates by themselves. Add our repository, then install Ntfyre from it. It carries the same APKs as the releases.</p>
+        <p><a class="btn main" href="fdroidrepos://sebastianneubert.github.io/ntfyre/fdroid/repo?fingerprint=D6F8AE94B006D8DD760FB570B76A082ED41ADAC26BA5DCA831C5125C85B9C8CD">Add to F-Droid</a></p>
+        <p class="soft">Does the button do nothing? Add this address in F-Droid under “Settings”, “Repositories”:</p>
+        <pre class="code">https://sebastianneubert.github.io/ntfyre/fdroid/repo?fingerprint=D6F8AE94B006D8DD760FB570B76A082ED41ADAC26BA5DCA831C5125C85B9C8CD</pre>
+      </div>
+    </div>
+
+    <h3 style="margin-top:36px">Then</h3>
     <ol>
-      <li>Get the APK from the latest release, open it on your phone and allow the installation.</li>
       <li>Allow notifications, and let the app run without battery restrictions.</li>
       <li>The setup assistant leads you to a topic and sends a test alert. On ntfy.sh anybody who knows the name of a topic can read along, so keep the suggested one.</li>
     </ol>
-    <a class="btn main" href="https://github.com/sebastianneubert/ntfyre/releases/latest">Download the APK</a>
-
-    <h3 style="margin-top:40px">Updates through F-Droid</h3>
-    <p class="soft">With the <a href="https://f-droid.org">F-Droid app</a> on your phone, add our repository and install Ntfyre from there. It carries the same APKs as the releases. If the button does nothing, add this address in F-Droid under “Settings”, “Repositories”:</p>
-    <pre class="code" style="white-space:pre-wrap;word-break:break-all">https://sebastianneubert.github.io/ntfyre/fdroid/repo?fingerprint=D6F8AE94B006D8DD760FB570B76A082ED41ADAC26BA5DCA831C5125C85B9C8CD</pre>
-    <p style="margin-top:18px"><a class="btn" href="fdroidrepos://sebastianneubert.github.io/ntfyre/fdroid/repo?fingerprint=D6F8AE94B006D8DD760FB570B76A082ED41ADAC26BA5DCA831C5125C85B9C8CD">Add to F-Droid</a></p>
   </section>
 </main>
 
