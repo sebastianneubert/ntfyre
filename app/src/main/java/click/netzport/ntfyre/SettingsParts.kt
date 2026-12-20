@@ -1,5 +1,6 @@
 package click.netzport.ntfyre
 
+import android.annotation.SuppressLint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -24,6 +25,8 @@ fun Group(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
     }
 }
 
+// Most calls name the texts and the icon by position, so the modifier stays behind them.
+@SuppressLint("ModifierParameter")
 @Composable
 fun Entry(
     title: String,

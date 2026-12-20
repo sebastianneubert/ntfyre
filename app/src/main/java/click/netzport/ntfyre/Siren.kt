@@ -1,28 +1,30 @@
 package click.netzport.ntfyre
 
+import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.SystemClock
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
-import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
+import android.os.SystemClock
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Log
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * Rings for priority 5 until every such alert has been handled. It plays on the alarm
  * stream itself, because notification sounds are swallowed by Do Not Disturb and silent mode.
  */
+@SuppressLint("StaticFieldLeak") // What is kept is the context of the application, which lives as long as this does.
 object Siren {
     /** Keys of the alerts that are ringing right now. */
     val ringing = MutableStateFlow(emptySet<String>())
@@ -148,7 +150,7 @@ object Siren {
     }
 
     private fun uri(context: Context, tone: Int) =
-        Uri.parse("android.resource://${context.packageName}/${tones.pick(tone).second}")
+        "android.resource://${context.packageName}/${tones.pick(tone).second}".toUri()
 
     @Synchronized
     fun stop(key: String) {

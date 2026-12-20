@@ -2,6 +2,7 @@ package click.netzport.ntfyre
 
 import android.content.Context
 import android.util.Base64
+import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 
 enum class Status { OPEN, WORKING, DONE, MUTED }
@@ -153,11 +154,11 @@ object Store {
         val stored = open(kept, legacy, Secret::decrypt, Secret::encrypt) { raw ->
             // A state that cannot be read must not make the app crash at every start: keep it aside and begin anew.
             failed = true
-            prefs.edit().putString("state_unreadable", raw).apply()
+            prefs.edit { putString("state_unreadable", raw) }
         }
         // What earlier versions kept as one text goes only once the database holds the state, or when
         // the text is kept aside as unreadable; else it is the only copy and the next start tries again.
-        if (legacy != null && (stored || failed)) prefs.edit().apply { if (!failed) putString("state_imported", legacy) }.remove("state").apply()
+        if (legacy != null && (stored || failed)) prefs.edit { if (!failed) putString("state_imported", legacy); remove("state") }
     }
 
     /**

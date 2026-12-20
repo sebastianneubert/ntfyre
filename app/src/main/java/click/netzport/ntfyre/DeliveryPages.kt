@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -302,7 +303,7 @@ fun heartbeatLine(topic: Topic): String? {
     if (!topic.enabled || topic.beatEvery == 0) return null
     val now = ticking()
     if (topic.lastBeat == 0L) return stringResource(R.string.heartbeat_none_received)
-    return stringResource(R.string.heartbeat_last, ago(topic.lastBeat), beatDue(topic.beatEvery * Timing.current.minute, topic.lastBeat, now).text(LocalContext.current.resources))
+    return stringResource(R.string.heartbeat_last, ago(topic.lastBeat), beatDue(topic.beatEvery * Timing.current.minute, topic.lastBeat, now).text(LocalResources.current))
 }
 
 /** Everything known about the heartbeat of [topic], one value per row, the countdowns running. */

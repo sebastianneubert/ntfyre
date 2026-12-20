@@ -73,8 +73,6 @@ android {
     }
     lint {
         warningsAsErrors = strict
-        // What was there when the check began; anything new fails.
-        baseline = file("lint-baseline.xml")
         // Only reported: these would turn red when somebody else publishes a release or the machine has a newer SDK,
         // not when this code changes.
         informational += ["AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable", "OldTargetApi"]

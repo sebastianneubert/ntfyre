@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import androidx.core.database.sqlite.transaction
 
 /** The rows as they are kept, each as the JSON of [Codec]; settings by name. */
 class StoredRows(
@@ -54,8 +55,7 @@ class SqliteStorage(context: Context, name: String = "ntfyre.db") : StateStorage
     @Synchronized
     override fun apply(ops: List<Op>) {
         if (ops.isEmpty()) return
-        db.beginTransaction()
-        try {
+        db.transaction {
             ops.forEach { op ->
                 when (op) {
                     is Op.Clear -> listOf("topics", "alerts", "events", "settings").forEach { db.delete(it, null, null) }
@@ -74,9 +74,6 @@ class SqliteStorage(context: Context, name: String = "ntfyre.db") : StateStorage
                     )
                 }
             }
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
         }
     }
 }

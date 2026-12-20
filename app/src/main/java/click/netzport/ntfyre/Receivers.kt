@@ -39,6 +39,7 @@ class ActionReceiver : BroadcastReceiver() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         Store.load(context)
         History.add(context, "after ${intent.action?.substringAfterLast('.')}")
         Watch.repost(context)
