@@ -105,7 +105,7 @@ section{padding-top:80px;padding-bottom:20px}
 .cases{margin-top:32px;display:grid;grid-template-columns:repeat(6,1fr);gap:16px}
 .case{grid-column:span 2;position:relative;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:22px;transition:transform .3s,border-color .3s,box-shadow .3s}
 .case:nth-child(-n+2){grid-column:span 3}
-.case:hover,.case:focus-within{transform:translateY(-5px);border-color:var(--ember);box-shadow:0 24px 44px -22px rgba(255,138,31,.55)}
+.case:hover,.case:has(:focus-visible){transform:translateY(-5px);border-color:var(--ember);box-shadow:0 24px 44px -22px rgba(255,138,31,.55)}
 .case svg{width:100%;height:150px;margin-bottom:18px;border-radius:14px;background:radial-gradient(circle at 50% 110%,rgba(255,138,31,.2),#10121a 70%);fill:none;stroke-linecap:round;stroke-linejoin:round}
 .case .l{stroke:#3d4356;stroke-width:3}
 .case .fill{stroke:url(#warm);stroke-width:4}
@@ -115,7 +115,7 @@ section{padding-top:80px;padding-bottom:20px}
 .case .ok,.case .okfill{fill:#34d399}
 .case .tick{stroke:#0f1117;stroke-width:4}
 .case text{fill:var(--text);font:800 19px var(--display);text-anchor:middle}
-.case .badge{position:absolute;top:34px;left:34px;font-size:.72rem;font-weight:700;padding:3px 10px;border-radius:999px;background:rgba(15,17,23,.85);border:1px solid var(--line)}
+.case .badge{position:absolute;top:30px;left:30px;font-size:.72rem;font-weight:700;padding:3px 10px;border-radius:999px;background:rgba(15,17,23,.85);border:1px solid var(--line)}
 .case p{color:var(--muted);font-size:.95rem;margin:8px 0 16px}
 .case button{margin-top:auto;align-self:flex-start;color:var(--ember);font-weight:700;font-size:.9rem}
 .case button::after{content:"";position:absolute;inset:0;border-radius:22px}
@@ -178,7 +178,7 @@ footer p{max-width:none}
 .slide{display:none}
 /* Where the pictures do not fit side by side, they slide. */
 @media (max-width:1100px){
-  .shots{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding:12px 4px;margin-top:20px;scrollbar-width:none}
+  .shots{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding:18px 6px 8px;margin-top:14px;scrollbar-width:none}
   .shots::-webkit-scrollbar{display:none}
   .shots figure{flex:0 0 min(250px,72%);scroll-snap-align:start}
   .slide{display:flex;justify-content:center;gap:12px;margin-top:8px}
@@ -290,7 +290,7 @@ footer p{max-width:none}
     <svg class="defs" aria-hidden="true"><linearGradient id="warm" gradientUnits="userSpaceOnUse" x1="0" y1="120" x2="240" y2="0"><stop offset="0" stop-color="#ff8a1f"/><stop offset="1" stop-color="#ffd23f"/></linearGradient></svg>
     <div class="cases">
       <article class="case">
-        <svg viewBox="0 0 240 120" aria-hidden="true">
+        <svg viewBox="0 -12 240 132" aria-hidden="true">
           <rect class="l" x="22" y="26" width="88" height="20" rx="6"/><rect class="l" x="22" y="51" width="88" height="20" rx="6"/><rect class="l" x="22" y="76" width="88" height="20" rx="6"/>
           <circle class="ok" cx="34" cy="36" r="3.5"/><circle class="hot blink" cx="34" cy="61" r="3.5"/><circle class="ok" cx="34" cy="86" r="3.5"/>
           <path class="l" d="M48 36h46M48 61h46M48 86h46"/>
@@ -300,10 +300,10 @@ footer p{max-width:none}
         <span class="badge">Priority 4</span>
         <h3>Your homelab</h3>
         <p>A full disk, an expiring certificate, a failed backup. It stays until you close it.</p>
-        <button data-title="Disk almost full" data-msg="/data at 92 %" data-p="4">Send it to the phone ↑</button>
+        <button aria-label="Send it to the phone: the homelab alert" data-title="Disk almost full" data-msg="/data at 92 %" data-p="4">Send it to the phone ↑</button>
       </article>
       <article class="case">
-        <svg viewBox="0 0 240 120" aria-hidden="true">
+        <svg viewBox="0 -12 240 132" aria-hidden="true">
           <path class="l" d="M16 104h208M16 76h208M16 20h208" opacity=".5"/>
           <path class="dash" d="M16 48h208"/>
           <path class="fill draw" pathLength="100" d="M16 90l22-6 18 4 20-14 16-48 18-6 16 14 16 46 22 8 20-4"/>
@@ -312,10 +312,10 @@ footer p{max-width:none}
         <span class="badge">Priority 3</span>
         <h3>Grafana and Alertmanager</h3>
         <p>A “[RESOLVED]” message closes its alert. Nothing to clean up.</p>
-        <button data-title="[FIRING:1] High load" data-msg="load5 is 14 on db-1" data-resolve="High load" data-p="3">Send it to the phone ↑</button>
+        <button aria-label="Send it to the phone: the Grafana alert" data-title="[FIRING:1] High load" data-msg="load5 is 14 on db-1" data-resolve="High load" data-p="3">Send it to the phone ↑</button>
       </article>
       <article class="case">
-        <svg viewBox="0 0 240 120" aria-hidden="true">
+        <svg viewBox="0 -12 240 132" aria-hidden="true">
           <path class="dash" d="M62 68h38M140 68h38"/>
           <g class="person"><circle class="l" cx="42" cy="68" r="22"/><circle class="l" cx="42" cy="62" r="7"/><path class="l" d="M30 83c3-13 21-13 24 0"/></g>
           <g class="person"><circle class="l" cx="198" cy="68" r="22"/><circle class="l" cx="198" cy="62" r="7"/><path class="l" d="M186 83c3-13 21-13 24 0"/></g>
@@ -324,10 +324,10 @@ footer p{max-width:none}
         <span class="badge">Priority 5</span>
         <h3>A small on-call team</h3>
         <p>Tap “Ack” and the others see it is yours. All it takes is a second ntfy topic.</p>
-        <button data-title="API is down" data-msg="502 from api.example.org" data-p="5">Send it to the phone ↑</button>
+        <button aria-label="Send it to the phone: the on-call alert" data-title="API is down" data-msg="502 from api.example.org" data-p="5">Send it to the phone ↑</button>
       </article>
       <article class="case">
-        <svg viewBox="0 0 240 120" aria-hidden="true">
+        <svg viewBox="0 -12 240 132" aria-hidden="true">
           <path class="l" d="M56 60L120 16l64 44M68 54v52h104V54"/>
           <rect class="l" x="84" y="66" width="30" height="34" rx="4"/><circle class="l" cx="99" cy="84" r="8"/>
           <path class="hotfill" d="M145 62c10 14 14 20 14 27a14 14 0 0 1-28 0c0-7 4-13 14-27z"/>
@@ -335,17 +335,17 @@ footer p{max-width:none}
         <span class="badge">Priority 5</span>
         <h3>The house</h3>
         <p>Water under the washing machine wakes you, also in Do Not Disturb.</p>
-        <button data-title="Water in the cellar" data-msg="Leak sensor 1 is wet" data-p="5">Send it to the phone ↑</button>
+        <button aria-label="Send it to the phone: the house alert" data-title="Water in the cellar" data-msg="Leak sensor 1 is wet" data-p="5">Send it to the phone ↑</button>
       </article>
       <article class="case">
-        <svg viewBox="0 0 240 120" aria-hidden="true">
+        <svg viewBox="0 -12 240 132" aria-hidden="true">
           <path class="fill draw" pathLength="100" d="M12 66h24l8-22 12 46 10-36 7 12h22l8-22 12 46 10-36 7 12h14"/>
           <path class="dash" d="M146 66h44"/>
           <circle class="hotfill pop" cx="208" cy="66" r="20"/><path class="tick" d="M208 55v13M208 76v.5"/></svg>
         <span class="badge">Priority 3</span>
         <h3>Jobs that must not go quiet</h3>
         <p>No sign of life for twice the usual time? Ntfyre raises the alarm itself.</p>
-        <button data-title="Missing heartbeat" data-msg="Nothing from backup for 2 h 1 min." data-p="3">Send it to the phone ↑</button>
+        <button aria-label="Send it to the phone: the heartbeat alert" data-title="Missing heartbeat" data-msg="Nothing from backup for 2 h 1 min." data-p="3">Send it to the phone ↑</button>
       </article>
     </div>
   </section>
@@ -365,7 +365,7 @@ footer p{max-width:none}
 
   <section class="wrap">
     <h2>The app itself</h2>
-    <div class="shots" id="shots" tabindex="0" aria-label="Screenshots">
+    <div class="shots" id="shots" role="region" tabindex="0" aria-label="Screenshots">
       <figure><img src="screenshots/open.png" alt="Open alerts, tinted by priority" loading="lazy"><figcaption>Open alerts. The stronger the color, the higher the priority</figcaption></figure>
       <figure><img src="screenshots/stats.png" alt="Statistics with activity by topic and response times" loading="lazy"><figcaption>Activity by topic and response times</figcaption></figure>
       <figure><img src="screenshots/look.png" alt="Name, color and icon of a topic" loading="lazy"><figcaption>Name, color and icon for every topic</figcaption></figure>
@@ -393,7 +393,7 @@ footer p{max-width:none}
     <div class="build">
       <div>
         <h3>Build it yourself</h3>
-        <p class="soft">JDK 17 and the Android SDK (platform 36).</p>
+        <p class="soft">JDK 17 and the Android SDK (platform 37.1).</p>
       </div>
 <pre class="code">git clone https://github.com/sebastianneubert/ntfyre
 cd ntfyre
@@ -422,7 +422,7 @@ cd ntfyre
       </div>
 
       <div class="panel fdroid">
-        <p>With the <a href="https://f-droid.org">F-Droid app</a> you get updates by themselves. Add our repository, then install Ntfyre from it. It carries the same APKs as the releases.</p>
+        <p>With the <a href="https://f-droid.org">F-Droid app</a> you get new versions without visiting GitHub. Add our repository, then install Ntfyre from it. It carries the same APKs as the releases.</p>
         <p><a class="btn main" href="fdroidrepos://sebastianneubert.github.io/ntfyre/fdroid/repo?fingerprint=D6F8AE94B006D8DD760FB570B76A082ED41ADAC26BA5DCA831C5125C85B9C8CD">Add to F-Droid</a></p>
         <p class="soft">Does the button do nothing? Add this address in F-Droid under “Settings”, “Repositories”:</p>
         <pre class="code">https://sebastianneubert.github.io/ntfyre/fdroid/repo?fingerprint=D6F8AE94B006D8DD760FB570B76A082ED41ADAC26BA5DCA831C5125C85B9C8CD</pre>

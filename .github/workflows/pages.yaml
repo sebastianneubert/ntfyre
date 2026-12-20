@@ -44,6 +44,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      # Pinned, and installed before the key is there.
+      - name: Install fdroidserver
+        run: pip install fdroidserver==2.4.6
+
       - name: Key of the repository
         env:
           # Pull requests never see the real key.
@@ -58,24 +66,14 @@ jobs:
           elif [ -n "$KEYSTORE_BASE64" ] && [ -n "$PASSWORD" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > fdroid/keystore.p12
           else
-            echo "::warning::No key for the F-Droid repository: the page is published without it."
-            exit 0
+            # The page points to the repository: better to keep the last one than to publish without it.
+            echo "::error::No key for the F-Droid repository."
+            exit 1
           fi
           echo "::add-mask::$PASSWORD"
           echo "FDROID_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
 
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: env.FDROID_PASSWORD != ''
-        with:
-          python-version: '3.12'
-
-      # Pinned: it runs next to the key of the repository.
-      - name: Install fdroidserver
-        if: env.FDROID_PASSWORD != ''
-        run: pip install fdroidserver==2.4.6
-
       - name: Collect the APKs of all releases
-        if: env.FDROID_PASSWORD != ''
         working-directory: fdroid
         run: |
           mkdir -p repo
@@ -85,7 +83,6 @@ jobs:
           ls repo
 
       - name: Index
-        if: env.FDROID_PASSWORD != ''
         run: |
           cp -r fastlane/metadata/android/. fdroid/metadata/click.netzport.ntfyre/
           cd fdroid
@@ -109,7 +106,7 @@ jobs:
         run: |
           mkdir -p _site/fdroid
           cp -r docs/. _site/
-          if [ -d fdroid/repo ]; then cp -r fdroid/repo _site/fdroid/repo; fi
+          cp -r fdroid/repo _site/fdroid/repo
           touch _site/.nojekyll
 
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
