@@ -48,6 +48,8 @@ class AlertsTest : DeviceTest() {
         use(topic)
         val key = receive(topic, "m1", priority = 5)
         Alerts.work(context, key)
+        // Gone first, or the old notification would pass for the new one.
+        await("notification gone") { posted(key) == null }
 
         Alerts.release(context, key)
 

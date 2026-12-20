@@ -32,8 +32,10 @@ abstract class DeviceTest {
         override fun apply(ops: List<Op>) = Unit
     }
 
+    private val emulator = Build.HARDWARE == "ranchu"
+
     @Before fun freshPhone() {
-        assumeTrue("only on an emulator", Build.HARDWARE == "ranchu")
+        assumeTrue("only on an emulator", emulator)
         instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
         Clock.source = TimeSource { now }
         Store.storage = nowhere
@@ -45,6 +47,8 @@ abstract class DeviceTest {
     }
 
     @After fun quiet() {
+        // Also called after a skipped test: a real phone is left as it is.
+        if (!emulator) return
         Siren.ringing.value.toList().forEach(Siren::stop)
         notifications.cancelAll()
         Store.state.value = State()

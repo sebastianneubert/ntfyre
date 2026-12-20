@@ -36,6 +36,10 @@ class WatchTest : DeviceTest() {
         assertTrue(health.reasons.any { it.cause == Cause.OFFLINE })
         assertNull(outage())
 
+        now = start + 9 * minute
+        Watch.evaluate(context, listeningSince = start)
+        assertNull(outage())
+
         now = start + 11 * minute
         Watch.evaluate(context, listeningSince = start)
         assertEquals(1, outage()!!.priority)
