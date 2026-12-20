@@ -56,3 +56,12 @@ jobs:
             dist/checksums.txt
           body_path: notes.md
           prerelease: ${{ contains(github.ref_name, '-') }}
+
+  # A second machine builds it again; if this fails, the release stands, but F-Droid cannot offer it.
+  reproducible:
+    needs: build-and-release
+    permissions:
+      contents: read
+    uses: ./.github/workflows/reproducible.yaml
+    with:
+      tag: ${{ github.ref_name }}
