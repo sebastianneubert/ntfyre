@@ -89,6 +89,10 @@ object Siren {
     }
 
     private const val KEY_MUTE_MILLIS = 5 * 60_000L
+    private val volumeStreams = listOf(
+        AudioManager.STREAM_MUSIC, AudioManager.STREAM_RING, AudioManager.STREAM_NOTIFICATION,
+        AudioManager.STREAM_SYSTEM, AudioManager.STREAM_ALARM, AudioManager.STREAM_VOICE_CALL,
+    )
     private var silence: MediaPlayer? = null
     private val receivers = mutableListOf<BroadcastReceiver>()
     private var watched: Context? = null
@@ -102,6 +106,7 @@ object Siren {
     private fun watchKeys(context: Context, tone: Int) {
         val audio = context.getSystemService(AudioManager::class.java)
         watched = context
+        val volumes = volumeStreams.associateWith(audio::getStreamVolume)
         listen(context, Intent.ACTION_SCREEN_OFF) {
             if (SystemClock.elapsedRealtime() < screenHeldUntil) muteRinging(context)
         }
@@ -110,8 +115,12 @@ object Siren {
             val now = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1)
             val before = intent.getIntExtra("android.media.EXTRA_PREV_VOLUME_STREAM_VALUE", now)
             if (stream >= 0 && now != before) {
-                // The press meant "be quiet", not "change the volume": put it back.
+                // The press meant "be quiet", not "change the volume": put it back. One press is reported
+                // for every stream that shares the volume, the one that was meant not necessarily first.
                 quietly { audio.setStreamVolume(stream, before, 0) }
+                volumes.forEach { (other, volume) ->
+                    if (audio.getStreamVolume(other) != volume) quietly { audio.setStreamVolume(other, volume, 0) }
+                }
                 muteRinging(context)
             }
         }

@@ -13,6 +13,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A volume key that silenced the siren could leave the volume changed.
 - On Android 12 the alarms that end a mute and look at the connections were not exact, so both could
   come late.
 - The closed alert about receiving nothing said "Topic: removed" although no topic had been removed.
