@@ -1,6 +1,7 @@
 package click.netzport.ntfyre
 
 import android.app.NotificationManager
+import android.content.Context
 import android.os.ParcelFileDescriptor
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -24,6 +25,56 @@ class WatchTest : DeviceTest() {
     }
 
     private fun outage() = Store.state.value.alerts.find { it.key == Alerts.CONNECTION }
+
+    /** A phone that is on the Wi-Fi [on], or on none. */
+    private class Phone(var on: String?, var mayRead: Boolean = true) : HomeNetwork {
+        override fun connected(context: Context) = on != null
+        override fun name(context: Context, fresh: Boolean) = on.takeIf { mayRead }
+        override fun allowedAlways(context: Context) = mayRead
+    }
+
+    @After fun realNetwork() {
+        Watch.network = Wifi
+    }
+
+    private fun homeOnly(phone: Phone) {
+        val topic = topic()
+        use(topic)
+        Store.state.value = Store.state.value.copy(homeWifi = mapOf(topic.server to "home"))
+        Watch.network = phone
+    }
+
+    @Test fun awayFromHomeTheSilenceOfAHomeServerIsNoOutage() {
+        val phone = Phone(on = null)
+        homeOnly(phone)
+        val start = now
+        Watch.evaluate(context, listeningSince = start)
+
+        now = start + 11 * minute
+        val away = Watch.evaluate(context, listeningSince = start)
+        assertEquals(1, away.away.size)
+        assertNull(outage())
+
+        // Coming home starts with the usual time to connect, and only then it counts.
+        phone.on = "home"
+        now += minute
+        val home = Watch.evaluate(context, listeningSince = start)
+        assertTrue(home.away.isEmpty())
+        assertNull(outage())
+
+        now += 11 * minute
+        Watch.evaluate(context, listeningSince = start)
+        assertEquals(1, outage()!!.priority)
+    }
+
+    @Test fun aNameThatCannotBeReadIsReportedAndCountsAsHome() {
+        homeOnly(Phone(on = "home", mayRead = false))
+
+        val health = Watch.evaluate(context, listeningSince = now)
+
+        assertTrue(health.away.isEmpty())
+        assertTrue(health.reasons.any { it.cause == Cause.WIFI_NAME })
+    }
 
     @Test fun theAlertAboutReceivingNothingComesAfterTheGraceTimeAndNotBefore() {
         use(topic())
