@@ -90,6 +90,8 @@ jobs:
           cp -r fastlane/metadata/android/. fdroid/metadata/click.netzport.ntfyre/
           cd fdroid
           chmod 600 config.yml keystore.p12
+          # The picture of the repository itself.
+          mkdir -p repo/icons && cp ../fastlane/metadata/android/en-US/images/icon.png repo/icons/icon.png
           fdroid update
           # A repository without the app or its texts must not go out.
           python3 -I - <<'PY'
