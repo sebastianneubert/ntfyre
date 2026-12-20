@@ -10,6 +10,7 @@ import android.net.Network
 import android.os.Handler
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import java.net.URL
 import kotlinx.coroutines.CoroutineScope
@@ -224,12 +225,24 @@ class ListenService : Service() {
                 android.util.Log.w("Ntfyre", "connection to $job failed: ${e.message}")
                 // A dropped connection fails too, which is no news.
                 ensureActive()
-                if (e.toString() != failure) History.add(this@ListenService, "failed: ${label(id, ack)}: $e")
-                failure = e.toString()
+                val kind = failureKind(e.toString())
+                if (kind != failure) History.add(this@ListenService, "failed: ${label(id, ack)}: $e")
+                failure = kind
             }
             ensureActive()
             if (ack) backConnected.update { it - id } else connected.update { it - id }
+            val pausedAt = SystemClock.elapsedRealtime()
             delay(wait)
+            // A server only reachable at home is tried less often elsewhere; not never, a VPN may lead
+            // there. Asking again after every pause notices the way home without a change of network.
+            var pauses = 1
+            while (pauses < AWAY_PAUSES && Watch.outOfReach(this@ListenService, id, ack)) {
+                delay(wait)
+                pauses++
+            }
+            latePause(wait * pauses, SystemClock.elapsedRealtime() - pausedAt)?.let {
+                History.add(this@ListenService, "$it: ${label(id, ack)}")
+            }
             wait = (wait * 2).coerceAtMost(60_000L)
         }
     }
@@ -266,6 +279,8 @@ class ListenService : Service() {
 
     companion object {
         private const val AWAKE_MILLIS = 30_000L
+        /** How many pauses make one while the server is out of reach: about five minutes at the longest. */
+        private const val AWAY_PAUSES = 5
         private const val BACKLOG_MILLIS = 2_000L
         /** A little more than the timeout for connecting; shorter than [AWAKE_MILLIS]. */
         private const val RECONNECT_GRACE_MILLIS = 20_000L
