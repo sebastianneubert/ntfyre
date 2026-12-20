@@ -99,11 +99,31 @@ header{position:relative}
 @keyframes ring{from{box-shadow:0 0 0 0 rgba(255,92,122,.8)}to{box-shadow:0 0 0 34px rgba(255,92,122,0)}}
 
 section{padding-top:80px;padding-bottom:20px}
-.cases{margin-top:32px;border-top:1px solid var(--line)}
-.case{display:grid;grid-template-columns:230px 1fr auto;gap:28px;align-items:center;padding:28px 0;border-bottom:1px solid var(--line)}
-.case p{color:#c9cede}
-.case button{border:1px solid var(--line);border-radius:999px;padding:9px 18px;font-weight:700;white-space:nowrap}
-.case button:hover{border-color:var(--ember);color:var(--ember)}
+.defs{position:absolute;width:0;height:0}
+.cases{margin-top:32px;display:grid;grid-template-columns:repeat(6,1fr);gap:16px}
+.case{grid-column:span 2;position:relative;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:22px;transition:transform .3s,border-color .3s,box-shadow .3s}
+.case:nth-child(-n+2){grid-column:span 3}
+.case:hover,.case:focus-within{transform:translateY(-5px);border-color:var(--ember);box-shadow:0 24px 44px -22px rgba(255,138,31,.55)}
+.case svg{width:100%;height:150px;margin-bottom:18px;border-radius:14px;background:radial-gradient(circle at 50% 110%,rgba(255,138,31,.2),#10121a 70%);fill:none;stroke-linecap:round;stroke-linejoin:round}
+.case .l{stroke:#3d4356;stroke-width:3}
+.case .fill{stroke:url(#warm);stroke-width:4}
+.case circle[stroke-width="11"]{stroke-width:11}
+.case .dash{stroke:#6b7285;stroke-width:2;stroke-dasharray:5 7}
+.case .hot,.case .hotfill{fill:#ff8a1f}
+.case .ok,.case .okfill{fill:#34d399}
+.case .tick{stroke:#0f1117;stroke-width:4}
+.case text{fill:var(--text);font:800 19px var(--display);text-anchor:middle}
+.case .badge{position:absolute;top:34px;left:34px;font-size:.72rem;font-weight:700;padding:3px 10px;border-radius:999px;background:rgba(15,17,23,.85);border:1px solid var(--line)}
+.case p{color:var(--muted);font-size:.95rem;margin:8px 0 16px}
+.case button{margin-top:auto;align-self:flex-start;color:var(--ember);font-weight:700;font-size:.9rem}
+.case button::after{content:"";position:absolute;inset:0;border-radius:22px}
+.case:hover .blink{animation:blink .6s steps(2) infinite}
+.case:hover .draw{stroke-dasharray:100;animation:draw 1.3s ease-out}
+.case:hover .pop{transform-box:fill-box;transform-origin:center;animation:pop .5s ease-out}
+.case:hover .rings{animation:blink .7s ease-in-out infinite alternate}
+@keyframes blink{50%,to{opacity:.25}}
+@keyframes draw{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
+@keyframes pop{0%{transform:scale(.4)}70%{transform:scale(1.2)}}
 
 .ladder{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;align-items:end;margin-top:36px;list-style:none}
 .ladder li{display:flex;flex-direction:column;justify-content:flex-end;font-size:.9rem;line-height:1.4}
@@ -187,7 +207,9 @@ footer p{max-width:none}
   .phone{height:520px;text-align:left}
   .alarm{text-align:center}
 
-  .case{grid-template-columns:minmax(0,1fr);gap:12px;justify-items:center}
+  .cases{grid-template-columns:minmax(0,1fr);max-width:420px;margin-inline:auto}
+  .case,.case:nth-child(-n+2){grid-column:auto;align-items:center}
+  .case button{align-self:center}
 
   /* The steps read downwards, each with its description. */
   .ladder{grid-template-columns:minmax(0,1fr);gap:10px;max-width:360px;margin-inline:auto;text-align:left}
@@ -262,18 +284,67 @@ footer p{max-width:none}
 <main>
   <section class="wrap" id="uses">
     <h2>What people hang on it</h2>
-    <p class="soft">Anything that can call a URL can send an alert. Try one on the phone above.</p>
+    <p class="soft">Anything that can call a URL can send an alert. Pick a card to send its alert to the phone above.</p>
+    <svg class="defs" aria-hidden="true"><linearGradient id="warm" gradientUnits="userSpaceOnUse" x1="0" y1="120" x2="240" y2="0"><stop offset="0" stop-color="#ff8a1f"/><stop offset="1" stop-color="#ffd23f"/></linearGradient></svg>
     <div class="cases">
-      <div class="case"><h3>Your homelab</h3><p>A disk fills up, a certificate runs out, a backup fails. The alert stays in the list until you close it, so it does not drown between other notifications.</p>
-        <button data-title="Disk almost full" data-msg="/data at 92 %" data-p="4">Try it</button></div>
-      <div class="case"><h3>Grafana and Alertmanager</h3><p>A "[RESOLVED]" message closes the alert it belongs to. No second notification, nothing to clean up.</p>
-        <button data-title="[FIRING:1] High load" data-msg="load5 is 14 on db-1" data-p="3" data-resolve="High load">Try it</button></div>
-      <div class="case"><h3>A small on-call team</h3><p>Tap "Ack" and the others see that you are on it. They can take over, and you can hand it back. It needs nothing but a second ntfy topic.</p>
-        <button data-title="API is down" data-msg="502 from api.example.org" data-p="5">Try it (priority 5)</button></div>
-      <div class="case"><h3>The house</h3><p>Water under the washing machine should wake you up. Priority 5 rings its own siren, also in Do Not Disturb.</p>
-        <button data-title="Water in the cellar" data-msg="Leak sensor 1 is wet" data-p="5">Try it (priority 5)</button></div>
-      <div class="case"><h3>Jobs that must not stay silent</h3><p>Let your monitoring send a sign of life. If it stays away for twice the usual time, Ntfyre raises the alarm itself.</p>
-        <button data-title="Missing heartbeat" data-msg="Nothing from backup for 2 h 1 min." data-p="3">Try it</button></div>
+      <article class="case">
+        <svg viewBox="0 0 240 120" aria-hidden="true">
+          <rect class="l" x="22" y="26" width="88" height="20" rx="6"/><rect class="l" x="22" y="51" width="88" height="20" rx="6"/><rect class="l" x="22" y="76" width="88" height="20" rx="6"/>
+          <circle class="ok" cx="34" cy="36" r="3.5"/><circle class="hot blink" cx="34" cy="61" r="3.5"/><circle class="ok" cx="34" cy="86" r="3.5"/>
+          <path class="l" d="M48 36h46M48 61h46M48 86h46"/>
+          <circle class="l" cx="174" cy="61" r="38" stroke-width="11"/>
+          <circle class="fill" cx="174" cy="61" r="38" stroke-width="11" pathLength="100" stroke-dasharray="92 100" transform="rotate(-90 174 61)"/>
+          <text x="174" y="67">92%</text></svg>
+        <span class="badge">Priority 4</span>
+        <h3>Your homelab</h3>
+        <p>A full disk, an expiring certificate, a failed backup. It stays until you close it.</p>
+        <button data-title="Disk almost full" data-msg="/data at 92 %" data-p="4">Send it to the phone ↑</button>
+      </article>
+      <article class="case">
+        <svg viewBox="0 0 240 120" aria-hidden="true">
+          <path class="l" d="M16 104h208M16 76h208M16 20h208" opacity=".5"/>
+          <path class="dash" d="M16 48h208"/>
+          <path class="fill draw" pathLength="100" d="M16 90l22-6 18 4 20-14 16-48 18-6 16 14 16 46 22 8 20-4"/>
+          <circle class="hot" cx="110" cy="20" r="5"/>
+          <circle class="okfill pop" cx="204" cy="66" r="14"/><path class="tick pop" d="M197 66l5 5 9-10"/></svg>
+        <span class="badge">Priority 3</span>
+        <h3>Grafana and Alertmanager</h3>
+        <p>A “[RESOLVED]” message closes its alert. Nothing to clean up.</p>
+        <button data-title="[FIRING:1] High load" data-msg="load5 is 14 on db-1" data-resolve="High load" data-p="3">Send it to the phone ↑</button>
+      </article>
+      <article class="case">
+        <svg viewBox="0 0 240 120" aria-hidden="true">
+          <path class="dash" d="M62 68h38M140 68h38"/>
+          <g class="person"><circle class="l" cx="42" cy="68" r="22"/><circle class="l" cx="42" cy="62" r="7"/><path class="l" d="M30 83c3-13 21-13 24 0"/></g>
+          <g class="person"><circle class="l" cx="198" cy="68" r="22"/><circle class="l" cx="198" cy="62" r="7"/><path class="l" d="M186 83c3-13 21-13 24 0"/></g>
+          <circle class="fill" cx="120" cy="66" r="30"/><circle class="fill" cx="120" cy="57" r="9"/><path class="fill" d="M103 87c4-18 30-18 34 0"/>
+          <circle class="okfill pop" cx="145" cy="42" r="13"/><path class="tick pop" d="M139 42l4 4 8-9"/></svg>
+        <span class="badge">Priority 5</span>
+        <h3>A small on-call team</h3>
+        <p>Tap “Ack” and the others see it is yours. All it takes is a second ntfy topic.</p>
+        <button data-title="API is down" data-msg="502 from api.example.org" data-p="5">Send it to the phone ↑</button>
+      </article>
+      <article class="case">
+        <svg viewBox="0 0 240 120" aria-hidden="true">
+          <path class="l" d="M56 60L120 16l64 44M68 54v52h104V54"/>
+          <rect class="l" x="84" y="66" width="30" height="34" rx="4"/><circle class="l" cx="99" cy="84" r="8"/>
+          <path class="hotfill" d="M145 62c10 14 14 20 14 27a14 14 0 0 1-28 0c0-7 4-13 14-27z"/>
+          <g class="rings"><path class="fill" d="M38 44c-9 12-9 28 0 40M24 34c-16 20-16 40 0 60"/><path class="fill" d="M202 44c9 12 9 28 0 40M216 34c16 20 16 40 0 60"/></g></svg>
+        <span class="badge">Priority 5</span>
+        <h3>The house</h3>
+        <p>Water under the washing machine wakes you, also in Do Not Disturb.</p>
+        <button data-title="Water in the cellar" data-msg="Leak sensor 1 is wet" data-p="5">Send it to the phone ↑</button>
+      </article>
+      <article class="case">
+        <svg viewBox="0 0 240 120" aria-hidden="true">
+          <path class="fill draw" pathLength="100" d="M12 66h24l8-22 12 46 10-36 7 12h22l8-22 12 46 10-36 7 12h14"/>
+          <path class="dash" d="M146 66h44"/>
+          <circle class="hotfill pop" cx="208" cy="66" r="20"/><path class="tick" d="M208 55v13M208 76v.5"/></svg>
+        <span class="badge">Priority 3</span>
+        <h3>Jobs that must not go quiet</h3>
+        <p>No sign of life for twice the usual time? Ntfyre raises the alarm itself.</p>
+        <button data-title="Missing heartbeat" data-msg="Nothing from backup for 2 h 1 min." data-p="3">Send it to the phone ↑</button>
+      </article>
     </div>
   </section>
 
