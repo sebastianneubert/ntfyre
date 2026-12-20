@@ -45,7 +45,7 @@ class ListenService : Service() {
             network = available
             if (before == null || before == available) return
             stayAwake()
-            History.add(this@ListenService, "network changed, Wi-Fi: ${if (Wifi.connected(this@ListenService)) "yes" else "no"}")
+            History.add(this@ListenService, "network changed, Wi-Fi: ${if (Watch.network.connected(this@ListenService)) "yes" else "no"}")
             // The new network gets the same time to connect as a fresh start.
             since = Clock.now()
             jobs.keys.toList().forEach(::drop)

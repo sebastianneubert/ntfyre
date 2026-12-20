@@ -23,6 +23,8 @@ object Watch {
     private const val TAG = "health"
 
     val health = MutableStateFlow(Health())
+    /** Where the phone is; tests tell it. */
+    var network: HomeNetwork = Wifi
     private val seen = HashMap<String, Long>()
     /** What was last written to the history, so that only changes are. */
     private var noted = emptyList<String>()
@@ -58,8 +60,8 @@ object Watch {
         val state = Store.state.value
         val found = state.topics.find { it.id == topic } ?: return false
         val home = state.homeWifi[if (back) found.ackHost else found.server] ?: return false
-        val onWifi = Wifi.connected(context)
-        return isAway(home, onWifi, if (onWifi) Wifi.name(context) else null)
+        val onWifi = network.connected(context)
+        return isAway(home, onWifi, if (onWifi) network.name(context) else null)
     }
 
     /** A stream nobody has heard of yet counts as heard now, so it gets the usual five minutes. */
@@ -74,8 +76,8 @@ object Watch {
         val now = Clock.now()
         val errors = ListenService.errors.value
         val home = Store.state.value.homeWifi
-        val onWifi = home.isNotEmpty() && Wifi.connected(context)
-        val ssid = if (onWifi) Wifi.name(context) else null
+        val onWifi = home.isNotEmpty() && network.connected(context)
+        val ssid = if (onWifi) network.name(context) else null
         fun read(topic: Topic, back: Boolean): Stream {
             val server = if (back) topic.ackHost else topic.server
             val away = home[server]?.let { isAway(it, onWifi, ssid) } == true
@@ -92,7 +94,7 @@ object Watch {
         val streams = topics.flatMap { topic ->
             listOfNotNull(read(topic, false), if (topic.ackTopic.isEmpty()) null else read(topic, true))
         }
-        val wifiName = home.isEmpty() || (Wifi.allowedAlways(context) && (!onWifi || ssid != null))
+        val wifiName = home.isEmpty() || (network.allowedAlways(context) && (!onWifi || ssid != null))
         forget(context, streams.map { stream(it.topic, it.back) }.toSet(), topics.map { it.id }.toSet())
         // Without topics there is nothing that could get lost.
         val result = if (topics.isEmpty()) Health() else Health.assess(streams, device(context).copy(wifiName = wifiName), now, listeningSince)

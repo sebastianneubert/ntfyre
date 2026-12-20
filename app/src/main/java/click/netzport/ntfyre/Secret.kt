@@ -9,8 +9,16 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+/** How logins are written to storage and read back. */
+interface LoginCipher {
+    fun encrypt(plain: String): String
+
+    /** Null if the value cannot be read any more, e.g. after the key was lost. Unencrypted values pass. */
+    fun decrypt(value: String): String?
+}
+
 /** Encrypts logins with a key that never leaves the Android Keystore. */
-object Secret {
+object Secret : LoginCipher {
     private const val PREFIX = "enc:"
     private const val ALIAS = "ntfyre-login"
     private const val IV_BYTES = 12
@@ -19,14 +27,13 @@ object Secret {
     fun isEncrypted(value: String) = value.startsWith(PREFIX)
 
     @Synchronized
-    fun encrypt(plain: String): String = cache.getOrPut(plain) {
+    override fun encrypt(plain: String): String = cache.getOrPut(plain) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
         PREFIX + Base64.encodeToString(cipher.iv + cipher.doFinal(plain.toByteArray()), Base64.NO_WRAP)
     }
 
-    /** Null if the value cannot be read any more, e.g. after the key was lost. Unencrypted values pass. */
     @Synchronized
-    fun decrypt(value: String): String? {
+    override fun decrypt(value: String): String? {
         if (!isEncrypted(value)) return value
         return runCatching {
             val data = Base64.decode(value.removePrefix(PREFIX), Base64.NO_WRAP)

@@ -140,6 +140,9 @@ object Store {
     /** Where the state is kept; set before the first [load] to use another place, as tests do. */
     var storage: StateStorage? = null
 
+    /** How logins are stored; tests put something else here, which needs no Keystore. */
+    var cipher: LoginCipher = Secret
+
     @Synchronized
     fun load(context: Context) {
         if (loaded) return
@@ -151,7 +154,7 @@ object Store {
         val kept = storage ?: runCatching { SqliteStorage(app) }.onFailure { report("the database could not be opened: ${it.message}") }.getOrNull()
         val legacy = prefs.getString("state", null)
         var failed = false
-        val stored = open(kept, legacy, Secret::decrypt, Secret::encrypt) { raw ->
+        val stored = open(kept, legacy, cipher::decrypt, cipher::encrypt) { raw ->
             // A state that cannot be read must not make the app crash at every start: keep it aside and begin anew.
             failed = true
             prefs.edit { putString("state_unreadable", raw) }
@@ -207,7 +210,7 @@ object Store {
     @Synchronized
     fun update(context: Context, force: Boolean = false, change: (State) -> State) {
         load(context)
-        commit(force, Secret::encrypt, change)
+        commit(force, cipher::encrypt, change)
     }
 
     /** Changes the state and writes what differs; with [force], everything. */

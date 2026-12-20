@@ -7,17 +7,30 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 
+/** What has to be known about the network to tell whether the phone is at home. */
+interface HomeNetwork {
+    fun connected(context: Context): Boolean
+
+    /**
+     * Null if the name cannot be read. [fresh] reads it anew, for the button with which the user takes
+     * the current network as home.
+     */
+    fun name(context: Context, fresh: Boolean = false): String?
+
+    /** Enough to read the name while the app is in the background, which is when it matters. */
+    fun allowedAlways(context: Context): Boolean
+}
+
 /** The current Wi-Fi. Its name counts as location data, so Android wants that permission. */
-object Wifi {
+object Wifi : HomeNetwork {
     fun granted(context: Context, permission: String) =
         context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
-    /** Enough to read the name while the app is in the background, which is when it matters. */
-    fun allowedAlways(context: Context) = granted(context, Manifest.permission.ACCESS_FINE_LOCATION) &&
+    override fun allowedAlways(context: Context) = granted(context, Manifest.permission.ACCESS_FINE_LOCATION) &&
         granted(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION)
 
     @Suppress("DEPRECATION")
-    fun connected(context: Context): Boolean {
+    override fun connected(context: Context): Boolean {
         val network = context.getSystemService(ConnectivityManager::class.java)
         return network.allNetworks.any {
             network.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
@@ -30,11 +43,10 @@ object Wifi {
      * Null without the permission, or with location switched off. Android counts every reading of the
      * name as a location access, so it is read once per Wi-Fi connection and remembered: a connection
      * to another network is another [android.net.Network], and so is a change of what the app may
-     * read. [fresh] reads it anyway, for the button
-     * with which the user takes the current network as home.
+     * read.
      */
     @Suppress("DEPRECATION")
-    fun name(context: Context, fresh: Boolean = false): String? {
+    override fun name(context: Context, fresh: Boolean): String? {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
         val networks = connectivity.allNetworks.filter {
             connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
