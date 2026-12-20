@@ -54,7 +54,7 @@ jobs:
       - name: Results
         if: always()
         run: |
-          find app/build/outputs/androidTest-results -name 'TEST-*.xml' -exec grep -hE '<testsuite |<testcase |<failure' {} + > results.txt || true
+          find app/build/outputs/androidTest-results -name 'TEST-*.xml' -exec grep -hE '<testsuite |<testcase |<failure|<skipped' {} + > results.txt || true
           cat results.txt
           grep -q '<testcase ' results.txt
       - if: failure()
