@@ -1,0 +1,85 @@
+name: Pages
+
+# Publishes the project page (docs/) together with our own F-Droid repository under /fdroid/repo.
+# The repository holds the APKs of all releases exactly as they were signed by the release workflow;
+# fdroidserver only indexes them and signs the index with a key of its own.
+on:
+  workflow_run:
+    workflows: [Build and Release]
+    types: [completed]
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'fdroid/**'
+      - 'fastlane/**'
+      - '.github/workflows/pages.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build and deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FDROID_KEY_STORE_PASS: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
+      FDROID_KEY_PASS: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Install fdroidserver
+        run: pip install fdroidserver
+
+      - name: Key of the repository
+        env:
+          KEYSTORE_BASE64: ${{ secrets.FDROID_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$KEYSTORE_BASE64" && test -n "$FDROID_KEY_STORE_PASS"
+          echo "$KEYSTORE_BASE64" | base64 -d > fdroid/keystore.p12
+
+      - name: Collect the APKs of all releases
+        working-directory: fdroid
+        run: |
+          mkdir -p repo
+          for tag in $(gh release list --exclude-pre-releases --limit 100 --json tagName --jq '.[].tagName'); do
+            gh release download "$tag" --pattern 'ntfyre-*.apk' --dir repo --skip-existing
+          done
+          ls repo
+
+      - name: Texts and images from fastlane
+        run: cp -r fastlane/metadata/android/. fdroid/metadata/click.netzport.ntfyre/
+
+      - name: Index
+        working-directory: fdroid
+        run: fdroid update
+
+      - name: Assemble the site
+        run: |
+          mkdir -p _site/fdroid
+          cp -r docs/. _site/
+          cp -r fdroid/repo _site/fdroid/repo
+          touch _site/.nojekyll
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: _site
+
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -1,0 +1,10 @@
+# Settings of our own F-Droid repository, which .github/workflows/pages.yaml builds and publishes.
+# The key password comes from the environment (FDROID_KEY_STORE_PASS, FDROID_KEY_PASS).
+repo_url: https://sebastianneubert.github.io/ntfyre/fdroid/repo
+repo_name: Ntfyre
+repo_description: Releases of Ntfyre, an open source Android client for ntfy.
+repo_keyalias: ntfyre-repo
+keystore: keystore.p12
+keydname: CN=Ntfyre F-Droid repository
+archive_older: 0
+make_current_version_link: false
