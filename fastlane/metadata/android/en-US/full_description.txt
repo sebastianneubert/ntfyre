@@ -1,0 +1,18 @@
+An app for <a href="https://ntfy.sh">ntfy</a> alerts that you have to deal with. Unofficial, not part of the ntfy project. It works with ntfy.sh and with a server of your own.
+
+Every alert stays on the list until you close it. You can mute it for a while, and it rings again when the time is up. Priority 5 sets off a siren, even in Do Not Disturb. If a whole stack of messages arrives at once, only the first few make noise.
+
+<b>What you get</b>
+<ul>
+<li>A color, icon and alarm tone for every topic, and a card that is stronger the higher the priority</li>
+<li>Markdown in cards and on the alarm screen</li>
+<li>"Ack" tells others that you are on it, over a second topic you choose</li>
+<li>An alert when nothing can be received, or when a sender stops giving signs of life</li>
+<li>Statistics of activity and response times</li>
+</ul>
+
+The app keeps its own connection to the server and uses no Google services. Nothing is backed up or moved to another phone.
+
+Allow notifications and let the app run without battery restrictions, otherwise Android puts it to sleep and you miss alerts. Location is only asked for if you switch on "Only reachable at home", and is used for the name of the Wi-Fi alone.
+
+This app is young. Do not make it the only way you learn that something is on fire.

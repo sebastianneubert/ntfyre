@@ -1,0 +1,1 @@
+Unofficial ntfy client for alerts you have to deal with

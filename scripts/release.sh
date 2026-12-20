@@ -24,7 +24,12 @@ echo "$notes" | grep -q '[^[:space:]]' || { echo "nothing under [Unreleased] in 
 git switch -q -c "release-$version"
 awk -v v="$version" -v d="$(date +%F)" '{print} /^## \[Unreleased\]/{print ""; print "## [" v "] - " d}' CHANGELOG.md > CHANGELOG.tmp
 mv CHANGELOG.tmp CHANGELOG.md
-git commit -qm "Release $version" CHANGELOG.md
+# What F-Droid shows for this version; it reads at most 500 characters, under the versionCode of app/build.gradle.
+code="$(echo "${version%%-*}" | awk -F. '{print $1 * 1000000 + $2 * 1000 + $3}')"
+store="fastlane/metadata/android/en-US/changelogs/$code.txt"
+echo "$notes" | grep -v '^###' | sed '/^$/d' | awk '{ n += length($0) + 1 } n <= 500' > "$store"
+git add CHANGELOG.md "$store"
+git commit -qm "Release $version"
 git push -q -u origin "release-$version"
 gh pr create --base main --head "release-$version" --title "Release $version" --body "$notes"
 git switch -q main

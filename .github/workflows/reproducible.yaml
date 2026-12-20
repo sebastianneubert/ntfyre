@@ -1,0 +1,67 @@
+name: Reproducible build
+
+# Whether anybody can build the released APK from the source: F-Droid does so before it offers the APK
+# with our signature. Builds the tag anew, without the key, and compares all but the signature.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to check
+        required: true
+  pull_request:
+    paths:
+      - '.github/workflows/reproducible.yaml'
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: Same APK from the source
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # Another folder than the release was built in, as paths must not end up in the APK.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: elsewhere
+          fetch-depth: 0
+      - name: Check out the release
+        working-directory: elsewhere
+        run: |
+          tag="${{ inputs.tag }}"
+          tag="${tag:-$(gh release view --json tagName --jq .tagName)}"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          git checkout --quiet "refs/tags/$tag"
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build without the key
+        working-directory: elsewhere
+        run: ./gradlew :app:assembleRelease
+      # The tool F-Droid uses: it puts the signature of the release on our build and verifies the result.
+      - name: Compare with the release
+        working-directory: elsewhere
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -qq -y apksigcopier apksigner > /dev/null
+          gh release download "$TAG" --pattern '*.apk' --dir "$RUNNER_TEMP/release"
+          released="$RUNNER_TEMP/release/ntfyre-$TAG.apk"
+          built=app/build/outputs/apk/release/app-release-unsigned.apk
+          if apksigcopier compare "$released" --unsigned "$built"; then
+            echo "✅ $TAG can be built from the source" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "❌ $TAG differs from a build of the source" >> "$GITHUB_STEP_SUMMARY"
+            for apk in "$released" "$built"; do unzip -v "$apk" | awk 'NF == 8 {print $8, $1, $7}' | sort > "$apk.list"; done
+            echo "name, size and checksum that differ (released <, built >):"
+            diff "$released.list" "$built.list" || true
+            exit 1
+          fi
