@@ -1,5 +1,6 @@
 package click.netzport.ntfyre
 
+import android.content.Context
 import android.os.ParcelFileDescriptor
 import org.json.JSONObject
 import org.junit.After
@@ -19,14 +20,16 @@ class ListenServiceTest : DeviceTest() {
             ListenService.sync(context)
             await("service stopped") { ListenService.since == 0L }
         }
+        Watch.network = Wifi
         ntfy.close()
     }
 
-    private fun listen() {
+    private fun listen(change: (State) -> State = { it }) {
         // Exempt from battery saving, an app may start its service from the background, as on a set up phone.
         val command = instrumentation.uiAutomation.executeShellCommand("dumpsys deviceidle whitelist +${context.packageName}")
         ParcelFileDescriptor.AutoCloseInputStream(command).use { it.readBytes() }
         use(topic)
+        Store.state.value = change(Store.state.value)
         started = true
         ListenService.sync(context)
     }
@@ -65,6 +68,25 @@ class ListenServiceTest : DeviceTest() {
         await("three attempts") { ntfy.requests.size >= 3 }
         val (first, second, third) = ntfy.requests.take(3).map { it.at }
         assertTrue("${second - first} then ${third - second}", third - second > (second - first) * 3 / 2)
+    }
+
+    @Test fun aServerOnlyReachableAtHomeIsTriedLessOftenElsewhere() {
+        var wifi: String? = null
+        Watch.network = object : HomeNetwork {
+            override fun connected(context: Context) = wifi != null
+            override fun name(context: Context, fresh: Boolean) = wifi
+            override fun allowedAlways(context: Context) = true
+        }
+        ntfy.answer = { LocalServer.Answer(500) }
+        listen { it.copy(homeWifi = mapOf(topic.server to "home")) }
+
+        await("first attempt") { ntfy.requests.isNotEmpty() }
+        // At home there would be two more by now, after one and after two seconds.
+        Thread.sleep(3_500)
+        assertEquals(1, ntfy.requests.size)
+
+        wifi = "home"
+        await("tried again at home") { ntfy.requests.size >= 2 }
     }
 
     @Test fun aTopicSwitchedOffIsNotConnectedAnyMore() {

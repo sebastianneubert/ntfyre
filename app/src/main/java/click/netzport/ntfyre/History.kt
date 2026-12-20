@@ -70,6 +70,9 @@ object History {
     }
 }
 
+/** [error] without what differs at every attempt, so that the same failure is written down once. */
+fun failureKind(error: String) = error.replace(Regex("""\(port \d+\)"""), "")
+
 /** [lines] with [line] at the end, without the oldest ones beyond [max]. An entry is one line. */
 fun appended(lines: List<String>, line: String, max: Int) = (lines + line.replace('\n', ' ').take(MAX_LINE)).takeLast(max)
 

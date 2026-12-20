@@ -13,6 +13,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Away from home, a server that is only reachable there is tried less often, and the log no longer
+  fills up with the same failure.
 - A volume key that silenced the siren could leave the volume changed.
 - On Android 12 the alarms that end a mute and look at the connections were not exact, so both could
   come late.
