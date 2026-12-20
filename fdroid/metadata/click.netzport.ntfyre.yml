@@ -1,0 +1,11 @@
+Categories:
+  - Notification
+  - Push
+License: Apache-2.0
+AuthorName: Sebastian Neubert
+WebSite: https://sebastianneubert.github.io/ntfyre/
+SourceCode: https://github.com/sebastianneubert/ntfyre
+IssueTracker: https://github.com/sebastianneubert/ntfyre/issues
+Changelog: https://github.com/sebastianneubert/ntfyre/blob/HEAD/CHANGELOG.md
+
+AllowedAPKSigningKeys: d330778389fe97a50524ab94aefb835210fc959269b046b69c8220c2b25504f8

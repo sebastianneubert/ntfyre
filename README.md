@@ -45,6 +45,13 @@ Android 12 or newer. Get the APK from the [latest release](https://github.com/se
 open it on your phone and allow the installation. Allow notifications, and let the app run without
 battery restrictions, otherwise Android will put it to sleep and you miss things.
 
+To get updates through the F-Droid app, add this repository under "Settings", "Repositories". It carries
+the same APKs as the releases:
+
+```
+https://sebastianneubert.github.io/ntfyre/fdroid/repo?fingerprint=D6F8AE94B006D8DD760FB570B76A082ED41ADAC26BA5DCA831C5125C85B9C8CD
+```
+
 The setup assistant of the first start does the rest: server, topics with their name, color and icon,
 response channel, heartbeat, what Android has to allow, and a test that shows whether the alert arrived.
 Every step can be passed over, and it is under "Settings", "Setup assistant" later. On ntfy.sh anybody who

@@ -44,7 +44,14 @@ header{position:relative}
 .actions{display:flex;flex-wrap:wrap;gap:12px}
 .btn{display:inline-block;padding:13px 24px;border-radius:999px;font-weight:700;text-decoration:none;border:1px solid var(--line);color:var(--text)}
 .btn.main{background:linear-gradient(100deg,var(--ember),var(--flare));color:var(--ink);border-color:transparent}
-.btn:hover{filter:brightness(1.12)}
+
+/* Under the pointer a button heats up: orange and yellow flow through it. */
+.btn,.btn.main{background-origin:border-box;transition:transform .2s,box-shadow .2s}
+.btn:hover,.btn:focus-visible{color:var(--ink);border-color:transparent;transform:translateY(-2px);box-shadow:0 10px 30px -8px rgba(255,106,40,.75);
+  /* The fill, and in the thin frame a second gradient that runs the other way. */
+  background-image:linear-gradient(100deg,#ffd23f,#ff8a1f 50%,#ffd23f),linear-gradient(100deg,#ff7a00,#fff3a6 50%,#ff7a00);
+  background-clip:padding-box,border-box;background-size:200% 100%;animation:heat 1.8s linear infinite}
+@keyframes heat{from{background-position:0 0,0 0}to{background-position:-200% 0,200% 0}}
 .facts{margin-top:14px;font-size:.95rem}
 
 .sender{margin-top:40px;background:#090a0e;border:1px solid var(--line);border-radius:14px;padding:16px 18px}
@@ -94,11 +101,31 @@ header{position:relative}
 @keyframes ring{from{box-shadow:0 0 0 0 rgba(255,92,122,.8)}to{box-shadow:0 0 0 34px rgba(255,92,122,0)}}
 
 section{padding-top:80px;padding-bottom:20px}
-.cases{margin-top:32px;border-top:1px solid var(--line)}
-.case{display:grid;grid-template-columns:230px 1fr auto;gap:28px;align-items:center;padding:28px 0;border-bottom:1px solid var(--line)}
-.case p{color:#c9cede}
-.case button{border:1px solid var(--line);border-radius:999px;padding:9px 18px;font-weight:700;white-space:nowrap}
-.case button:hover{border-color:var(--ember);color:var(--ember)}
+.defs{position:absolute;width:0;height:0}
+.cases{margin-top:32px;display:grid;grid-template-columns:repeat(6,1fr);gap:16px}
+.case{grid-column:span 2;position:relative;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:22px;transition:transform .3s,border-color .3s,box-shadow .3s}
+.case:nth-child(-n+2){grid-column:span 3}
+.case:hover,.case:has(:focus-visible){transform:translateY(-5px);border-color:var(--ember);box-shadow:0 24px 44px -22px rgba(255,138,31,.55)}
+.case svg{width:100%;height:150px;margin-bottom:18px;border-radius:14px;background:radial-gradient(circle at 50% 110%,rgba(255,138,31,.2),#10121a 70%);fill:none;stroke-linecap:round;stroke-linejoin:round}
+.case .l{stroke:#3d4356;stroke-width:3}
+.case .fill{stroke:url(#warm);stroke-width:4}
+.case circle[stroke-width="11"]{stroke-width:11}
+.case .dash{stroke:#6b7285;stroke-width:2;stroke-dasharray:5 7}
+.case .hot,.case .hotfill{fill:#ff8a1f}
+.case .ok,.case .okfill{fill:#34d399}
+.case .tick{stroke:#0f1117;stroke-width:4}
+.case text{fill:var(--text);font:800 19px var(--display);text-anchor:middle}
+.case .badge{position:absolute;top:30px;left:30px;font-size:.72rem;font-weight:700;padding:3px 10px;border-radius:999px;background:rgba(15,17,23,.85);border:1px solid var(--line)}
+.case p{color:var(--muted);font-size:.95rem;margin:8px 0 16px}
+.case button{margin-top:auto;align-self:flex-start;color:var(--ember);font-weight:700;font-size:.9rem}
+.case button::after{content:"";position:absolute;inset:0;border-radius:22px}
+.case:hover .blink{animation:blink .6s steps(2) infinite}
+.case:hover .draw{stroke-dasharray:100;animation:draw 1.3s ease-out}
+.case:hover .pop{transform-box:fill-box;transform-origin:center;animation:pop .5s ease-out}
+.case:hover .rings{animation:blink .7s ease-in-out infinite alternate}
+@keyframes blink{50%,to{opacity:.25}}
+@keyframes draw{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
+@keyframes pop{0%{transform:scale(.4)}70%{transform:scale(1.2)}}
 
 .ladder{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;align-items:end;margin-top:36px;list-style:none}
 .ladder li{display:flex;flex-direction:column;justify-content:flex-end;font-size:.9rem;line-height:1.4}
@@ -107,21 +134,58 @@ section{padding-top:80px;padding-bottom:20px}
 
 .shots{display:grid;grid-template-columns:repeat(4,1fr);gap:24px;margin-top:32px}
 .shots img{width:100%;height:auto;border-radius:26px;border:1px solid var(--line);display:block}
-.shots figcaption{margin-top:10px;color:var(--muted);font-size:.85rem}
+.shots figcaption{margin-top:10px;color:var(--muted);font-size:.85rem;transition:color .25s}
+.shots img{transition:transform .3s,box-shadow .3s,border-color .3s}
+.shots figure:hover img{transform:translateY(-8px) scale(1.025);border-color:var(--ember);box-shadow:0 22px 40px -18px rgba(255,138,31,.55)}
+.shots figure:hover figcaption{color:var(--text)}
 
-.two{display:grid;grid-template-columns:1fr 1fr;gap:56px}
-.two>*{min-width:0}
-ul.plain{list-style:none;margin-top:18px}
-ul.plain li{padding:12px 0;border-bottom:1px solid var(--line)}
+/* A step of the ladder lights up together with the quieter ones below it: it has got this loud. */
+.ladder li{cursor:default}
+.ladder i{transition:transform .3s,opacity .3s,box-shadow .3s,filter .3s}
+.ladder span{transition:color .25s}
+.ladder li:hover i,.ladder li:has(~li:hover) i{opacity:1}
+.ladder li:hover~li i{opacity:.2}
+.ladder li:hover i{transform:scaleY(1.08);filter:brightness(1.12);animation:glow 1.1s ease-in-out infinite alternate}
+.ladder li:hover span{color:var(--ember)}
+@keyframes glow{from{box-shadow:0 0 8px rgba(255,138,31,.35)}to{box-shadow:0 0 24px rgba(255,176,32,.7)}}
+
 pre.code{font:13px/1.8 var(--mono);background:#090a0e;border:1px solid var(--line);border-radius:14px;padding:18px;overflow-x:auto;margin-top:18px}
+.cards{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:32px}
+.cards li{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:24px;transition:transform .3s,border-color .3s}
+.cards li:hover{transform:translateY(-4px);border-color:var(--ember)}
+.cards svg{width:34px;height:34px;fill:none;stroke:var(--ember);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;margin-bottom:14px}
+.cards p{color:var(--muted);font-size:.95rem;margin-top:6px}
+.build{display:grid;grid-template-columns:1fr 2fr;gap:24px;align-items:center;margin-top:16px;padding:24px;border:1px solid var(--line);border-radius:18px}
+.build>*{min-width:0}
+.build pre.code{margin-top:0}
+.links{display:flex;flex-wrap:wrap;gap:12px;max-width:none;margin-top:28px}
+.credits{max-width:none;margin-top:22px;font-size:.85rem}
 ol{margin:18px 0 26px 22px}
 ol li{padding:6px 0}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;max-width:680px;margin-top:24px}
+.tabs input{position:absolute;opacity:0}
+.tabs label{padding:9px 24px;border-radius:999px;border:1px solid var(--line);font-weight:700;cursor:pointer}
+.tabs input:checked+label{background:var(--text);color:var(--ink)}
+.tabs input:focus-visible+label{outline:3px solid var(--ember);outline-offset:3px}
+.panel{display:none;flex-basis:100%;min-width:0;margin-top:8px;padding:24px;background:var(--panel);border:1px solid var(--line);border-radius:18px}
+.panel p+p,.panel pre{margin-top:18px}
+.panel pre.code{white-space:pre-wrap;word-break:break-all}
+#way-apk:checked~.apk,#way-fdroid:checked~.fdroid{display:block}
+
 footer{margin-top:90px;border-top:1px solid var(--line);padding-top:28px;padding-bottom:40px;color:var(--muted);font-size:.9rem}
 footer p{max-width:none}
 
-@media (min-width:881px) and (max-width:1100px){.shots{grid-template-columns:repeat(2,1fr)}}
+.slide{display:none}
+/* Where the pictures do not fit side by side, they slide. */
+@media (max-width:1100px){
+  .shots{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding:18px 6px 8px;margin-top:14px;scrollbar-width:none}
+  .shots::-webkit-scrollbar{display:none}
+  .shots figure{flex:0 0 min(250px,72%);scroll-snap-align:start}
+  .slide{display:flex;justify-content:center;gap:12px;margin-top:8px}
+  .slide .btn{width:52px;padding:6px 0 10px;text-align:center;font-size:1.7rem;line-height:1.1}
+}
 @media (max-width:880px){
-  .hero,.two{grid-template-columns:minmax(0,1fr)}
+  .hero,.cards,.build{grid-template-columns:minmax(0,1fr)}
   nav a:not(.brand):not(.gh){display:none}
   .brand{font-size:1.7rem}
   .brand img{width:46px;height:46px}
@@ -145,15 +209,19 @@ footer p{max-width:none}
   .phone{height:520px;text-align:left}
   .alarm{text-align:center}
 
-  .case{grid-template-columns:minmax(0,1fr);gap:12px;justify-items:center}
+  .cases{grid-template-columns:minmax(0,1fr);max-width:420px;margin-inline:auto}
+  .case,.case:nth-child(-n+2){grid-column:auto;align-items:center}
+  .case button{align-self:center}
 
   /* The steps read downwards, each with its description. */
   .ladder{grid-template-columns:minmax(0,1fr);gap:10px;max-width:360px;margin-inline:auto;text-align:left}
   .ladder li{display:grid;grid-template-columns:64px 1fr;column-gap:12px;align-items:center}
   .ladder i{grid-column:1/-1;height:10px;width:var(--w);border-radius:5px;margin:0 0 4px;background:linear-gradient(90deg,var(--ember),var(--flare))}
 
-  .shots{grid-template-columns:minmax(0,1fr);max-width:320px;margin-inline:auto;gap:36px}
-  .two{gap:44px}
+  .ladder i{transform-origin:left}
+  .ladder li:hover i{transform:scaleY(1.3)}
+  .tabs{justify-content:center;margin-inline:auto}
+  .links{justify-content:center}
   pre.code{text-align:left;font-size:clamp(9px,2.5vw,13px);padding:14px}
   ol{text-align:left;max-width:360px;margin-inline:auto;padding-left:22px}
 }
@@ -179,6 +247,7 @@ footer p{max-width:none}
       <p class="lead">Ntfyre (pronounced “notifier”) is an open source Android app for <a href="https://ntfy.sh">ntfy.sh</a> and your own ntfy server. Is it important? Take it. If not, make it shut up for a while.</p>
       <div class="actions">
         <a class="btn main" href="https://github.com/sebastianneubert/ntfyre/releases/latest">Download the APK</a>
+        <a class="btn" href="fdroidrepos://sebastianneubert.github.io/ntfyre/fdroid/repo?fingerprint=D6F8AE94B006D8DD760FB570B76A082ED41ADAC26BA5DCA831C5125C85B9C8CD">Add to F-Droid</a>
         <a class="btn" href="https://github.com/sebastianneubert/ntfyre">Read the source</a>
       </div>
       <p class="facts soft">Android 12 or newer. Apache 2.0. No ads, no tracking, no account with us.</p>
@@ -217,18 +286,67 @@ footer p{max-width:none}
 <main>
   <section class="wrap" id="uses">
     <h2>What people hang on it</h2>
-    <p class="soft">Anything that can call a URL can send an alert. Try one on the phone above.</p>
+    <p class="soft">Anything that can call a URL can send an alert. Pick a card to send its alert to the phone above.</p>
+    <svg class="defs" aria-hidden="true"><linearGradient id="warm" gradientUnits="userSpaceOnUse" x1="0" y1="120" x2="240" y2="0"><stop offset="0" stop-color="#ff8a1f"/><stop offset="1" stop-color="#ffd23f"/></linearGradient></svg>
     <div class="cases">
-      <div class="case"><h3>Your homelab</h3><p>A disk fills up, a certificate runs out, a backup fails. The alert stays in the list until you close it, so it does not drown between other notifications.</p>
-        <button data-title="Disk almost full" data-msg="/data at 92 %" data-p="4">Try it</button></div>
-      <div class="case"><h3>Grafana and Alertmanager</h3><p>A "[RESOLVED]" message closes the alert it belongs to. No second notification, nothing to clean up.</p>
-        <button data-title="[FIRING:1] High load" data-msg="load5 is 14 on db-1" data-p="3" data-resolve="High load">Try it</button></div>
-      <div class="case"><h3>A small on-call team</h3><p>Tap "Ack" and the others see that you are on it. They can take over, and you can hand it back. It needs nothing but a second ntfy topic.</p>
-        <button data-title="API is down" data-msg="502 from api.example.org" data-p="5">Try it (priority 5)</button></div>
-      <div class="case"><h3>The house</h3><p>Water under the washing machine should wake you up. Priority 5 rings its own siren, also in Do Not Disturb.</p>
-        <button data-title="Water in the cellar" data-msg="Leak sensor 1 is wet" data-p="5">Try it (priority 5)</button></div>
-      <div class="case"><h3>Jobs that must not stay silent</h3><p>Let your monitoring send a sign of life. If it stays away for twice the usual time, Ntfyre raises the alarm itself.</p>
-        <button data-title="Missing heartbeat" data-msg="Nothing from backup for 2 h 1 min." data-p="3">Try it</button></div>
+      <article class="case">
+        <svg viewBox="0 -12 240 132" aria-hidden="true">
+          <rect class="l" x="22" y="26" width="88" height="20" rx="6"/><rect class="l" x="22" y="51" width="88" height="20" rx="6"/><rect class="l" x="22" y="76" width="88" height="20" rx="6"/>
+          <circle class="ok" cx="34" cy="36" r="3.5"/><circle class="hot blink" cx="34" cy="61" r="3.5"/><circle class="ok" cx="34" cy="86" r="3.5"/>
+          <path class="l" d="M48 36h46M48 61h46M48 86h46"/>
+          <circle class="l" cx="174" cy="61" r="38" stroke-width="11"/>
+          <circle class="fill" cx="174" cy="61" r="38" stroke-width="11" pathLength="100" stroke-dasharray="92 100" transform="rotate(-90 174 61)"/>
+          <text x="174" y="67">92%</text></svg>
+        <span class="badge">Priority 4</span>
+        <h3>Your homelab</h3>
+        <p>A full disk, an expiring certificate, a failed backup. It stays until you close it.</p>
+        <button aria-label="Send it to the phone: the homelab alert" data-title="Disk almost full" data-msg="/data at 92 %" data-p="4">Send it to the phone ↑</button>
+      </article>
+      <article class="case">
+        <svg viewBox="0 -12 240 132" aria-hidden="true">
+          <path class="l" d="M16 104h208M16 76h208M16 20h208" opacity=".5"/>
+          <path class="dash" d="M16 48h208"/>
+          <path class="fill draw" pathLength="100" d="M16 90l22-6 18 4 20-14 16-48 18-6 16 14 16 46 22 8 20-4"/>
+          <circle class="hot" cx="110" cy="20" r="5"/>
+          <circle class="okfill pop" cx="204" cy="66" r="14"/><path class="tick pop" d="M197 66l5 5 9-10"/></svg>
+        <span class="badge">Priority 3</span>
+        <h3>Grafana and Alertmanager</h3>
+        <p>A “[RESOLVED]” message closes its alert. Nothing to clean up.</p>
+        <button aria-label="Send it to the phone: the Grafana alert" data-title="[FIRING:1] High load" data-msg="load5 is 14 on db-1" data-resolve="High load" data-p="3">Send it to the phone ↑</button>
+      </article>
+      <article class="case">
+        <svg viewBox="0 -12 240 132" aria-hidden="true">
+          <path class="dash" d="M62 68h38M140 68h38"/>
+          <g class="person"><circle class="l" cx="42" cy="68" r="22"/><circle class="l" cx="42" cy="62" r="7"/><path class="l" d="M30 83c3-13 21-13 24 0"/></g>
+          <g class="person"><circle class="l" cx="198" cy="68" r="22"/><circle class="l" cx="198" cy="62" r="7"/><path class="l" d="M186 83c3-13 21-13 24 0"/></g>
+          <circle class="fill" cx="120" cy="66" r="30"/><circle class="fill" cx="120" cy="57" r="9"/><path class="fill" d="M103 87c4-18 30-18 34 0"/>
+          <circle class="okfill pop" cx="145" cy="42" r="13"/><path class="tick pop" d="M139 42l4 4 8-9"/></svg>
+        <span class="badge">Priority 5</span>
+        <h3>A small on-call team</h3>
+        <p>Tap “Ack” and the others see it is yours. All it takes is a second ntfy topic.</p>
+        <button aria-label="Send it to the phone: the on-call alert" data-title="API is down" data-msg="502 from api.example.org" data-p="5">Send it to the phone ↑</button>
+      </article>
+      <article class="case">
+        <svg viewBox="0 -12 240 132" aria-hidden="true">
+          <path class="l" d="M56 60L120 16l64 44M68 54v52h104V54"/>
+          <rect class="l" x="84" y="66" width="30" height="34" rx="4"/><circle class="l" cx="99" cy="84" r="8"/>
+          <path class="hotfill" d="M145 62c10 14 14 20 14 27a14 14 0 0 1-28 0c0-7 4-13 14-27z"/>
+          <g class="rings"><path class="fill" d="M38 44c-9 12-9 28 0 40M24 34c-16 20-16 40 0 60"/><path class="fill" d="M202 44c9 12 9 28 0 40M216 34c16 20 16 40 0 60"/></g></svg>
+        <span class="badge">Priority 5</span>
+        <h3>The house</h3>
+        <p>Water under the washing machine wakes you, also in Do Not Disturb.</p>
+        <button aria-label="Send it to the phone: the house alert" data-title="Water in the cellar" data-msg="Leak sensor 1 is wet" data-p="5">Send it to the phone ↑</button>
+      </article>
+      <article class="case">
+        <svg viewBox="0 -12 240 132" aria-hidden="true">
+          <path class="fill draw" pathLength="100" d="M12 66h24l8-22 12 46 10-36 7 12h22l8-22 12 46 10-36 7 12h14"/>
+          <path class="dash" d="M146 66h44"/>
+          <circle class="hotfill pop" cx="208" cy="66" r="20"/><path class="tick" d="M208 55v13M208 76v.5"/></svg>
+        <span class="badge">Priority 3</span>
+        <h3>Jobs that must not go quiet</h3>
+        <p>No sign of life for twice the usual time? Ntfyre raises the alarm itself.</p>
+        <button aria-label="Send it to the phone: the heartbeat alert" data-title="Missing heartbeat" data-msg="Nothing from backup for 2 h 1 min." data-p="3">Send it to the phone ↑</button>
+      </article>
     </div>
   </section>
 
@@ -247,44 +365,75 @@ footer p{max-width:none}
 
   <section class="wrap">
     <h2>The app itself</h2>
-    <div class="shots">
+    <div class="shots" id="shots" role="region" tabindex="0" aria-label="Screenshots">
       <figure><img src="screenshots/open.png" alt="Open alerts, tinted by priority" loading="lazy"><figcaption>Open alerts. The stronger the color, the higher the priority</figcaption></figure>
       <figure><img src="screenshots/stats.png" alt="Statistics with activity by topic and response times" loading="lazy"><figcaption>Activity by topic and response times</figcaption></figure>
       <figure><img src="screenshots/look.png" alt="Name, color and icon of a topic" loading="lazy"><figcaption>Name, color and icon for every topic</figcaption></figure>
       <figure><img src="screenshots/quiet.png" alt="All quiet" loading="lazy"><figcaption>Nothing to do: all quiet</figcaption></figure>
     </div>
+    <p class="slide">
+      <button class="btn" data-slide="-1" aria-label="Previous screenshot">‹</button>
+      <button class="btn" data-slide="1" aria-label="Next screenshot">›</button>
+    </p>
   </section>
 
-  <section class="wrap two" id="open">
-    <div>
-      <h2>Open source, all of it</h2>
-      <p>The code is on GitHub under the Apache License 2.0. Read it, build it, change it, send a pull request.</p>
-      <ul class="plain">
-        <li>Connects only to the ntfy servers of your topics, your own or ntfy.sh.</li>
-        <li>Alerts and settings stay on the phone. Logins are stored encrypted.</li>
-        <li>Releases are built in public by GitHub Actions, with checksums.</li>
-        <li>Built on <a href="https://developer.android.com/jetpack/compose">Jetpack Compose</a>, AndroidX and Kotlin, with icons from <a href="https://fonts.google.com/icons">Google Material Symbols</a> (all Apache 2.0). The alarm tones were made for Ntfyre.</li>
-        <li><a href="https://github.com/sebastianneubert/ntfyre/issues">Report a bug or ask for a feature</a></li>
-        <li><a href="https://github.com/sebastianneubert/ntfyre/blob/main/CHANGELOG.md">See what changed</a></li>
-      </ul>
-    </div>
-    <div>
-      <h3>Build it yourself</h3>
-      <p class="soft">JDK 17 and the Android SDK (platform 36).</p>
+  <section class="wrap" id="open">
+    <h2>Open source, all of it</h2>
+    <p>Apache License 2.0. Read it, build it, change it, send a pull request.</p>
+
+    <ul class="cards">
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>
+        <h3>Your servers only</h3><p>It connects to the ntfy servers of your topics, your own or ntfy.sh.</p></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+        <h3>Stays on the phone</h3><p>Alerts and settings stay there. Logins are stored encrypted.</p></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/></svg>
+        <h3>Built in public</h3><p>GitHub Actions builds every release, with checksums.</p></li>
+    </ul>
+
+    <div class="build">
+      <div>
+        <h3>Build it yourself</h3>
+        <p class="soft">JDK 17 and the Android SDK (platform 37.1).</p>
+      </div>
 <pre class="code">git clone https://github.com/sebastianneubert/ntfyre
 cd ntfyre
 ./gradlew :app:assembleDebug</pre>
     </div>
+
+    <p class="links">
+      <a class="btn" href="https://github.com/sebastianneubert/ntfyre">Source on GitHub</a>
+      <a class="btn" href="https://github.com/sebastianneubert/ntfyre/issues">Report a bug</a>
+      <a class="btn" href="https://github.com/sebastianneubert/ntfyre/blob/main/CHANGELOG.md">What changed</a>
+    </p>
+    <p class="credits soft">Built on <a href="https://developer.android.com/jetpack/compose">Jetpack Compose</a>, AndroidX and Kotlin, with icons from <a href="https://fonts.google.com/icons">Google Material Symbols</a> (all Apache 2.0). The alarm tones were made for Ntfyre.</p>
   </section>
 
   <section class="wrap" id="install">
     <h2>Install it</h2>
+    <div class="tabs">
+      <input type="radio" name="way" id="way-apk" checked>
+      <label for="way-apk">APK</label>
+      <input type="radio" name="way" id="way-fdroid">
+      <label for="way-fdroid">F-Droid</label>
+
+      <div class="panel apk">
+        <p>Get the APK from the latest release, open it on your phone and allow the installation.</p>
+        <p><a class="btn main" href="https://github.com/sebastianneubert/ntfyre/releases/latest">Download the APK</a></p>
+      </div>
+
+      <div class="panel fdroid">
+        <p>With the <a href="https://f-droid.org">F-Droid app</a> you get new versions without visiting GitHub. Add our repository, then install Ntfyre from it. It carries the same APKs as the releases.</p>
+        <p><a class="btn main" href="fdroidrepos://sebastianneubert.github.io/ntfyre/fdroid/repo?fingerprint=D6F8AE94B006D8DD760FB570B76A082ED41ADAC26BA5DCA831C5125C85B9C8CD">Add to F-Droid</a></p>
+        <p class="soft">Does the button do nothing? Add this address in F-Droid under “Settings”, “Repositories”:</p>
+        <pre class="code">https://sebastianneubert.github.io/ntfyre/fdroid/repo?fingerprint=D6F8AE94B006D8DD760FB570B76A082ED41ADAC26BA5DCA831C5125C85B9C8CD</pre>
+      </div>
+    </div>
+
+    <h3 style="margin-top:36px">Then</h3>
     <ol>
-      <li>Get the APK from the latest release, open it on your phone and allow the installation.</li>
       <li>Allow notifications, and let the app run without battery restrictions.</li>
       <li>The setup assistant leads you to a topic and sends a test alert. On ntfy.sh anybody who knows the name of a topic can read along, so keep the suggested one.</li>
     </ol>
-    <a class="btn main" href="https://github.com/sebastianneubert/ntfyre/releases/latest">Download the APK</a>
   </section>
 </main>
 
@@ -376,6 +525,11 @@ document.querySelectorAll('.case button').forEach(b => b.onclick = async () => {
   if (await show(chosen, true)) deliver(chosen);
 });
 show(chosen, true).then(ok => ok && deliver(chosen));
+
+document.querySelectorAll('[data-slide]').forEach(b => b.onclick = () => {
+  const row = $('#shots'), step = row.querySelector('figure').offsetWidth + 16;
+  row.scrollBy({left: step * b.dataset.slide, behavior: still ? 'auto' : 'smooth'});
+});
 
 // Embers behind the hero: the more urgent the alert, the more of them.
 const canvas = $('#embers'), ctx = canvas.getContext('2d');

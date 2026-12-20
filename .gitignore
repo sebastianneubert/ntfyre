@@ -6,3 +6,8 @@ local.properties
 *.keystore
 signing.properties
 .kotlin/
+fdroid/keystore.p12
+fdroid/repo/
+fdroid/tmp/
+fdroid/unsigned/
+fdroid/icon.png

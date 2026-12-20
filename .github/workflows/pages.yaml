@@ -1,0 +1,156 @@
+name: Pages
+
+# Publishes the project page (docs/) together with our own F-Droid repository under /fdroid/repo.
+# The repository holds the APKs of all releases exactly as they were signed by the release workflow;
+# fdroidserver only indexes them and signs the index with a key of its own.
+#
+# It only publishes once the source of Pages is "GitHub Actions" (Settings, Pages): until then GitHub
+# serves docs/ itself, and a second deployment would fight with it. On a pull request the repository is
+# built with a throwaway key and nothing is published.
+on:
+  workflow_run:
+    workflows: [Build and Release]
+    types: [completed]
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'fdroid/**'
+      - 'fastlane/**'
+      - '.github/workflows/pages.yaml'
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'README.md'
+      - 'fdroid/**'
+      - 'fastlane/**'
+      - '.github/workflows/pages.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the site
+    # A release that failed has nothing new to offer.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      # Pinned, and installed before the key is there.
+      - name: Install fdroidserver
+        run: pip install fdroidserver==2.4.6
+
+      - name: Key of the repository
+        env:
+          # Pull requests never see the real key.
+          KEYSTORE_BASE64: ${{ github.event_name != 'pull_request' && secrets.FDROID_KEYSTORE_BASE64 || '' }}
+          PASSWORD: ${{ github.event_name != 'pull_request' && secrets.FDROID_KEYSTORE_PASSWORD || '' }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            PASSWORD="$(openssl rand -hex 24)"
+            keytool -genkeypair -keystore fdroid/keystore.p12 -storetype PKCS12 -alias ntfyre-repo \
+              -keyalg RSA -keysize 4096 -validity 30 -dname "CN=throwaway" \
+              -storepass "$PASSWORD" -keypass "$PASSWORD"
+          elif [ -n "$KEYSTORE_BASE64" ] && [ -n "$PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > fdroid/keystore.p12
+          else
+            # The page points to the repository: better to keep the last one than to publish without it.
+            echo "::error::No key for the F-Droid repository."
+            exit 1
+          fi
+          echo "::add-mask::$PASSWORD"
+          echo "FDROID_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
+
+      # F-Droid refuses a repository whose key is not the one its address names.
+      - name: The address on the page names this key
+        run: |
+          named="$(grep -ohE 'fingerprint=[0-9A-F]+' docs/index.html README.md | cut -d= -f2 | sort -u)"
+          if [ "${#named}" != 64 ]; then echo "::error::Page and README must name one fingerprint: $named"; exit 1; fi
+          actual="$(keytool -exportcert -keystore fdroid/keystore.p12 -storetype PKCS12 -alias ntfyre-repo \
+            -storepass:env FDROID_PASSWORD | sha256sum | cut -c1-64 | tr a-f A-F)"
+          # A pull request has a key of its own, which nothing names.
+          if [ "$GITHUB_EVENT_NAME" != pull_request ] && [ "$actual" != "$named" ]; then
+            echo "::error::The key has the fingerprint $actual, page and README name $named."
+            exit 1
+          fi
+
+      - name: Collect the APKs of all releases
+        working-directory: fdroid
+        run: |
+          mkdir -p repo
+          for tag in $(gh release list --exclude-pre-releases --limit 100 --json tagName --jq '.[].tagName'); do
+            gh release download "$tag" --pattern 'ntfyre-*.apk' --dir repo --skip-existing
+          done
+          ls repo
+
+      - name: Index
+        run: |
+          cp -r fastlane/metadata/android/. fdroid/metadata/click.netzport.ntfyre/
+          cd fdroid
+          chmod 600 config.yml keystore.p12
+          # The picture of the repository itself.
+          cp ../fastlane/metadata/android/en-US/images/icon.png icon.png
+          fdroid update
+          # A repository without the app or its texts must not go out.
+          python3 -I - <<'PY'
+          import json
+          app = json.load(open("repo/index-v2.json"))["packages"]["click.netzport.ntfyre"]
+          meta = app["metadata"]
+          missing = [key for key in ("name", "summary", "description", "icon", "screenshots") if not meta.get(key)]
+          print("versions:", sorted(v["manifest"]["versionName"] for v in app["versions"].values()))
+          print("categories:", meta.get("categories"))
+          print("summary:", meta.get("summary"))
+          assert app["versions"] and not missing, f"missing in the index: {missing}"
+          PY
+
+      - name: Assemble the site
+        run: |
+          mkdir -p _site/fdroid
+          cp -r docs/. _site/
+          cp -r fdroid/repo _site/fdroid/repo
+          touch _site/.nojekyll
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: github.event_name != 'pull_request'
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Is the page ours to deploy?
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          build="$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          if [ "$build" != workflow ]; then echo "::notice::Pages still serves docs/ itself; nothing deployed."; fi
+
+      - id: deployment
+        if: steps.source.outputs.build == 'workflow'
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
