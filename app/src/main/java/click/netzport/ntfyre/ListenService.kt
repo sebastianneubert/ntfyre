@@ -10,6 +10,7 @@ import android.net.Network
 import android.os.Handler
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import java.net.URL
 import kotlinx.coroutines.CoroutineScope
@@ -230,6 +231,7 @@ class ListenService : Service() {
             }
             ensureActive()
             if (ack) backConnected.update { it - id } else connected.update { it - id }
+            val pausedAt = SystemClock.elapsedRealtime()
             delay(wait)
             // A server only reachable at home is tried less often elsewhere; not never, a VPN may lead
             // there. Asking again after every pause notices the way home without a change of network.
@@ -237,6 +239,9 @@ class ListenService : Service() {
             while (pauses < AWAY_PAUSES && Watch.outOfReach(this@ListenService, id, ack)) {
                 delay(wait)
                 pauses++
+            }
+            latePause(wait * pauses, SystemClock.elapsedRealtime() - pausedAt)?.let {
+                History.add(this@ListenService, "$it: ${label(id, ack)}")
             }
             wait = (wait * 2).coerceAtMost(60_000L)
         }
