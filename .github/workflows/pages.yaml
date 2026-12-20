@@ -20,6 +20,8 @@ on:
       - '.github/workflows/pages.yaml'
   pull_request:
     paths:
+      - 'docs/**'
+      - 'README.md'
       - 'fdroid/**'
       - 'fastlane/**'
       - '.github/workflows/pages.yaml'
@@ -72,6 +74,19 @@ jobs:
           fi
           echo "::add-mask::$PASSWORD"
           echo "FDROID_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
+
+      # F-Droid refuses a repository whose key is not the one its address names.
+      - name: The address on the page names this key
+        run: |
+          named="$(grep -ohE 'fingerprint=[0-9A-F]+' docs/index.html README.md | cut -d= -f2 | sort -u)"
+          if [ "${#named}" != 64 ]; then echo "::error::Page and README must name one fingerprint: $named"; exit 1; fi
+          actual="$(keytool -exportcert -keystore fdroid/keystore.p12 -storetype PKCS12 -alias ntfyre-repo \
+            -storepass:env FDROID_PASSWORD | sha256sum | cut -c1-64 | tr a-f A-F)"
+          # A pull request has a key of its own, which nothing names.
+          if [ "$GITHUB_EVENT_NAME" != pull_request ] && [ "$actual" != "$named" ]; then
+            echo "::error::The key has the fingerprint $actual, page and README name $named."
+            exit 1
+          fi
 
       - name: Collect the APKs of all releases
         working-directory: fdroid
