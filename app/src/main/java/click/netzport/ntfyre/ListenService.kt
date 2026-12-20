@@ -121,7 +121,7 @@ class ListenService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Store.load(this)
-        Notifier.createChannels(this)
+        Notifications.current.createChannels(this)
         foreground()
         Alerts.wake(this, onStart = true)
         follow()
