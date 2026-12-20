@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Our own F-Droid repository, with the APKs of the releases, at `https://sebastianneubert.github.io/ntfyre/fdroid/repo`.
+
 ## [0.9.1] - 2026-12-20
 
 ### Changed
