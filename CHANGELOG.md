@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-20
+
+### Changed
+
+- Internal restructuring of the back channel and the handling of alerts; nothing works differently.
+
 ## [0.9.0] - 2026-12-20
 
 ### Changed
