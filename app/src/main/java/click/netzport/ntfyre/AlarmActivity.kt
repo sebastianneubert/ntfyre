@@ -43,7 +43,7 @@ class AlarmActivity : ComponentActivity() {
         Alarm.current.screenHeldUntil = SystemClock.elapsedRealtime() + LIT_MILLIS
         main.postDelayed({ window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }, LIT_MILLIS)
         Store.load(this)
-        setContent { Alarm(onFinished = ::finish) }
+        setContent { AlarmScreen(onFinished = ::finish) }
     }
 
     override fun onDestroy() {
@@ -68,7 +68,7 @@ class AlarmActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Alarm(onFinished: () -> Unit) {
+private fun AlarmScreen(onFinished: () -> Unit) {
     val ringing by Alarm.current.ringing.collectAsStateWithLifecycle()
     val state by Store.state.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
