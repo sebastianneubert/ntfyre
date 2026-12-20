@@ -34,9 +34,9 @@ class SirenTest : DeviceTest() {
 
         audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, 0)
 
-        await("muted") { alert().status == Status.MUTED }
+        // The siren stops a moment after the alert is marked as muted.
+        await("muted and silent") { alert().status == Status.MUTED && Siren.ringing.value.isEmpty() }
         assertEquals(now + 5 * 60_000, alert().mutedUntil)
-        assertEquals(emptySet<String>(), Siren.ringing.value)
         await("volume put back") { audio.getStreamVolume(AudioManager.STREAM_MUSIC) == before }
     }
 }

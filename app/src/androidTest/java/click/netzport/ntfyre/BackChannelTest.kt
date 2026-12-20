@@ -3,6 +3,7 @@ package click.netzport.ntfyre
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -11,7 +12,10 @@ import java.util.UUID
 class BackChannelTest : DeviceTest() {
     private val ntfy = LocalServer()
 
-    @After fun stopServer() = ntfy.close()
+    @After fun stopServer() {
+        ListenService.backConnected.value = emptySet()
+        ntfy.close()
+    }
 
     /** Of its own name each time: early acknowledgements are remembered by it. */
     private fun shared() = Topic(ntfy.url, "t" + UUID.randomUUID().toString().take(8), 0, 0, since = 0, ackTopic = "back")
@@ -92,12 +96,13 @@ class BackChannelTest : DeviceTest() {
     @Test fun aTestMessageGoesToThePinger() {
         val topic = shared()
         use(topic)
+        ListenService.backConnected.value = setOf(topic.id)
         Pinger.test(context, topic)
         val nonce = Pinger.pings.value.getValue(Pinger.key(topic)).nonce
 
         fromOthers(topic, JSONObject().put("ntfyre", "ping").put("nonce", nonce))
 
-        assertTrue(!Pinger.pings.value.getValue(Pinger.key(topic)).waiting)
+        assertNotNull(Pinger.pings.value.getValue(Pinger.key(topic)).roundTrip)
         assertTrue(Store.state.value.alerts.isEmpty())
     }
 }

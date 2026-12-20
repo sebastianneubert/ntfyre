@@ -4,6 +4,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -16,9 +17,14 @@ class PingerTest : DeviceTest() {
     @Before fun subscribe() {
         Pinger.pings.value = emptyMap()
         use(topic)
+        // Looking at the app's health gives up a round whose back channel is not connected.
+        ListenService.backConnected.value = setOf(topic.id)
     }
 
-    @After fun stopServer() = ntfy.close()
+    @After fun stopServer() {
+        ListenService.backConnected.value = emptySet()
+        ntfy.close()
+    }
 
     private fun ping() = Pinger.pings.value.getValue(Pinger.key(topic))
 
@@ -48,6 +54,7 @@ class PingerTest : DeviceTest() {
 
         Pinger.returned(context, topic, first)
         assertTrue(!ping().waiting)
+        assertNotNull(ping().roundTrip)
 
         Pinger.test(context, topic)
         assertNotEquals(first, ping().nonce)
