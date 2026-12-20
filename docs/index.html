@@ -45,9 +45,9 @@ header{position:relative}
 .btn{display:inline-block;padding:13px 24px;border-radius:999px;font-weight:700;text-decoration:none;border:1px solid var(--line);color:var(--text)}
 .btn.main{background:linear-gradient(100deg,var(--ember),var(--flare));color:var(--ink);border-color:transparent}
 
-/* Under the pointer a button heats up: red, orange and yellow flow through it. */
+/* Under the pointer a button heats up: orange and yellow flow through it. */
 .btn{background-origin:border-box;transition:transform .2s,box-shadow .2s}
-.btn:hover,.btn:focus-visible{background-image:linear-gradient(100deg,#ffd23f,#ff8a1f 25%,#ff3d3d 50%,#ff8a1f 75%,#ffd23f);background-size:200% 100%;
+.btn:hover,.btn:focus-visible{background-image:linear-gradient(100deg,#ffd23f,#ff8a1f 50%,#ffd23f);background-size:200% 100%;
   color:var(--ink);border-color:transparent;transform:translateY(-2px);box-shadow:0 10px 30px -8px rgba(255,106,40,.75);animation:heat 1.8s linear infinite}
 @keyframes heat{to{background-position:-200% 0}}
 .facts{margin-top:14px;font-size:.95rem}
