@@ -19,24 +19,24 @@ class SirenTest : DeviceTest() {
     }
 
     @Test fun aVolumeKeyMutesForFiveMinutesAndLeavesTheVolumeAsItWas() {
+        // In the middle before anything rings: changing it later would count as a key.
+        val audio = context.getSystemService(AudioManager::class.java)
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) / 2, 0)
+        Thread.sleep(1_000)
+        val before = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
         val topic = topic()
         use(topic)
         Alerts.receive(context, topic, message("m1", priority = 5))
         assertEquals(setOf(alert().key), Siren.ringing.value)
-        val audio = context.getSystemService(AudioManager::class.java)
-        audio.setStreamVolume(AudioManager.STREAM_MUSIC, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) / 2, 0)
-        Thread.sleep(500)
-        // Setting it up counted as a key too.
-        Alerts.reopen(context, alert().key)
-        Siren.start(context, alert().key, 0)
-        Thread.sleep(500)
-        val before = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        Thread.sleep(1_000)
+        assertEquals("muted before any key", Status.OPEN, alert().status)
 
         audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, 0)
 
         // The siren stops a moment after the alert is marked as muted.
         await("muted and silent") { alert().status == Status.MUTED && Siren.ringing.value.isEmpty() }
         assertEquals(now + 5 * 60_000, alert().mutedUntil)
-        await("volume put back") { audio.getStreamVolume(AudioManager.STREAM_MUSIC) == before }
+        Thread.sleep(1_000)
+        assertEquals("volume put back", before, audio.getStreamVolume(AudioManager.STREAM_MUSIC))
     }
 }
