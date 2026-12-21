@@ -88,6 +88,7 @@ fun State.moved(id: String, server: String, name: String, now: Long): State {
         ackServer = if (keepsBack && old.ackServer != server) old.ackServer else "",
         ackSince = if (keepsBack) old.ackSince else 0,
         ackLast = if (keepsBack) old.ackLast else "",
+        ackSeen = if (keepsBack) old.ackSeen else "",
     )
     if (next.id == id || topics.any { it.id == next.id } || isBackChannel(server, name)) return this
     return copy(
@@ -404,7 +405,18 @@ fun State.invited(topicId: String, id: String, time: Long, text: String): State 
 
 /** Uses [name] on [server] for acknowledgements from [now], in seconds. */
 fun Topic.joined(server: String, name: String, now: Long) =
-    copy(ackTopic = name, ackServer = if (server == this.server) "" else server, ackSince = now, ackLast = "", invite = "")
+    copy(ackTopic = name, ackServer = if (server == this.server) "" else server, ackSince = now, ackLast = "", ackSeen = "", invite = "")
+
+/**
+ * The back channel gave a message with [id] sent at [time], in seconds. Null if it was read before:
+ * the server resumes after the second of the last id, so what came in that second returns.
+ */
+fun Topic.read(id: String, time: Long): Topic? {
+    if (id.isEmpty()) return copy(ackSince = time)
+    val seen = ackSeen.split(",").filter { it.isNotEmpty() }
+    if (time == ackSince && id in seen) return null
+    return copy(ackSince = time, ackLast = id, ackSeen = (if (time == ackSince) seen + id else listOf(id)).joinToString(","))
+}
 
 private val topicName = Regex("[-_A-Za-z0-9]{1,64}")
 

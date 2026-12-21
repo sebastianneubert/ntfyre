@@ -92,11 +92,9 @@ open class ResponseChannel(
         if (json.optString("event") != "message" || state().isOff(topic.id)) return
         val time = json.optLong("time")
         val message = runCatching { JSONObject(json.getString("message")) }.getOrNull()
-        // A restarted stream goes on after this message: it is read once.
-        val id = json.optString("id")
-        change(context) { state ->
-            state.copy(topics = state.topics.map { if (it.id == topic.id) it.copy(ackSince = time, ackLast = id.ifEmpty { it.ackLast }) else it })
-        }
+        // A restarted stream goes on after this message; what the server hands on again is read once.
+        val next = (state().topics.find { it.id == topic.id } ?: return).read(json.optString("id"), time) ?: return
+        change(context) { state -> state.copy(topics = state.topics.map { if (it.id == topic.id) next else it }) }
         if (message?.optString("ntfyre") == "ping") {
             pinged(context, topic, message.optString("nonce"))
             return

@@ -10,14 +10,14 @@ import org.json.JSONObject
  */
 object Codec {
     fun topic(it: Topic): JSONObject = JSONObject().put("server", it.server).put("name", it.name).put("color", it.color)
-        .put("symbol", it.symbol).put("since", it.since).put("tone", it.tone).put("ackTopic", it.ackTopic).put("ackSince", it.ackSince).put("ackLast", it.ackLast)
+        .put("symbol", it.symbol).put("since", it.since).put("tone", it.tone).put("ackTopic", it.ackTopic).put("ackSince", it.ackSince).put("ackLast", it.ackLast).put("ackSeen", it.ackSeen)
         .put("myName", it.myName).put("ackServer", it.ackServer).put("beatEvery", it.beatEvery).put("lastBeat", it.lastBeat)
         .put("prevBeat", it.prevBeat).put("beats", it.beats).put("firstBeat", it.firstBeat)
         .put("seen", JSONObject(it.seen)).put("label", it.label).put("invite", it.invite).put("enabled", it.enabled)
 
     fun topic(o: JSONObject) = Topic(
         server = o.getString("server"), name = o.getString("name"), color = o.getInt("color"), symbol = o.getInt("symbol"), since = o.getLong("since"),
-        tone = o.optInt("tone"), ackTopic = o.optString("ackTopic"), ackSince = o.optLong("ackSince"), ackLast = o.optString("ackLast"), myName = o.optString("myName"),
+        tone = o.optInt("tone"), ackTopic = o.optString("ackTopic"), ackSince = o.optLong("ackSince"), ackLast = o.optString("ackLast"), ackSeen = o.optString("ackSeen"), myName = o.optString("myName"),
         ackServer = o.optString("ackServer"), beatEvery = o.optInt("beatEvery"), lastBeat = o.optLong("lastBeat"),
         prevBeat = o.optLong("prevBeat"), beats = o.optInt("beats"), firstBeat = o.optLong("firstBeat"),
         seen = o.optJSONObject("seen")?.let { s -> s.keys().asSequence().associateWith { id -> s.getLong(id) } }.orEmpty(),

@@ -21,6 +21,8 @@ data class Topic(
     val ackSince: Long = 0,
     /** Id of the last message read from the back channel; the stream goes on from there. */
     val ackLast: String = "",
+    /** Ids, comma between, of the messages read in the second of [ackSince]: the server hands those on again. */
+    val ackSeen: String = "",
     /** How the user is called in this topic; empty means the general name. */
     val myName: String = "",
     /** Server of the back channel; empty means the same as the alerts. */
