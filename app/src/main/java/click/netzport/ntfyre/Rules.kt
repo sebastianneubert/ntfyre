@@ -415,12 +415,15 @@ fun State.invited(topicId: String, id: String, time: Long, text: String): State 
 fun Topic.joined(server: String, name: String, now: Long) =
     copy(ackTopic = name, ackServer = if (server == this.server) "" else server, ackSince = now, ackLast = "", ackSeen = "", invite = "")
 
+private val messageId = Regex("[A-Za-z0-9_-]{1,64}")
+
 /**
  * The back channel gave a message with [id] sent at [time], in seconds. Null if it was read before:
  * the server resumes after the second of the last id, so what came in that second returns.
  */
 fun Topic.read(id: String, time: Long): Topic? {
-    if (id.isEmpty()) return copy(ackSince = time)
+    // The id goes into an address: only what the server makes ids of.
+    if (!messageId.matches(id)) return copy(ackSince = time)
     val seen = ackSeen.split(",").filter { it.isNotEmpty() }
     if (time == ackSince && id in seen) return null
     return copy(ackSince = time, ackLast = id, ackSeen = (if (time == ackSince) seen + id else listOf(id)).joinToString(","))

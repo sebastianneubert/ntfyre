@@ -17,6 +17,13 @@ class BackChannelCursorTest {
         released.withoutBackChannel().let { assertEquals(false, it.awaiting); assertEquals(Status.OPEN, it.status) }
     }
 
+    @Test fun anIdThatIsNotMadeOfWhatIdsAreMadeOfIsNotUsedInTheAddress() {
+        val next = topic.read("x&auth=1", 100)!!
+        assertEquals("", next.ackLast)
+        assertEquals(100L, next.ackSince)
+        assertEquals("", topic.read("", 100)!!.ackLast)
+    }
+
     @Test fun aMessageMovesTheCursor() {
         val next = topic.read("a", 100)!!
         assertEquals("a", next.ackLast)
