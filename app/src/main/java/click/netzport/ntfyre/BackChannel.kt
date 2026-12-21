@@ -45,9 +45,12 @@ open class ResponseChannel(
     fun release(context: Context, topic: Topic, alert: Alert, by: String, at: Long) =
         publish(context, "release", topic, alert, by, at)
 
+    fun close(context: Context, topic: Topic, alert: Alert, by: String, at: Long) =
+        publish(context, "close", topic, alert, by, at)
+
     private fun publish(context: Context, type: String, topic: Topic, alert: Alert, by: String, at: Long) {
         val body = JSONObject().put("ntfyre", type).put("incident", incident(topic, alert.key))
-            .put("by", by).put("at", at).put("round", alert.openedAt)
+            .put("by", by).put("at", at).put("round", alert.openedAt).put("fresh", alert.reopened)
         change(context) { it.copy(outbox = it.outbox + Outgoing(topic.ackHost, topic.ackTopic, body.toString(), alert.key)) }
         flush(context)
     }
@@ -86,8 +89,8 @@ open class ResponseChannel(
         val time = json.optLong("time")
         val message = runCatching { JSONObject(json.getString("message")) }.getOrNull()
         val ping = message?.optString("ntfyre") == "ping"
-        val waiting = message?.takeIf { it.optString("ntfyre") in listOf("ack", "release") }
-            ?.let { Incoming(topic.id, it.optString("incident"), it.toString()) }
+        val waiting = message?.takeIf { it.optString("ntfyre") in listOf("ack", "release", "close") }
+            ?.let { Incoming(topic.id, it.optString("incident"), it.toString(), time * 1000) }
         // The cursor and the message go into the state in one step, so that a message is not lost when the
         // app stops now: it is either read again, or in the inbox. What the server hands on again is read once.
         var again = false
@@ -123,16 +126,17 @@ open class ResponseChannel(
             val entry = state().inbox.firstOrNull { it.topicId == topic.id && it.incident == incident } ?: return
             val alert = state().alerts.find { it.key == key } ?: return
             val message = runCatching { JSONObject(entry.body) }.getOrNull()
-            val round = message?.let { alert.roundOf(it.optLong("round")) }
+            val round = message?.let { alert.roundOf(it.optLong("round"), it.optBoolean("fresh"), entry.time) }
             // One of a later round waits for the alert to come round; one of an earlier round is of no use.
             if (round == Round.COMING) return
             if (message != null && round == Round.CURRENT) {
                 val by = message.optString("by")
                 val at = message.optLong("at")
-                when (alert.judge(message.optString("ntfyre") == "release", by)) {
+                when (alert.judge(message.optString("ntfyre"), by)) {
                     Verdict.ACK -> Alerts.acknowledged(context, key, by, at)
                     Verdict.RELEASE -> Alerts.released(context, key, by, at)
                     Verdict.CONFIRM -> Alerts.confirmed(context, key)
+                    Verdict.CLOSE -> Alerts.closed(context, key, by)
                     Verdict.IGNORE -> Unit
                 }
             }

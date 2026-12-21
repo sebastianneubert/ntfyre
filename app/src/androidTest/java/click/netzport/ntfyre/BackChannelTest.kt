@@ -35,6 +35,8 @@ class BackChannelTest : DeviceTest() {
 
     private fun releaseBy(name: String, topic: Topic) = ackBy(name, topic).put("ntfyre", "release")
 
+    private fun closeBy(name: String, topic: Topic) = ackBy(name, topic).put("ntfyre", "close")
+
     /** With the id the server gives it, which is what the stream is read by. */
     private fun fromOthers(topic: Topic, content: JSONObject, id: String, time: Long = now / 1000 + 60) = BackChannel.receive(
         context, topic,
@@ -133,7 +135,7 @@ class BackChannelTest : DeviceTest() {
         use(topic)
         Alerts.receive(context, topic, message("m1"))
         val later = now + 600_000
-        fromOthers(topic, ackBy("Alex", topic).put("round", later / 1000 * 1000))
+        fromOthers(topic, ackBy("Alex", topic).put("round", later / 1000 * 1000).put("fresh", true))
         assertEquals(Status.OPEN, alert().status)
 
         Alerts.done(context, alert().key)
@@ -251,5 +253,68 @@ class BackChannelTest : DeviceTest() {
         BackChannel.drain(context)
 
         assertEquals(applied, alert())
+    }
+
+    @Test fun aCloseFromAnotherPhoneClosesTheAlert() {
+        val topic = shared()
+        use(topic)
+        Alerts.receive(context, topic, message("m1"))
+
+        fromOthers(topic, closeBy("Robin", topic), "c1")
+
+        assertEquals(Status.DONE, alert().status)
+        assertEquals("Robin", alert().closedBy)
+    }
+
+    @Test fun aCloseEndsWhatThisPhoneAcknowledgedMeanwhile() {
+        val topic = shared()
+        use(topic)
+        ntfy.answer = { LocalServer.Answer() }
+        Alerts.receive(context, topic, message("m1"))
+        Alerts.work(context, alert().key)
+
+        fromOthers(topic, closeBy("Robin", topic), "c1")
+
+        assertEquals(Status.DONE, alert().status)
+        assertEquals(false, alert().awaiting)
+    }
+
+    @Test fun theUsersCloseIsToldToTheOthers() {
+        val topic = shared()
+        use(topic)
+        ntfy.answer = { LocalServer.Answer() }
+        Alerts.receive(context, topic, message("m1"))
+
+        Alerts.done(context, alert().key)
+
+        await("close sent") { sent().any { it.second.contains("\"ntfyre\":\"close\"") } }
+        assertEquals(Status.DONE, alert().status)
+    }
+
+    @Test fun aCloseByTheSenderStaysOnThisPhone() {
+        val topic = shared()
+        use(topic)
+        ntfy.answer = { LocalServer.Answer() }
+        Alerts.receive(context, topic, message("m1"))
+
+        Alerts.done(context, alert().key, by = "sender")
+
+        Thread.sleep(500)
+        assertEquals(emptyList<Pair<String, String>>(), sent())
+        assertEquals(Status.DONE, alert().status)
+    }
+
+    @Test fun aCloseFromAnEarlierRoundDoesNotCloseTheAlertThatCameBack() {
+        val topic = shared()
+        use(topic)
+        Alerts.receive(context, topic, message("m1"))
+        val old = closeBy("Robin", topic)
+        Alerts.done(context, alert().key, by = "sender")
+        Alerts.receive(context, topic, message("m2").put("time", now / 1000 + 600))
+        assertEquals(Status.OPEN, alert().status)
+
+        fromOthers(topic, old)
+
+        assertEquals(Status.OPEN, alert().status)
     }
 }

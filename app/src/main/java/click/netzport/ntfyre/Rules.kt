@@ -300,16 +300,18 @@ fun State.received(topicId: String, message: Message, now: Long): Received {
     return Received(next, alert.takeIf { status == Status.OPEN }, silent)
 }
 
-enum class Verdict { IGNORE, ACK, RELEASE, CONFIRM }
+enum class Verdict { IGNORE, ACK, RELEASE, CONFIRM, CLOSE }
 
 /**
- * Whether an acknowledgement or release from the back channel changes this alert. The stream is
- * the one history all phones read, so its order decides, and no clock does. What this phone did
- * itself is already applied; messages that come before its echo were sent before it and lose.
+ * What a message of the back channel does to this alert: [type] is "ack", "release" or "close". The stream is
+ * the one history all phones read, so its order decides, and no clock does. What this phone did itself is
+ * already applied; messages that come before its echo were sent before it and lose. A close is final for
+ * the round, whatever came before it on this phone.
  */
-fun Alert.judge(release: Boolean, by: String): Verdict = when {
+fun Alert.judge(type: String, by: String): Verdict = when {
     status == Status.DONE -> Verdict.IGNORE
-    release -> when {
+    type == "close" -> Verdict.CLOSE
+    type == "release" -> when {
         awaiting && status == Status.OPEN && by == releasedBy -> Verdict.CONFIRM
         awaiting -> Verdict.IGNORE
         // Only the current holder's release counts.
@@ -326,12 +328,28 @@ fun Alert.judge(release: Boolean, by: String): Verdict = when {
 /** Where a message of the back channel stands to the round of an alert, see [roundOf]. */
 enum class Round { PAST, CURRENT, COMING }
 
-/** An alert that comes back after it was done is a new round; its messages name the round they belong to. */
-fun Alert.roundOf(round: Long) = when {
-    round == openedAt -> Round.CURRENT
-    round < openedAt -> Round.PAST
-    else -> Round.COMING
+/**
+ * An alert that comes back after it was done is a new round. A phone knows where a round began only if it saw
+ * the alert come back ([Alert.reopened]); otherwise [Alert.openedAt] is merely when it first saw the alert,
+ * which may be later than the start, so that proves nothing. When this cannot be told apart, a message does not count. A message names the round its sender
+ * knows ([round], when the sender [fresh]ly saw it begin) and when the server took it ([sentAt]).
+ */
+fun Alert.roundOf(round: Long, fresh: Boolean, sentAt: Long) = when {
+    // The sender has seen a round begin that this phone has not seen yet.
+    fresh && round > openedAt -> Round.COMING
+    // The sender saw a round begin that is not the one this phone is in. Seen for the first time, this phone may
+    // be in the same round that began earlier, but it cannot tell that from a new round: not to apply is the safe
+    // way, as a stale close or ack must not silence a new alarm.
+    fresh -> if (round == openedAt) Round.CURRENT else Round.PAST
+    // Nothing of this phone is known to be earlier.
+    !reopened -> Round.CURRENT
+    // The sender does not know where its round began: it counts if the server took it after this round began.
+    sentAt >= openedAt -> Round.CURRENT
+    else -> Round.PAST
 }
+
+/** Closed by another phone: final, so nothing is awaited any more. */
+fun Alert.closedByOther(by: String, now: Long) = changedTo(Status.DONE, 0, by, now).copy(awaiting = false)
 
 /**
  * How an alert is named on the back channel. [id] is derived from the title or sequence id,

@@ -56,9 +56,9 @@ object Codec {
 
     fun outgoing(o: JSONObject) = Outgoing(o.getString("server"), o.getString("topic"), o.getString("body"), o.optString("key"))
 
-    fun incoming(it: Incoming): JSONObject = JSONObject().put("topicId", it.topicId).put("incident", it.incident).put("body", it.body)
+    fun incoming(it: Incoming): JSONObject = JSONObject().put("topicId", it.topicId).put("incident", it.incident).put("body", it.body).put("time", it.time)
 
-    fun incoming(o: JSONObject) = Incoming(o.getString("topicId"), o.getString("incident"), o.getString("body"))
+    fun incoming(o: JSONObject) = Incoming(o.getString("topicId"), o.getString("incident"), o.getString("body"), o.optLong("time"))
 
     fun <T> list(items: List<T>, one: (T) -> JSONObject) = JSONArray(items.map(one))
 
