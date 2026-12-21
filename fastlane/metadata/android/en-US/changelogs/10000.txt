@@ -1,1 +1,2 @@
-- Acknowledge, release and take over follow the stream of the back channel, which all phones read in the same order, and no longer the clocks of the phones. Before, a phone whose clock was a few seconds ahead could make another phone's take over count as older than its release, and the two phones disagreed about who holds the alert.
+Closing an alert now reaches the other phones that share the back channel; muting stays on each phone.
+Acknowledge, release and take over follow the order of the back channel, not the clocks of the phones, so the phones no longer disagree about who holds an alert.
