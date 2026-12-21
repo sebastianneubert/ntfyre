@@ -106,7 +106,7 @@ data class Event(val time: Long, val priority: Int, val topicId: String, val sil
 data class Outgoing(val server: String, val topic: String, val body: String, val key: String = "")
 
 /** A message of the back channel that is not yet applied to its alert: it may come before the alert, or the app may stop. */
-data class Incoming(val topicId: String, val incident: String, val body: String)
+data class Incoming(val topicId: String, val incident: String, val body: String, val time: Long = 0)
 
 data class State(
     val topics: List<Topic> = emptyList(),

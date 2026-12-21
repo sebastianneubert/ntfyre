@@ -10,10 +10,14 @@ import org.junit.Test
  * that order, its own included. The clocks of the phones differ and play no part.
  */
 class BackChannelSimulationTest {
-    private data class Message(val release: Boolean, val by: String, val at: Long, val round: Long)
+    private data class Message(val type: String, val by: String, val at: Long, val round: Long, val fresh: Boolean, val sentAt: Long)
 
     private val stream = mutableListOf<Message>()
     private val round = 1_000_000L
+
+    /** What the server stamps: the same moment for everybody, later for each message. */
+    private var served = round
+    private fun stamp() = ++served
 
     private inner class Phone(val name: String, val clockOffset: Long) {
         var alert = outageAlert(null, 3, "", round).copy(key = "t#disk", topicId = "t")
@@ -27,12 +31,13 @@ class BackChannelSimulationTest {
         }
 
         private fun receive(message: Message) {
-            when (alert.roundOf(message.round)) {
+            when (alert.roundOf(message.round, message.fresh, message.sentAt)) {
                 Round.PAST -> return
                 Round.COMING -> return
                 Round.CURRENT -> Unit
             }
-            when (alert.judge(message.release, message.by)) {
+            when (alert.judge(message.type, message.by)) {
+                Verdict.CLOSE -> alert = alert.closedByOther(message.by, clock)
                 Verdict.ACK -> alert = alert.acknowledgedBy(message.by, message.at, false)
                 Verdict.RELEASE -> alert = alert.handedBack(message.by, message.at, clock)
                 Verdict.CONFIRM -> alert = alert.confirmed()
@@ -43,14 +48,20 @@ class BackChannelSimulationTest {
         fun ack() {
             val at = clock
             alert = alert.acknowledgedBy(name, at, true)
-            stream += Message(false, name, at, alert.openedAt)
+            stream += Message("ack", name, at, alert.openedAt, alert.reopened, stamp())
         }
 
         fun release() {
             val by = alert.ackBy
             val at = clock
             alert = alert.handedBack(by, at, at, true)
-            stream += Message(true, by, at, alert.openedAt)
+            stream += Message("release", by, at, alert.openedAt, alert.reopened, stamp())
+        }
+
+        fun close() {
+            val at = clock
+            alert = alert.changedTo(Status.DONE, 0, name, at)
+            stream += Message("close", name, at, alert.openedAt, alert.reopened, stamp())
         }
     }
 
@@ -102,14 +113,14 @@ class BackChannelSimulationTest {
         anna.ack(); settle()
         ben.ack(); settle()
         // Anna's phone lags: its release was typed before it saw Ben's take over.
-        stream += Message(true, "Anna", anna.alert.ackAt + 1, round)
+        stream += Message("release", "Anna", anna.alert.ackAt + 1, round, false, stamp())
         settle()
         assertEquals(listOf("Ben", "Ben"), holders())
     }
 
     @Test fun aMessageFromAnEarlierRoundIsIgnored() {
         anna.ack()
-        ben.alert = outageAlert(null, 3, "", round + 60_000).copy(key = "t#disk", topicId = "t")
+        ben.alert = outageAlert(null, 3, "", round + 60_000).copy(key = "t#disk", topicId = "t", reopened = true)
         ben.catchUp()
         assertEquals(Status.OPEN, ben.alert.status)
     }
@@ -155,12 +166,57 @@ class BackChannelSimulationTest {
     }
 
     @Test fun aMessageOfALaterRoundWaitsForTheAlert() {
-        anna.ack()
         val later = Phone("Dan", 0)
         later.alert = outageAlert(null, 3, "", round - 1000).copy(key = "t#disk", topicId = "t")
-        later.catchUp()
-        assertEquals(Round.COMING, later.alert.roundOf(round))
-        assertEquals(Status.OPEN, later.alert.status)
+        // A sender that saw a round begin which this phone has not seen yet: its messages wait.
+        assertEquals(Round.COMING, later.alert.roundOf(round + 5_000, true, served))
+    }
+
+    @Test fun aCloseReachesTheOthers() {
+        anna.ack(); settle()
+        ben.close(); settle()
+        assertEquals(listOf(Status.DONE, Status.DONE), phones.map { it.alert.status })
+        assertEquals("Ben", anna.alert.closedBy)
+    }
+
+    @Test fun aCloseEndsWhatAnotherPhoneAcknowledgedBeforeItSawTheClose() {
+        anna.close()
+        ben.ack()
+        settle()
+        assertEquals(listOf(Status.DONE, Status.DONE), phones.map { it.alert.status })
+        assertEquals(listOf(false, false), phones.map { it.alert.awaiting })
+    }
+
+    @Test fun aCloseFromAnEarlierRoundDoesNotCloseTheNewOne() {
+        anna.close()
+        // Ben saw the alert come back: his round began after the close was sent.
+        ben.alert = outageAlert(null, 3, "", round + 60_000).copy(key = "t#disk", topicId = "t", reopened = true)
+        ben.catchUp()
+        assertEquals(Status.OPEN, ben.alert.status)
+    }
+
+    @Test fun aPhoneThatLearnedTheAlertLaterStillGetsTheAcksOfTheOthers() {
+        val late = Phone("Cleo", 0)
+        // It first saw the alert long after the others, and never saw it come back.
+        late.alert = outageAlert(null, 3, "", round + 600_000).copy(key = "t#disk", topicId = "t")
+        anna.ack()
+        late.catchUp()
+        assertEquals("Anna", late.alert.ackBy)
+    }
+
+    @Test fun theOthersGetTheAcksOfAPhoneThatLearnedTheAlertLater() {
+        val late = Phone("Cleo", 0)
+        late.alert = outageAlert(null, 3, "", round + 600_000).copy(key = "t#disk", topicId = "t")
+        late.ack()
+        settle()
+        assertEquals(listOf("Cleo", "Cleo"), holders())
+    }
+
+    @Test fun aMessageFromBeforeTheAlertCameBackIsPastForAPhoneThatSawItCome() {
+        val seen = Phone("Dan", 0)
+        seen.alert = outageAlert(null, 3, "", round + 60_000).copy(key = "t#disk", topicId = "t", reopened = true)
+        assertEquals(Round.PAST, seen.alert.roundOf(0, false, round))
+        assertEquals(Round.CURRENT, seen.alert.roundOf(0, false, round + 61_000))
     }
 
     @Test fun anotherServerOnlySeesAHash() {

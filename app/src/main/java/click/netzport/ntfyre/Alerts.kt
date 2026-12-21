@@ -153,7 +153,22 @@ open class AlertActions(
         state().alerts.find { it.key == key }?.let { notifications().show(context, it) }
     }
 
-    fun done(context: Context, key: String, by: String? = null) = set(context, key, Status.DONE, 0, by)
+    /** Closes an alert; for the user's own close ([by] null) the others who share the back channel are told. */
+    fun done(context: Context, key: String, by: String? = null) {
+        val current = state()
+        set(context, key, Status.DONE, 0, by)
+        if (by != null) return
+        val alert = current.alerts.find { it.key == key } ?: return
+        val topic = current.topics.find { it.id == alert.topicId }?.takeIf { it.ackTopic.isNotEmpty() } ?: return
+        backChannel().close(context, topic, alert, current.userName(topic), now())
+    }
+
+    /** Another phone closed it. */
+    fun closed(context: Context, key: String, by: String) {
+        change(context, key) { it.closedByOther(by, now()) }
+        notifications().cancel(context, key)
+    }
+
     fun reopen(context: Context, key: String) = set(context, key, Status.OPEN, 0)
     fun mute(context: Context, key: String, until: Long) {
         set(context, key, Status.MUTED, until)
