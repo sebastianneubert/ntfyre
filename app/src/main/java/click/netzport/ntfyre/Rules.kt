@@ -30,6 +30,14 @@ fun Alert.handedBack(by: String, at: Long, rang: Long, mine: Boolean = false) = 
     awaiting = mine,
 )
 
+/**
+ * Nobody can acknowledge without a back channel, so nothing is "in progress", and a message this
+ * phone sent will not come back: waiting for it would make a later back channel ignore the others.
+ */
+fun Alert.withoutBackChannel() =
+    if (status == Status.WORKING) copy(status = Status.OPEN, ackBy = "", ackAt = 0, firstAckAt = 0, takenFrom = "", awaiting = false)
+    else copy(awaiting = false)
+
 /** The message this phone sent has come back: from here on the stream decides again. */
 fun Alert.confirmed() = copy(awaiting = false)
 

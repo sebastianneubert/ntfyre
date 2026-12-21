@@ -8,6 +8,15 @@ import org.junit.Test
 class BackChannelCursorTest {
     private val topic = Topic("https://ntfy.example", "t", 0, 0, since = 0, ackTopic = "back")
 
+    @Test fun anAlertThatWaitsForItsOwnMessageStopsWaitingWithoutBackChannel() {
+        val base = outageAlert(null, 3, "", 1_000)
+        val acked = base.acknowledgedBy("Anna", 2_000, true)
+        val released = acked.handedBack("Anna", 3_000, 3_000, true)
+        assertEquals(true, acked.awaiting)
+        acked.withoutBackChannel().let { assertEquals(false, it.awaiting); assertEquals(Status.OPEN, it.status); assertEquals("", it.ackBy) }
+        released.withoutBackChannel().let { assertEquals(false, it.awaiting); assertEquals(Status.OPEN, it.status) }
+    }
+
     @Test fun aMessageMovesTheCursor() {
         val next = topic.read("a", 100)!!
         assertEquals("a", next.ackLast)
