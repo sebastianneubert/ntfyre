@@ -215,7 +215,7 @@ class BackChannelTest : DeviceTest() {
         assertEquals(1, Store.state.value.inbox.size)
 
         // The alert arrives while nothing remembers the message but the stored state: as after a restart.
-        Store.update(context) { it.received(topic.id, Message("m1", "", now / 1000, "Disk full", "92 %", 3), now).state }
+        Store.update(context) { it.received(topic.id, Message("m1", "m1", now / 1000, "Disk full", "92 %", 3), now).state }
         assertEquals(Status.OPEN, alert().status)
         BackChannel.drain(context)
 
