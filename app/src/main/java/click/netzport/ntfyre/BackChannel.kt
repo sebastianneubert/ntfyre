@@ -103,7 +103,7 @@ open class ResponseChannel(
         }
         if (again) return
         if (ping) {
-            pinged(context, topic, message!!.optString("nonce"))
+            pinged(context, topic, message.optString("nonce"))
             return
         }
         if (waiting == null) return
