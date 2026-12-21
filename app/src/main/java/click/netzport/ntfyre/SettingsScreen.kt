@@ -273,6 +273,20 @@ private fun General(state: State) {
             DateFormatChoice(state.dateFormat) { chosen -> Store.update(context) { it.copy(dateFormat = chosen) } }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.update_check))
+                    Text(
+                        stringResource(R.string.update_check_help),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Muted,
+                    )
+                }
+                Switch(checked = state.checkUpdates, onCheckedChange = { on ->
+                    Store.update(context) { it.copy(checkUpdates = on, updateCheckedAt = 0, newVersion = if (on) it.newVersion else "") }
+                    Updates.check(context)
+                })
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.show_connection_notification))
                     Text(
                         stringResource(R.string.connection_notification_help),

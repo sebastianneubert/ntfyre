@@ -106,6 +106,7 @@ class ListenService : Service() {
                 delay(Timing.current.check)
                 // A publish can fail while the streams stay up.
                 if (Store.state.value.outbox.isNotEmpty()) BackChannel.flush(this@ListenService)
+                if (Updates.due(Store.state.value, Clock.now())) Updates.check(this@ListenService)
                 Watch.evaluate(this@ListenService)
             }
         }

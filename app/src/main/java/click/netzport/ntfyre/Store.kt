@@ -120,6 +120,13 @@ data class State(
     val accounts: Map<String, String> = emptyMap(),
     /** The flood card was swiped away; only silencing after this brings it back. */
     val floodDismissedAt: Long = 0,
+    /** Asks once a day which release is the latest. Off until the user switches it on. */
+    val checkUpdates: Boolean = false,
+    /** The latest release if it is newer than this app; empty if there is none or it is not known. */
+    val newVersion: String = "",
+    /** The version the user sent away; the next one is shown again. */
+    val updateDismissed: String = "",
+    val updateCheckedAt: Long = 0,
     val outbox: List<Outgoing> = emptyList(),
     /** What came over a back channel and waits for its alert, in the order of the stream. */
     val inbox: List<Incoming> = emptyList(),
