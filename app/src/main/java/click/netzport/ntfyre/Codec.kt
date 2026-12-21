@@ -30,7 +30,7 @@ object Codec {
         .put("lastId", it.lastId).put("rangAt", it.rangAt).put("reopened", it.reopened).put("ackBy", it.ackBy).put("openedAt", it.openedAt).put("ackAt", it.ackAt)
         .put("closedAt", it.closedAt).put("closedBy", it.closedBy)
         .put("firstAckAt", it.firstAckAt).put("takenFrom", it.takenFrom)
-        .put("releasedAt", it.releasedAt).put("releasedBy", it.releasedBy).put("mine", it.mine).put("uncounted", it.uncounted)
+        .put("releasedAt", it.releasedAt).put("releasedBy", it.releasedBy).put("sentAt", it.sentAt).put("awaiting", it.awaiting).put("mine", it.mine).put("uncounted", it.uncounted)
         .put("markdown", it.markdown).put("titled", it.titled)
 
     fun alert(o: JSONObject) = Alert(
@@ -41,7 +41,8 @@ object Codec {
         openedAt = o.optLong("openedAt", o.getLong("time")), ackAt = o.optLong("ackAt"),
         closedAt = o.optLong("closedAt"), closedBy = o.optString("closedBy"),
         firstAckAt = o.optLong("firstAckAt", o.optLong("ackAt")), takenFrom = o.optString("takenFrom"),
-        releasedAt = o.optLong("releasedAt"), releasedBy = o.optString("releasedBy"), mine = o.optBoolean("mine"),
+        releasedAt = o.optLong("releasedAt"), releasedBy = o.optString("releasedBy"), sentAt = o.optLong("sentAt"), awaiting = o.optBoolean("awaiting"),
+        mine = o.optBoolean("mine"),
         uncounted = o.optBoolean("uncounted"), about = o.optString("about"), markdown = o.optBoolean("markdown"),
         titled = o.optBoolean("titled", true),
     )

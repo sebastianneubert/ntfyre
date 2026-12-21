@@ -9,7 +9,8 @@ import java.util.Random
  * Android code, so that whole courses of events can be simulated in tests.
  */
 
-fun Alert.acknowledgedBy(by: String, at: Long, mine: Boolean) = copy(
+/** [sentAt] is the server's stamp of the message that told us; 0 for what this phone does itself. */
+fun Alert.acknowledgedBy(by: String, at: Long, mine: Boolean, sentAt: Long = 0) = copy(
     status = Status.WORKING,
     mutedUntil = 0,
     closedAt = 0,
@@ -18,14 +19,20 @@ fun Alert.acknowledgedBy(by: String, at: Long, mine: Boolean) = copy(
     ackAt = at,
     firstAckAt = if (firstAckAt > 0) firstAckAt else at,
     releasedBy = "",
+    sentAt = sentAt,
+    awaiting = sentAt == 0L,
     mine = mine,
     takenFrom = if (status == Status.WORKING && ackBy != by) ackBy else "",
 )
 
 /** Nobody is on it any more. [rang] is when this phone made that heard. */
-fun Alert.handedBack(by: String, at: Long, rang: Long) = copy(
+fun Alert.handedBack(by: String, at: Long, rang: Long, sentAt: Long = 0) = copy(
     status = Status.OPEN, ackBy = "", ackAt = 0, takenFrom = "", releasedAt = at, releasedBy = by, rangAt = rang,
+    sentAt = sentAt, awaiting = sentAt == 0L,
 )
+
+/** The message this phone sent has come back: from now on the server's stamp says where it stands. */
+fun Alert.confirmed(sentAt: Long) = copy(sentAt = sentAt, awaiting = false)
 
 /** Closing and muting; muting forever counts as closing. */
 fun Alert.changedTo(status: Status, mutedUntil: Long, by: String, now: Long): Alert {
@@ -268,6 +275,8 @@ fun State.received(topicId: String, message: Message, now: Long): Received {
         firstAckAt = if (reopened) 0 else old?.firstAckAt ?: 0,
         takenFrom = if (status == Status.WORKING) old?.takenFrom.orEmpty() else "",
         releasedAt = if (reopened) 0 else old?.releasedAt ?: 0,
+        sentAt = if (reopened) 0 else old?.sentAt ?: 0,
+        awaiting = !reopened && old?.awaiting == true,
         releasedBy = if (reopened || status == Status.WORKING) "" else old?.releasedBy.orEmpty(),
         mine = status == Status.WORKING && old?.mine == true,
         uncounted = !reopened && old?.uncounted == true,
@@ -282,17 +291,28 @@ fun State.received(topicId: String, message: Message, now: Long): Received {
     return Received(next, alert.takeIf { status == Status.OPEN }, silent)
 }
 
-enum class Verdict { IGNORE, ACK, RELEASE }
+enum class Verdict { IGNORE, ACK, RELEASE, CONFIRM }
 
-/** Whether an acknowledgement or release, [sentAt] by the server's clock, changes this alert. */
+/**
+ * Whether an acknowledgement or release changes this alert. [sentAt] is the server's stamp,
+ * the only clock all phones share; [at] is the sender's own, good only against that sender's
+ * earlier messages. Messages arrive in the order the server took them, so what comes before
+ * the echo of this phone's own message was sent before it.
+ */
 fun Alert.judge(release: Boolean, by: String, at: Long, sentAt: Long): Verdict = when {
-    // An older message belongs to an earlier round of the same incident.
-    status == Status.DONE || sentAt < openedAt -> Verdict.IGNORE
-    // Only the current holder's release counts.
-    release -> if (status == Status.WORKING && by == ackBy && at > ackAt) Verdict.RELEASE else Verdict.IGNORE
-    at <= releasedAt -> Verdict.IGNORE
-    // Someone taking over is newer than the ack we know; echoes and replays are not.
-    status == Status.WORKING && (by == ackBy || at <= ackAt) -> Verdict.IGNORE
+    // An older message belongs to an earlier round of the same incident, or to an earlier decision.
+    status == Status.DONE || sentAt < openedAt || sentAt < this.sentAt -> Verdict.IGNORE
+    release -> when {
+        awaiting && status == Status.OPEN && by == releasedBy -> Verdict.CONFIRM
+        awaiting -> Verdict.IGNORE
+        // Only the current holder's release counts, and not one from before the holder's own ack.
+        status == Status.WORKING && by == ackBy && at > ackAt -> Verdict.RELEASE
+        else -> Verdict.IGNORE
+    }
+    awaiting && status == Status.WORKING && by == ackBy -> Verdict.CONFIRM
+    awaiting -> Verdict.IGNORE
+    // Echoes and replays of what we know are not news.
+    status == Status.WORKING && by == ackBy -> Verdict.IGNORE
     else -> Verdict.ACK
 }
 

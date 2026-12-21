@@ -75,6 +75,13 @@ data class Alert(
     /** Set when someone handed it back; older acknowledgements no longer count. */
     val releasedAt: Long = 0,
     val releasedBy: String = "",
+    /**
+     * When the server stamped the back channel message that decided who holds this alert. The
+     * order of acknowledgements and releases comes from there: the clocks of the phones differ.
+     */
+    val sentAt: Long = 0,
+    /** This phone acknowledged or released and has not yet seen its own message come back. */
+    val awaiting: Boolean = false,
     /** Acknowledged on this phone. */
     val mine: Boolean = false,
     /** Raised before the statistics were reset. */

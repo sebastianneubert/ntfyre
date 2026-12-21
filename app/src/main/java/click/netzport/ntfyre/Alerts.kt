@@ -124,10 +124,13 @@ open class AlertActions(
     }
 
     /** Marks an alert as being worked on and stops its ringing. */
-    fun acknowledged(context: Context, key: String, by: String, at: Long, mine: Boolean = false) {
-        change(context, key) { it.acknowledgedBy(by, at, mine) }
+    fun acknowledged(context: Context, key: String, by: String, at: Long, mine: Boolean = false, sentAt: Long = 0) {
+        change(context, key) { it.acknowledgedBy(by, at, mine, sentAt) }
         notifications().cancel(context, key)
     }
+
+    /** The back channel gave our own message back: its stamp decides from now on. */
+    fun confirmed(context: Context, key: String, sentAt: Long) = change(context, key) { it.confirmed(sentAt) }
 
     /** Hand an acknowledged alert back and tell the others. */
     fun release(context: Context, key: String) {
@@ -145,8 +148,8 @@ open class AlertActions(
     }
 
     /** Puts an alert back among the open ones. Nobody is on it any more, so it rings again. */
-    fun released(context: Context, key: String, by: String, at: Long) {
-        change(context, key) { it.handedBack(by, at, now()) }
+    fun released(context: Context, key: String, by: String, at: Long, sentAt: Long = 0) {
+        change(context, key) { it.handedBack(by, at, now(), sentAt) }
         state().alerts.find { it.key == key }?.let { notifications().show(context, it) }
     }
 

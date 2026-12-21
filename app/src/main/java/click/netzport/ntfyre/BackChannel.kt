@@ -38,6 +38,15 @@ open class ResponseChannel(
     /** Acknowledgements that arrived before their alert: the two streams are independent. */
     private val early = ConcurrentHashMap<String, Pair<JSONObject, Long>>()
 
+    /** Ids of messages already counted. Not kept across a restart: the stamps cover what this does not. */
+    private val handled = object : LinkedHashMap<String, Unit>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Unit>) = size > HANDLED_LIMIT
+    }
+
+    /** False if the message with this id was counted before. */
+    @Synchronized
+    private fun counted(id: String) = handled.put(id, Unit) == null
+
     fun ack(context: Context, topic: Topic, alert: Alert, by: String, at: Long) = publish(context, "ack", topic, alert, by, at)
 
     /** Offers the back channel to everybody reading the alerts. Returns like [post]. */
@@ -98,7 +107,7 @@ open class ResponseChannel(
         }
         if (message == null || message.optString("ntfyre") !in listOf("ack", "release")) return
         val incident = message.optString("incident")
-        early["${topic.id}#$incident"] = message to time
+        early["${topic.id}#$incident"] = message.put(SERVER_ID, json.optString("id")) to time
         // Acknowledgements of alerts that never come would pile up: keep the newest ones.
         early.keepNewest(EARLY_LIMIT)
         state().alerts.find { it.topicId == topic.id && incident(topic, it.key) == incident }
@@ -113,16 +122,23 @@ open class ResponseChannel(
         val (message, time) = early[waiting] ?: return
         // Each message counts once; keeping it would bring back an ack that was released since.
         early.remove(waiting)
+        // The stream may give a message twice, and a second has room for two of them.
+        val id = message.optString(SERVER_ID)
+        if (id.isNotEmpty() && !counted(id)) return
         val by = message.optString("by")
         val at = message.optLong("at", time * 1000)
         when (alert.judge(message.optString("ntfyre") == "release", by, at, time * 1000)) {
-            Verdict.ACK -> Alerts.acknowledged(context, key, by, at)
-            Verdict.RELEASE -> Alerts.released(context, key, by, at)
+            Verdict.ACK -> Alerts.acknowledged(context, key, by, at, sentAt = time * 1000)
+            Verdict.RELEASE -> Alerts.released(context, key, by, at, sentAt = time * 1000)
+            Verdict.CONFIRM -> Alerts.confirmed(context, key, time * 1000)
             Verdict.IGNORE -> Unit
         }
     }
 
     private companion object {
         const val EARLY_LIMIT = 200
+        const val HANDLED_LIMIT = 500
+        /** Where the server's id of a message is kept, next to what the phone wrote. */
+        const val SERVER_ID = "serverId"
     }
 }
