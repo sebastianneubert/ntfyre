@@ -70,7 +70,7 @@ class StorageTest {
     private fun full() = State(
         topics = listOf(
             Topic(
-                "https://ntfy.example", "disks", 7, 9, 123, tone = 5, ackTopic = "disks-ack", ackSince = 456, myName = "Sam", ackServer = "https://ack.example",
+                "https://ntfy.example", "disks", 7, 9, 123, tone = 5, ackTopic = "disks-ack", ackSince = 456, ackLast = "m9", ackSeen = "m8,m9", myName = "Sam", ackServer = "https://ack.example",
                 beatEvery = 15, lastBeat = 777, prevBeat = 666, beats = 12, firstBeat = 555, seen = mapOf("a" to 1L, "b" to 2L), label = "Disks",
                 invite = "https://ack.example/x", enabled = false,
             ),
@@ -80,7 +80,7 @@ class StorageTest {
             Alert(
                 "k1", topicId("https://ntfy.example", "disks"), "Disk full", "92 %", 5, 1_000, 3, Status.WORKING, 2_000, "m1", rangAt = 1_100, reopened = true, ackBy = "Anna", openedAt = 900,
                 ackAt = 1_200, closedAt = 1_300, closedBy = "Ben", firstAckAt = 1_150, takenFrom = "Cleo", releasedAt = 1_250, releasedBy = "Dan",
-                mine = true, uncounted = true, about = "t2", markdown = true, titled = false,
+                awaiting = true, mine = true, uncounted = true, about = "t2", markdown = true, titled = false,
             ),
             alert("k2"),
         ),
