@@ -331,13 +331,16 @@ enum class Round { PAST, CURRENT, COMING }
 /**
  * An alert that comes back after it was done is a new round. A phone knows where a round began only if it saw
  * the alert come back ([Alert.reopened]); otherwise [Alert.openedAt] is merely when it first saw the alert,
- * which may be later than the start, so that proves nothing. A message names the round its sender
+ * which may be later than the start, so that proves nothing. When this cannot be told apart, a message does not count. A message names the round its sender
  * knows ([round], when the sender [fresh]ly saw it begin) and when the server took it ([sentAt]).
  */
 fun Alert.roundOf(round: Long, fresh: Boolean, sentAt: Long) = when {
     // The sender has seen a round begin that this phone has not seen yet.
     fresh && round > openedAt -> Round.COMING
-    fresh && reopened -> if (round == openedAt) Round.CURRENT else Round.PAST
+    // The sender saw a round begin that is not the one this phone is in. Seen for the first time, this phone may
+    // be in the same round that began earlier, but it cannot tell that from a new round: not to apply is the safe
+    // way, as a stale close or ack must not silence a new alarm.
+    fresh -> if (round == openedAt) Round.CURRENT else Round.PAST
     // Nothing of this phone is known to be earlier.
     !reopened -> Round.CURRENT
     // The sender does not know where its round began: it counts if the server took it after this round began.

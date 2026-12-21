@@ -204,6 +204,25 @@ class BackChannelSimulationTest {
         assertEquals("Anna", late.alert.ackBy)
     }
 
+    // Found in the review: a phone first sees the alert in its new round, then a stale message of the old round comes.
+    @Test fun aStaleFreshCloseDoesNotCloseTheNewRoundOfAPhoneThatSawItFirst() {
+        anna.alert = anna.alert.copy(reopened = true)
+        anna.close()
+        val late = Phone("Cleo", 0)
+        late.alert = outageAlert(null, 3, "", round + 60_000).copy(key = "t#disk", topicId = "t")
+        late.catchUp()
+        assertEquals(Status.OPEN, late.alert.status)
+    }
+
+    @Test fun aStaleFreshAckIsNotTakenOverEither() {
+        anna.alert = anna.alert.copy(reopened = true)
+        anna.ack()
+        val late = Phone("Cleo", 0)
+        late.alert = outageAlert(null, 3, "", round + 60_000).copy(key = "t#disk", topicId = "t")
+        late.catchUp()
+        assertEquals("", late.alert.ackBy)
+    }
+
     @Test fun theOthersGetTheAcksOfAPhoneThatLearnedTheAlertLater() {
         val late = Phone("Cleo", 0)
         late.alert = outageAlert(null, 3, "", round + 600_000).copy(key = "t#disk", topicId = "t")
