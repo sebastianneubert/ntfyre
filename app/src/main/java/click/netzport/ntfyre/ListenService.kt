@@ -100,6 +100,8 @@ class ListenService : Service() {
             Watch.health.map { it.level }.distinctUntilChanged().drop(1).collect { foreground() }
         }
         scope.launch {
+            // What came over a back channel before the app was stopped.
+            BackChannel.drain(this@ListenService)
             while (true) {
                 delay(Timing.current.check)
                 // A publish can fail while the streams stay up.

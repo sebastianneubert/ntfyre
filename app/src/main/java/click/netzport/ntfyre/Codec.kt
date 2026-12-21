@@ -56,6 +56,10 @@ object Codec {
 
     fun outgoing(o: JSONObject) = Outgoing(o.getString("server"), o.getString("topic"), o.getString("body"), o.optString("key"))
 
+    fun incoming(it: Incoming): JSONObject = JSONObject().put("topicId", it.topicId).put("incident", it.incident).put("body", it.body)
+
+    fun incoming(o: JSONObject) = Incoming(o.getString("topicId"), o.getString("incident"), o.getString("body"))
+
     fun <T> list(items: List<T>, one: (T) -> JSONObject) = JSONArray(items.map(one))
 
     private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
@@ -72,6 +76,7 @@ object Codec {
         "accounts" to JSONObject(state.accounts).toString(),
         "logins" to JSONObject(state.logins.mapValues { encrypt(it.value) }).toString(),
         "outbox" to list(state.outbox, ::outgoing).toString(),
+        "inbox" to list(state.inbox, ::incoming).toString(),
     )
 
     /**
@@ -99,6 +104,7 @@ object Codec {
             accounts = parsed("accounts", emptyMap()) { if (it.isEmpty()) emptyMap() else JSONObject(it).strings() },
             floodDismissedAt = setting("floodDismissedAt", "0").toLongOrNull() ?: 0,
             outbox = parsed("outbox", emptyList()) { if (it.isEmpty()) emptyList() else JSONArray(it).objects().map(::outgoing) },
+            inbox = parsed("inbox", emptyList()) { if (it.isEmpty()) emptyList() else JSONArray(it).objects().map(::incoming) },
             homeWifi = parsed("homeWifi", emptyMap()) { if (it.isEmpty()) emptyMap() else JSONObject(it).strings() },
             defaultServer = setting("defaultServer"),
             dateFormat = setting("dateFormat", "0").toIntOrNull() ?: 0,

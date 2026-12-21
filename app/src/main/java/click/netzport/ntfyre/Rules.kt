@@ -104,6 +104,7 @@ fun State.moved(id: String, server: String, name: String, now: Long): State {
         alerts = alerts.map { if (it.topicId == id) it.copy(topicId = next.id, key = next.id + it.key.removePrefix(id)) else it },
         history = history.map { if (it.topicId == id) it.copy(topicId = next.id) else it },
         outbox = outbox.map { if (it.key.startsWith("$id#")) it.copy(key = next.id + it.key.removePrefix(id)) else it },
+        inbox = inbox.map { if (it.topicId == id) it.copy(topicId = next.id) else it },
     )
 }
 
@@ -344,6 +345,9 @@ fun incidentName(server: String, ackServer: String, id: String): String {
 
 const val OWN_TOPIC = "ntfyre"
 
+/** Messages of back channels kept for alerts that are not there yet; the oldest go first. */
+const val INBOX_LIMIT = 200
+
 /** Without the letters and digits that are easily mistaken for each other. */
 private const val UNMISTAKABLE = "abcdefghjkmnpqrstuvwxyz23456789"
 
@@ -505,12 +509,6 @@ fun Topic.beaten(time: Long): Topic =
 /** Any message proves that the sender of [topicId] is there, see [beaten]. */
 fun State.alive(topicId: String, time: Long) =
     copy(topics = topics.map { if (it.id == topicId) it.beaten(time) else it })
-
-/** Keeps the [limit] entries with the latest time (the second of each value) and drops the others. */
-fun <V> MutableMap<String, Pair<V, Long>>.keepNewest(limit: Int) {
-    if (size <= limit) return
-    entries.sortedBy { it.value.second }.take(size - limit).forEach { remove(it.key) }
-}
 
 /** Runs [block]; an exception is reported to [onError] and does not get further, so that one bad message is skipped. */
 inline fun skipping(onError: (Exception) -> Unit, block: () -> Unit) {

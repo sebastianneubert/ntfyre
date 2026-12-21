@@ -207,4 +207,49 @@ class BackChannelTest : DeviceTest() {
         assertEquals(false, alert().awaiting)
         assertEquals(Status.OPEN, alert().status)
     }
+
+    @Test fun aMessageThatWaitedInTheInboxIsAppliedAfterTheAppWasStopped() {
+        val topic = shared()
+        use(topic)
+        fromOthers(topic, ackBy("Alex", topic), "a1")
+        assertEquals(1, Store.state.value.inbox.size)
+
+        // The alert arrives while nothing remembers the message but the stored state: as after a restart.
+        Store.update(context) { it.received(topic.id, Message("m1", "", now / 1000, "Disk full", "92 %", 3), now).state }
+        assertEquals(Status.OPEN, alert().status)
+        BackChannel.drain(context)
+
+        assertEquals("Alex", alert().ackBy)
+        assertEquals(emptyList<Incoming>(), Store.state.value.inbox)
+    }
+
+    @Test fun aMessageAppliedButStillInTheInboxChangesNothingWhenItComesRoundAgain() {
+        val topic = shared()
+        use(topic)
+        Alerts.receive(context, topic, message("m1"))
+        fromOthers(topic, ackBy("Alex", topic), "a1")
+        assertEquals("Alex", alert().ackBy)
+        val applied = alert()
+        // The app stopped after applying it, before the inbox was emptied.
+        Store.update(context) { it.copy(inbox = listOf(Incoming(topic.id, "Disk full", ackBy("Alex", topic).toString()))) }
+
+        BackChannel.drain(context)
+
+        assertEquals(applied, alert())
+        assertEquals(emptyList<Incoming>(), Store.state.value.inbox)
+    }
+
+    @Test fun aReleaseAppliedButStillInTheInboxChangesNothingWhenItComesRoundAgain() {
+        val topic = shared()
+        use(topic)
+        Alerts.receive(context, topic, message("m1"))
+        fromOthers(topic, ackBy("Alex", topic), "a1")
+        fromOthers(topic, releaseBy("Alex", topic), "a2")
+        val applied = alert()
+        Store.update(context) { it.copy(inbox = listOf(Incoming(topic.id, "Disk full", releaseBy("Alex", topic).toString()))) }
+
+        BackChannel.drain(context)
+
+        assertEquals(applied, alert())
+    }
 }

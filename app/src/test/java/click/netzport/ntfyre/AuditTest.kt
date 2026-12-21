@@ -10,15 +10,6 @@ import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicReference
 
 class AuditTest {
-    @Test fun theEarlyCacheKeepsTheNewest() {
-        val early = mutableMapOf<String, Pair<String, Long>>()
-        (1..10).forEach { early["k$it"] = "m" to it.toLong() }
-        early.keepNewest(3)
-        assertEquals(setOf("k8", "k9", "k10"), early.keys)
-        early.keepNewest(5)
-        assertEquals(3, early.size)
-    }
-
     @Test fun aBadMessageIsSkippedAndTheNextOneStillCounts() {
         val errors = mutableListOf<String>()
         val handled = mutableListOf<Int>()

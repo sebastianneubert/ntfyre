@@ -105,6 +105,9 @@ data class Event(val time: Long, val priority: Int, val topicId: String, val sil
 /** A message still to be sent over a back channel. */
 data class Outgoing(val server: String, val topic: String, val body: String, val key: String = "")
 
+/** A message of the back channel that is not yet applied to its alert: it may come before the alert, or the app may stop. */
+data class Incoming(val topicId: String, val incident: String, val body: String)
+
 data class State(
     val topics: List<Topic> = emptyList(),
     val alerts: List<Alert> = emptyList(),
@@ -118,6 +121,8 @@ data class State(
     /** The flood card was swiped away; only silencing after this brings it back. */
     val floodDismissedAt: Long = 0,
     val outbox: List<Outgoing> = emptyList(),
+    /** What came over a back channel and waits for its alert, in the order of the stream. */
+    val inbox: List<Incoming> = emptyList(),
     /** Server -> the only Wi-Fi it can be reached on. */
     val homeWifi: Map<String, String> = emptyMap(),
     /** As typed by the user: where a topic given by name alone is looked for. */
@@ -240,7 +245,7 @@ object Store {
     /** Without a back channel there is no acknowledging, so nothing can be "in progress". */
     private fun State.normalized(): State {
         val shared = topics.filter { it.ackTopic.isNotEmpty() }.map { it.id }.toSet()
-        return copy(homeWifi = homeWifi.filterKeys(::homeWifiPossible), alerts = alerts.map {
+        return copy(homeWifi = homeWifi.filterKeys(::homeWifiPossible), inbox = inbox.filter { i -> topics.any { it.id == i.topicId } }.takeLast(INBOX_LIMIT), alerts = alerts.map {
             if (it.topicId !in shared && it.topicId != OWN_TOPIC) it.withoutBackChannel() else it
         })
     }

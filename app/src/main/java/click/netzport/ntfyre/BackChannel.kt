@@ -5,7 +5,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.net.URL
-import java.util.concurrent.ConcurrentHashMap
 
 /** The back channel of the app. */
 object BackChannel : ResponseChannel()
@@ -35,12 +34,6 @@ open class ResponseChannel(
     /** Takes the test messages that come back. */
     private val pinged: (Context, Topic, String) -> Unit = { context, topic, nonce -> Pinger.returned(context, topic, nonce) },
 ) {
-    /**
-     * Messages that wait for their alert, in the order of the stream: the two streams are
-     * independent, so they may come first. The time is when the newest arrived.
-     */
-    private val early = ConcurrentHashMap<String, Pair<List<JSONObject>, Long>>()
-
     fun ack(context: Context, topic: Topic, alert: Alert, by: String, at: Long) = publish(context, "ack", topic, alert, by, at)
 
     /** Offers the back channel to everybody reading the alerts. Returns like [post]. */
@@ -92,58 +85,67 @@ open class ResponseChannel(
         if (json.optString("event") != "message" || state().isOff(topic.id)) return
         val time = json.optLong("time")
         val message = runCatching { JSONObject(json.getString("message")) }.getOrNull()
-        // A restarted stream goes on after this message; what the server hands on again is read once.
-        // Read and written in one step: other parts of the topic change at the same time.
+        val ping = message?.optString("ntfyre") == "ping"
+        val waiting = message?.takeIf { it.optString("ntfyre") in listOf("ack", "release") }
+            ?.let { Incoming(topic.id, it.optString("incident"), it.toString()) }
+        // The cursor and the message go into the state in one step, so that a message is not lost when the
+        // app stops now: it is either read again, or in the inbox. What the server hands on again is read once.
         var again = false
         change(context) { state ->
-            again = false
-            state.copy(topics = state.topics.map { t ->
-                if (t.id != topic.id) t else t.read(json.optString("id"), time) ?: t.also { again = true }
-            })
+            val current = state.topics.find { it.id == topic.id }
+            val next = current?.read(json.optString("id"), time)
+            again = current != null && next == null
+            if (again) state
+            else state.copy(
+                topics = if (next != null) state.topics.map { if (it.id == topic.id) next else it } else state.topics,
+                inbox = if (waiting != null) (state.inbox + waiting).takeLast(INBOX_LIMIT) else state.inbox,
+            )
         }
         if (again) return
-        if (message?.optString("ntfyre") == "ping") {
-            pinged(context, topic, message.optString("nonce"))
+        if (ping) {
+            pinged(context, topic, message!!.optString("nonce"))
             return
         }
-        if (message == null || message.optString("ntfyre") !in listOf("ack", "release")) return
-        val key = "${topic.id}#${message.optString("incident")}"
-        early.merge(key, listOf(message) to time) { old, new -> (old.first + new.first).takeLast(WAITING_LIMIT) to new.second }
-        // Messages of alerts that never come would pile up: keep the newest ones.
-        early.keepNewest(EARLY_LIMIT)
-        state().alerts.find { it.topicId == topic.id && incident(topic, it.key) == message.optString("incident") }
-            ?.let { apply(context, it.key) }
+        if (waiting == null) return
+        state().alerts.find { it.topicId == topic.id && incident(topic, it.key) == waiting.incident }?.let { apply(context, it.key) }
     }
 
-    /** Applies the waiting messages of an alert once it is there, one after the other as the stream has them. */
+    /**
+     * Applies the waiting messages of an alert one after the other, as the stream has them, once the alert is
+     * there. Each leaves the inbox right after it is applied; if the app stops
+     * in between, that one message comes round again and changes nothing, as [judge] knows what is applied already.
+     */
     @Synchronized
     fun apply(context: Context, key: String) {
         val topic = state().alerts.find { it.key == key }?.let { alert -> state().topics.find { it.id == alert.topicId } } ?: return
-        val waiting = "${topic.id}#${incident(topic, key)}"
-        val queue = early[waiting]?.first ?: return
-        var used = 0
-        for (message in queue) {
-            val alert = state().alerts.find { it.key == key } ?: break
+        val incident = incident(topic, key)
+        while (true) {
+            val entry = state().inbox.firstOrNull { it.topicId == topic.id && it.incident == incident } ?: return
+            val alert = state().alerts.find { it.key == key } ?: return
+            val message = runCatching { JSONObject(entry.body) }.getOrNull()
+            val round = message?.let { alert.roundOf(it.optLong("round")) }
             // One of a later round waits for the alert to come round; one of an earlier round is of no use.
-            val round = alert.roundOf(message.optLong("round"))
-            if (round == Round.COMING) break
-            used++
-            if (round == Round.PAST) continue
-            val by = message.optString("by")
-            val at = message.optLong("at")
-            when (alert.judge(message.optString("ntfyre") == "release", by)) {
-                Verdict.ACK -> Alerts.acknowledged(context, key, by, at)
-                Verdict.RELEASE -> Alerts.released(context, key, by, at)
-                Verdict.CONFIRM -> Alerts.confirmed(context, key)
-                Verdict.IGNORE -> Unit
+            if (round == Round.COMING) return
+            if (message != null && round == Round.CURRENT) {
+                val by = message.optString("by")
+                val at = message.optLong("at")
+                when (alert.judge(message.optString("ntfyre") == "release", by)) {
+                    Verdict.ACK -> Alerts.acknowledged(context, key, by, at)
+                    Verdict.RELEASE -> Alerts.released(context, key, by, at)
+                    Verdict.CONFIRM -> Alerts.confirmed(context, key)
+                    Verdict.IGNORE -> Unit
+                }
             }
+            change(context) { it.copy(inbox = it.inbox - entry) }
         }
-        // What came meanwhile stays behind what was used.
-        early.compute(waiting) { _, old -> old?.let { (list, time) -> list.drop(used).takeIf { it.isNotEmpty() }?.let { it to time } } }
     }
 
-    private companion object {
-        const val EARLY_LIMIT = 200
-        const val WAITING_LIMIT = 50
+    /** After the app was stopped: applies what waits for alerts that are there. */
+    fun drain(context: Context) {
+        val waiting = state().inbox.map { it.topicId to it.incident }.distinct()
+        state().alerts.forEach { alert ->
+            val topic = state().topics.find { it.id == alert.topicId } ?: return@forEach
+            if ((topic.id to incident(topic, alert.key)) in waiting) apply(context, alert.key)
+        }
     }
 }

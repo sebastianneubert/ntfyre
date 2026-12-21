@@ -90,6 +90,7 @@ class StorageTest {
         accounts = mapOf("https://ntfy.example" to "sam"),
         floodDismissedAt = 99,
         outbox = listOf(Outgoing("https://ack.example", "disks-ack", "{\"x\":1}", "k1")),
+        inbox = listOf(Incoming(topicId("https://ntfy.example", "disks"), "Disk full", "{\"ntfyre\":\"ack\"}")),
         homeWifi = mapOf("https://ntfy.example" to "Home"),
         defaultServer = "https://ntfy.example",
         dateFormat = 3,
