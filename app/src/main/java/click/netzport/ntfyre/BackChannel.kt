@@ -35,17 +35,11 @@ open class ResponseChannel(
     /** Takes the test messages that come back. */
     private val pinged: (Context, Topic, String) -> Unit = { context, topic, nonce -> Pinger.returned(context, topic, nonce) },
 ) {
-    /** Acknowledgements that arrived before their alert: the two streams are independent. */
-    private val early = ConcurrentHashMap<String, Pair<JSONObject, Long>>()
-
-    /** Ids of messages already counted. Not kept across a restart: the stamps cover what this does not. */
-    private val handled = object : LinkedHashMap<String, Unit>() {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Unit>) = size > HANDLED_LIMIT
-    }
-
-    /** False if the message with this id was counted before. */
-    @Synchronized
-    private fun counted(id: String) = handled.put(id, Unit) == null
+    /**
+     * Messages that wait for their alert, in the order of the stream: the two streams are
+     * independent, so they may come first. The time is when the newest arrived.
+     */
+    private val early = ConcurrentHashMap<String, Pair<List<JSONObject>, Long>>()
 
     fun ack(context: Context, topic: Topic, alert: Alert, by: String, at: Long) = publish(context, "ack", topic, alert, by, at)
 
@@ -60,7 +54,7 @@ open class ResponseChannel(
 
     private fun publish(context: Context, type: String, topic: Topic, alert: Alert, by: String, at: Long) {
         val body = JSONObject().put("ntfyre", type).put("incident", incident(topic, alert.key))
-            .put("by", by).put("at", at)
+            .put("by", by).put("at", at).put("round", alert.openedAt)
         change(context) { it.copy(outbox = it.outbox + Outgoing(topic.ackHost, topic.ackTopic, body.toString(), alert.key)) }
         flush(context)
     }
@@ -93,52 +87,58 @@ open class ResponseChannel(
     fun post(server: String, topic: String, body: String, headers: Map<String, String> = emptyMap()): Int? =
         network(server, topic, body, headers)
 
-    /** An acknowledgement from the back channel, possibly our own echoed back. */
+    /** A message from the back channel, possibly our own echoed back. */
     fun receive(context: Context, topic: Topic, json: JSONObject) {
         if (json.optString("event") != "message" || state().isOff(topic.id)) return
         val time = json.optLong("time")
         val message = runCatching { JSONObject(json.getString("message")) }.getOrNull()
+        // A restarted stream goes on after this message: it is read once.
+        val id = json.optString("id")
+        change(context) { state ->
+            state.copy(topics = state.topics.map { if (it.id == topic.id) it.copy(ackSince = time, ackLast = id.ifEmpty { it.ackLast }) else it })
+        }
         if (message?.optString("ntfyre") == "ping") {
             pinged(context, topic, message.optString("nonce"))
             return
         }
-        change(context) { state ->
-            state.copy(topics = state.topics.map { if (it.id == topic.id) it.copy(ackSince = time) else it })
-        }
         if (message == null || message.optString("ntfyre") !in listOf("ack", "release")) return
-        val incident = message.optString("incident")
-        early["${topic.id}#$incident"] = message.put(SERVER_ID, json.optString("id")) to time
-        // Acknowledgements of alerts that never come would pile up: keep the newest ones.
+        val key = "${topic.id}#${message.optString("incident")}"
+        early.merge(key, listOf(message) to time) { old, new -> (old.first + new.first).takeLast(WAITING_LIMIT) to new.second }
+        // Messages of alerts that never come would pile up: keep the newest ones.
         early.keepNewest(EARLY_LIMIT)
-        state().alerts.find { it.topicId == topic.id && incident(topic, it.key) == incident }
+        state().alerts.find { it.topicId == topic.id && incident(topic, it.key) == message.optString("incident") }
             ?.let { apply(context, it.key) }
     }
 
-    /** Applies a waiting acknowledgement once the alert is there. */
+    /** Applies the waiting messages of an alert once it is there, one after the other as the stream has them. */
+    @Synchronized
     fun apply(context: Context, key: String) {
-        val alert = state().alerts.find { it.key == key } ?: return
-        val topic = state().topics.find { it.id == alert.topicId } ?: return
+        val topic = state().alerts.find { it.key == key }?.let { alert -> state().topics.find { it.id == alert.topicId } } ?: return
         val waiting = "${topic.id}#${incident(topic, key)}"
-        val (message, time) = early[waiting] ?: return
-        // Each message counts once; keeping it would bring back an ack that was released since.
-        early.remove(waiting)
-        // The stream may give a message twice, and a second has room for two of them.
-        val id = message.optString(SERVER_ID)
-        if (id.isNotEmpty() && !counted(id)) return
-        val by = message.optString("by")
-        val at = message.optLong("at", time * 1000)
-        when (alert.judge(message.optString("ntfyre") == "release", by, at, time * 1000)) {
-            Verdict.ACK -> Alerts.acknowledged(context, key, by, at, sentAt = time * 1000)
-            Verdict.RELEASE -> Alerts.released(context, key, by, at, sentAt = time * 1000)
-            Verdict.CONFIRM -> Alerts.confirmed(context, key, time * 1000)
-            Verdict.IGNORE -> Unit
+        val queue = early[waiting]?.first ?: return
+        var used = 0
+        for (message in queue) {
+            val alert = state().alerts.find { it.key == key } ?: break
+            // One of a later round waits for the alert to come round; one of an earlier round is of no use.
+            val round = alert.roundOf(message.optLong("round"))
+            if (round == Round.COMING) break
+            used++
+            if (round == Round.PAST) continue
+            val by = message.optString("by")
+            val at = message.optLong("at")
+            when (alert.judge(message.optString("ntfyre") == "release", by)) {
+                Verdict.ACK -> Alerts.acknowledged(context, key, by, at)
+                Verdict.RELEASE -> Alerts.released(context, key, by, at)
+                Verdict.CONFIRM -> Alerts.confirmed(context, key)
+                Verdict.IGNORE -> Unit
+            }
         }
+        // What came meanwhile stays behind what was used.
+        early.compute(waiting) { _, old -> old?.let { (list, time) -> list.drop(used).takeIf { it.isNotEmpty() }?.let { it to time } } }
     }
 
     private companion object {
         const val EARLY_LIMIT = 200
-        const val HANDLED_LIMIT = 500
-        /** Where the server's id of a message is kept, next to what the phone wrote. */
-        const val SERVER_ID = "serverId"
+        const val WAITING_LIMIT = 50
     }
 }

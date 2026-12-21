@@ -31,6 +31,7 @@ class BackChannelTest : DeviceTest() {
 
     private fun ackBy(name: String, topic: Topic, title: String = "Disk full") = JSONObject().put("ntfyre", "ack")
         .put("incident", incidentName(topic.server, topic.ackHost, title)).put("by", name).put("at", now + 60_000)
+        .put("round", now / 1000 * 1000)
 
     @Test fun afterAFailureTheRestOfThatTopicWaitsInOrder() {
         use(shared())

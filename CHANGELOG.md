@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
-- Acknowledge, release and take over now follow the order in which the server took the messages, not the clocks of the phones. Before, a phone whose clock was a few seconds ahead could make another phone's take over count as older than its release, and the two phones disagreed about who holds the alert.
+- Acknowledge, release and take over follow the stream of the back channel, which all phones read in the same order, and no longer the clocks of the phones. Before, a phone whose clock was a few seconds ahead could make another phone's take over count as older than its release, and the two phones disagreed about who holds the alert.
 
 ### Added
 

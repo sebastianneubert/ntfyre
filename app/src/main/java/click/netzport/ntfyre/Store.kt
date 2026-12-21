@@ -19,6 +19,8 @@ data class Topic(
     /** Topic with write access for sharing acknowledgements; empty means there is no "Ack". */
     val ackTopic: String = "",
     val ackSince: Long = 0,
+    /** Id of the last message read from the back channel; the stream goes on from there. */
+    val ackLast: String = "",
     /** How the user is called in this topic; empty means the general name. */
     val myName: String = "",
     /** Server of the back channel; empty means the same as the alerts. */
@@ -76,11 +78,9 @@ data class Alert(
     val releasedAt: Long = 0,
     val releasedBy: String = "",
     /**
-     * When the server stamped the back channel message that decided who holds this alert. The
-     * order of acknowledgements and releases comes from there: the clocks of the phones differ.
+     * This phone acknowledged or released and has not yet seen its own message come back in the
+     * stream of the back channel. What comes before it was sent before it, and is overruled.
      */
-    val sentAt: Long = 0,
-    /** This phone acknowledged or released and has not yet seen its own message come back. */
     val awaiting: Boolean = false,
     /** Acknowledged on this phone. */
     val mine: Boolean = false,

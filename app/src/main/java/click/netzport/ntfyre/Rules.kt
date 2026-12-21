@@ -9,8 +9,8 @@ import java.util.Random
  * Android code, so that whole courses of events can be simulated in tests.
  */
 
-/** [sentAt] is the server's stamp of the message that told us; 0 for what this phone does itself. */
-fun Alert.acknowledgedBy(by: String, at: Long, mine: Boolean, sentAt: Long = 0) = copy(
+/** [mine]: this phone does it, and waits for its message to come back, see [Alert.awaiting]. */
+fun Alert.acknowledgedBy(by: String, at: Long, mine: Boolean) = copy(
     status = Status.WORKING,
     mutedUntil = 0,
     closedAt = 0,
@@ -19,20 +19,19 @@ fun Alert.acknowledgedBy(by: String, at: Long, mine: Boolean, sentAt: Long = 0) 
     ackAt = at,
     firstAckAt = if (firstAckAt > 0) firstAckAt else at,
     releasedBy = "",
-    sentAt = sentAt,
-    awaiting = sentAt == 0L,
+    awaiting = mine,
     mine = mine,
     takenFrom = if (status == Status.WORKING && ackBy != by) ackBy else "",
 )
 
 /** Nobody is on it any more. [rang] is when this phone made that heard. */
-fun Alert.handedBack(by: String, at: Long, rang: Long, sentAt: Long = 0) = copy(
+fun Alert.handedBack(by: String, at: Long, rang: Long, mine: Boolean = false) = copy(
     status = Status.OPEN, ackBy = "", ackAt = 0, takenFrom = "", releasedAt = at, releasedBy = by, rangAt = rang,
-    sentAt = sentAt, awaiting = sentAt == 0L,
+    awaiting = mine,
 )
 
-/** The message this phone sent has come back: from now on the server's stamp says where it stands. */
-fun Alert.confirmed(sentAt: Long) = copy(sentAt = sentAt, awaiting = false)
+/** The message this phone sent has come back: from here on the stream decides again. */
+fun Alert.confirmed() = copy(awaiting = false)
 
 /** Closing and muting; muting forever counts as closing. */
 fun Alert.changedTo(status: Status, mutedUntil: Long, by: String, now: Long): Alert {
@@ -88,6 +87,7 @@ fun State.moved(id: String, server: String, name: String, now: Long): State {
         ackTopic = if (keepsBack) old.ackTopic else "",
         ackServer = if (keepsBack && old.ackServer != server) old.ackServer else "",
         ackSince = if (keepsBack) old.ackSince else 0,
+        ackLast = if (keepsBack) old.ackLast else "",
     )
     if (next.id == id || topics.any { it.id == next.id } || isBackChannel(server, name)) return this
     return copy(
@@ -275,7 +275,6 @@ fun State.received(topicId: String, message: Message, now: Long): Received {
         firstAckAt = if (reopened) 0 else old?.firstAckAt ?: 0,
         takenFrom = if (status == Status.WORKING) old?.takenFrom.orEmpty() else "",
         releasedAt = if (reopened) 0 else old?.releasedAt ?: 0,
-        sentAt = if (reopened) 0 else old?.sentAt ?: 0,
         awaiting = !reopened && old?.awaiting == true,
         releasedBy = if (reopened || status == Status.WORKING) "" else old?.releasedBy.orEmpty(),
         mine = status == Status.WORKING && old?.mine == true,
@@ -294,26 +293,34 @@ fun State.received(topicId: String, message: Message, now: Long): Received {
 enum class Verdict { IGNORE, ACK, RELEASE, CONFIRM }
 
 /**
- * Whether an acknowledgement or release changes this alert. [sentAt] is the server's stamp,
- * the only clock all phones share; [at] is the sender's own, good only against that sender's
- * earlier messages. Messages arrive in the order the server took them, so what comes before
- * the echo of this phone's own message was sent before it.
+ * Whether an acknowledgement or release from the back channel changes this alert. The stream is
+ * the one history all phones read, so its order decides, and no clock does. What this phone did
+ * itself is already applied; messages that come before its echo were sent before it and lose.
  */
-fun Alert.judge(release: Boolean, by: String, at: Long, sentAt: Long): Verdict = when {
-    // An older message belongs to an earlier round of the same incident, or to an earlier decision.
-    status == Status.DONE || sentAt < openedAt || sentAt < this.sentAt -> Verdict.IGNORE
+fun Alert.judge(release: Boolean, by: String): Verdict = when {
+    status == Status.DONE -> Verdict.IGNORE
     release -> when {
         awaiting && status == Status.OPEN && by == releasedBy -> Verdict.CONFIRM
         awaiting -> Verdict.IGNORE
-        // Only the current holder's release counts, and not one from before the holder's own ack.
-        status == Status.WORKING && by == ackBy && at > ackAt -> Verdict.RELEASE
+        // Only the current holder's release counts.
+        status == Status.WORKING && by == ackBy -> Verdict.RELEASE
         else -> Verdict.IGNORE
     }
     awaiting && status == Status.WORKING && by == ackBy -> Verdict.CONFIRM
     awaiting -> Verdict.IGNORE
-    // Echoes and replays of what we know are not news.
+    // Nothing new to the one who holds it already.
     status == Status.WORKING && by == ackBy -> Verdict.IGNORE
     else -> Verdict.ACK
+}
+
+/** Where a message of the back channel stands to the round of an alert, see [roundOf]. */
+enum class Round { PAST, CURRENT, COMING }
+
+/** An alert that comes back after it was done is a new round; its messages name the round they belong to. */
+fun Alert.roundOf(round: Long) = when {
+    round == openedAt -> Round.CURRENT
+    round < openedAt -> Round.PAST
+    else -> Round.COMING
 }
 
 /**
@@ -397,7 +404,7 @@ fun State.invited(topicId: String, id: String, time: Long, text: String): State 
 
 /** Uses [name] on [server] for acknowledgements from [now], in seconds. */
 fun Topic.joined(server: String, name: String, now: Long) =
-    copy(ackTopic = name, ackServer = if (server == this.server) "" else server, ackSince = now, invite = "")
+    copy(ackTopic = name, ackServer = if (server == this.server) "" else server, ackSince = now, ackLast = "", invite = "")
 
 private val topicName = Regex("[-_A-Za-z0-9]{1,64}")
 
