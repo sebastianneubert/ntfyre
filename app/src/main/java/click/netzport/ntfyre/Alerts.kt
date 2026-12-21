@@ -129,6 +129,9 @@ open class AlertActions(
         notifications().cancel(context, key)
     }
 
+    /** The back channel gave our own message back. */
+    fun confirmed(context: Context, key: String) = change(context, key) { it.confirmed() }
+
     /** Hand an acknowledged alert back and tell the others. */
     fun release(context: Context, key: String) {
         val current = state()
@@ -140,13 +143,13 @@ open class AlertActions(
         val topic = current.topics.find { it.id == alert.topicId }?.takeIf { it.ackTopic.isNotEmpty() } ?: return
         val by = alert.ackBy
         val at = now()
-        released(context, key, by, at)
+        released(context, key, by, at, mine = true)
         backChannel().release(context, topic, alert, by, at)
     }
 
     /** Puts an alert back among the open ones. Nobody is on it any more, so it rings again. */
-    fun released(context: Context, key: String, by: String, at: Long) {
-        change(context, key) { it.handedBack(by, at, now()) }
+    fun released(context: Context, key: String, by: String, at: Long, mine: Boolean = false) {
+        change(context, key) { it.handedBack(by, at, now(), mine) }
         state().alerts.find { it.key == key }?.let { notifications().show(context, it) }
     }
 

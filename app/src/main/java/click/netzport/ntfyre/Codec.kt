@@ -10,14 +10,14 @@ import org.json.JSONObject
  */
 object Codec {
     fun topic(it: Topic): JSONObject = JSONObject().put("server", it.server).put("name", it.name).put("color", it.color)
-        .put("symbol", it.symbol).put("since", it.since).put("tone", it.tone).put("ackTopic", it.ackTopic).put("ackSince", it.ackSince)
+        .put("symbol", it.symbol).put("since", it.since).put("tone", it.tone).put("ackTopic", it.ackTopic).put("ackSince", it.ackSince).put("ackLast", it.ackLast).put("ackSeen", it.ackSeen)
         .put("myName", it.myName).put("ackServer", it.ackServer).put("beatEvery", it.beatEvery).put("lastBeat", it.lastBeat)
         .put("prevBeat", it.prevBeat).put("beats", it.beats).put("firstBeat", it.firstBeat)
         .put("seen", JSONObject(it.seen)).put("label", it.label).put("invite", it.invite).put("enabled", it.enabled)
 
     fun topic(o: JSONObject) = Topic(
         server = o.getString("server"), name = o.getString("name"), color = o.getInt("color"), symbol = o.getInt("symbol"), since = o.getLong("since"),
-        tone = o.optInt("tone"), ackTopic = o.optString("ackTopic"), ackSince = o.optLong("ackSince"), myName = o.optString("myName"),
+        tone = o.optInt("tone"), ackTopic = o.optString("ackTopic"), ackSince = o.optLong("ackSince"), ackLast = o.optString("ackLast"), ackSeen = o.optString("ackSeen"), myName = o.optString("myName"),
         ackServer = o.optString("ackServer"), beatEvery = o.optInt("beatEvery"), lastBeat = o.optLong("lastBeat"),
         prevBeat = o.optLong("prevBeat"), beats = o.optInt("beats"), firstBeat = o.optLong("firstBeat"),
         seen = o.optJSONObject("seen")?.let { s -> s.keys().asSequence().associateWith { id -> s.getLong(id) } }.orEmpty(),
@@ -30,7 +30,7 @@ object Codec {
         .put("lastId", it.lastId).put("rangAt", it.rangAt).put("reopened", it.reopened).put("ackBy", it.ackBy).put("openedAt", it.openedAt).put("ackAt", it.ackAt)
         .put("closedAt", it.closedAt).put("closedBy", it.closedBy)
         .put("firstAckAt", it.firstAckAt).put("takenFrom", it.takenFrom)
-        .put("releasedAt", it.releasedAt).put("releasedBy", it.releasedBy).put("mine", it.mine).put("uncounted", it.uncounted)
+        .put("releasedAt", it.releasedAt).put("releasedBy", it.releasedBy).put("awaiting", it.awaiting).put("mine", it.mine).put("uncounted", it.uncounted)
         .put("markdown", it.markdown).put("titled", it.titled)
 
     fun alert(o: JSONObject) = Alert(
@@ -41,7 +41,8 @@ object Codec {
         openedAt = o.optLong("openedAt", o.getLong("time")), ackAt = o.optLong("ackAt"),
         closedAt = o.optLong("closedAt"), closedBy = o.optString("closedBy"),
         firstAckAt = o.optLong("firstAckAt", o.optLong("ackAt")), takenFrom = o.optString("takenFrom"),
-        releasedAt = o.optLong("releasedAt"), releasedBy = o.optString("releasedBy"), mine = o.optBoolean("mine"),
+        releasedAt = o.optLong("releasedAt"), releasedBy = o.optString("releasedBy"), awaiting = o.optBoolean("awaiting"),
+        mine = o.optBoolean("mine"),
         uncounted = o.optBoolean("uncounted"), about = o.optString("about"), markdown = o.optBoolean("markdown"),
         titled = o.optBoolean("titled", true),
     )
@@ -54,6 +55,10 @@ object Codec {
     fun outgoing(it: Outgoing): JSONObject = JSONObject().put("server", it.server).put("topic", it.topic).put("body", it.body).put("key", it.key)
 
     fun outgoing(o: JSONObject) = Outgoing(o.getString("server"), o.getString("topic"), o.getString("body"), o.optString("key"))
+
+    fun incoming(it: Incoming): JSONObject = JSONObject().put("topicId", it.topicId).put("incident", it.incident).put("body", it.body)
+
+    fun incoming(o: JSONObject) = Incoming(o.getString("topicId"), o.getString("incident"), o.getString("body"))
 
     fun <T> list(items: List<T>, one: (T) -> JSONObject) = JSONArray(items.map(one))
 
@@ -71,6 +76,7 @@ object Codec {
         "accounts" to JSONObject(state.accounts).toString(),
         "logins" to JSONObject(state.logins.mapValues { encrypt(it.value) }).toString(),
         "outbox" to list(state.outbox, ::outgoing).toString(),
+        "inbox" to list(state.inbox, ::incoming).toString(),
     )
 
     /**
@@ -98,6 +104,7 @@ object Codec {
             accounts = parsed("accounts", emptyMap()) { if (it.isEmpty()) emptyMap() else JSONObject(it).strings() },
             floodDismissedAt = setting("floodDismissedAt", "0").toLongOrNull() ?: 0,
             outbox = parsed("outbox", emptyList()) { if (it.isEmpty()) emptyList() else JSONArray(it).objects().map(::outgoing) },
+            inbox = parsed("inbox", emptyList()) { if (it.isEmpty()) emptyList() else JSONArray(it).objects().map(::incoming) },
             homeWifi = parsed("homeWifi", emptyMap()) { if (it.isEmpty()) emptyMap() else JSONObject(it).strings() },
             defaultServer = setting("defaultServer"),
             dateFormat = setting("dateFormat", "0").toIntOrNull() ?: 0,

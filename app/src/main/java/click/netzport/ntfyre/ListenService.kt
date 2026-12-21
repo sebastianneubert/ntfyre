@@ -100,6 +100,8 @@ class ListenService : Service() {
             Watch.health.map { it.level }.distinctUntilChanged().drop(1).collect { foreground() }
         }
         scope.launch {
+            // What came over a back channel before the app was stopped.
+            BackChannel.drain(this@ListenService)
             while (true) {
                 delay(Timing.current.check)
                 // A publish can fail while the streams stay up.
@@ -170,7 +172,7 @@ class ListenService : Service() {
             val name = if (ack) topic.ackTopic else topic.name
             val server = if (ack) topic.ackHost else topic.server
             try {
-                val url = URL("$server/$name/json?since=${if (ack) topic.ackSince else topic.since}")
+                val url = URL("$server/$name/json?since=${if (!ack) topic.since else topic.ackLast.ifEmpty { topic.ackSince.toString() }}")
                 val connection = Http.open(
                     url, Store.state.value.logins[server],
                     onOpen = { connections.register(job, it) { isActive } },
