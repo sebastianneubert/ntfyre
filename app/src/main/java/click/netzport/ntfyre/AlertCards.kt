@@ -272,7 +272,13 @@ private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = n
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(painterResource(R.drawable.sym_warning), null, Modifier.size(18.dp), tint = Color(0xFFFFB020))
-            Text(stringResource(R.string.the_others_do_not_know_yet_still_tryin), style = MaterialTheme.typography.bodyMedium)
+            val refusals by BackChannel.refusals.collectAsStateWithLifecycle()
+            val refusal = topic?.let { refusals[it.ackHost to it.ackTopic] }
+            Text(
+                if (refusal == null) stringResource(R.string.the_others_do_not_know_yet_still_tryin)
+                else stringResource(R.string.the_others_do_not_know_refused, refusal.code),
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
         if (alert.message.isNotEmpty() && (!snoozed || expanded)) Text(
             remember(alert.message, alert.markdown) { if (alert.markdown) markdown(alert.message) else AnnotatedString(alert.message) },

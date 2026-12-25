@@ -366,6 +366,30 @@ const val OWN_TOPIC = "ntfyre"
 /** Messages of back channels kept for alerts that are not there yet; the oldest go first. */
 const val INBOX_LIMIT = 200
 
+/** Messages kept for back channels that do not take them; the oldest go first. */
+const val OUTBOX_LIMIT = 200
+
+/** What a server answered to a message; [retryAfter] in seconds, if it said when to come back. */
+data class Reply(val code: Int, val retryAfter: Long? = null)
+
+/**
+ * A back channel that refused a message with [code]: nothing is sent there before [until], unless the
+ * login has changed since. Of that only the hash code is kept.
+ */
+data class Refusal(val code: Int, val login: Int, val wait: Long, val until: Long) {
+    fun holds(now: Long, login: Int) = now < until && login == this.login
+}
+
+private const val FIRST_REFUSAL_MILLIS = 60_000L
+private const val LONGEST_REFUSAL_MILLIS = 60 * 60_000L
+
+/** Waits twice as long after every refusal, up to an hour; longer than that not even if the server asks for it. */
+fun refusal(before: Refusal?, reply: Reply, login: Int, now: Long): Refusal {
+    val wait = before?.takeIf { it.login == login }?.let { (it.wait * 2).coerceAtMost(LONGEST_REFUSAL_MILLIS) } ?: FIRST_REFUSAL_MILLIS
+    val asked = (reply.retryAfter ?: 0).coerceIn(0, LONGEST_REFUSAL_MILLIS / 1000) * 1000
+    return Refusal(reply.code, login, wait, now + maxOf(wait, asked))
+}
+
 /** Without the letters and digits that are easily mistaken for each other. */
 private const val UNMISTAKABLE = "abcdefghjkmnpqrstuvwxyz23456789"
 

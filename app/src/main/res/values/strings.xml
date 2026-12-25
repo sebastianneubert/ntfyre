@@ -93,6 +93,7 @@
     <string name="taken_over">Taken over</string>
     <string name="test_now">Test now</string>
     <string name="the_others_do_not_know_yet_still_tryin">The others do not know yet. Still trying to send.</string>
+    <string name="the_others_do_not_know_refused">The others do not know yet: the server refuses what this phone sends to the response channel (%1$d). Trying again later.</string>
     <string name="time_to_ack">Time to ack</string>
     <string name="topic">Topic</string>
     <string name="topic_for_acknowledgements">Topic for acknowledgements</string>
