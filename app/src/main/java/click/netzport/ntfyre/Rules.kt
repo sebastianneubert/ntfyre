@@ -49,7 +49,8 @@ fun Alert.changedTo(status: Status, mutedUntil: Long, by: String, now: Long): Al
     val closes = status == Status.DONE || mutedUntil == FOREVER
     return copy(
         status = status, mutedUntil = mutedUntil, closedAt = if (closes) now else 0, closedBy = if (closes) by else "",
-        // Done is final for the round: no message of this phone that comes back changes it any more.
+        // Done is final for the round: no message of this phone that comes back changes it any more. Muted forever is
+        // not: the echo is still to come, and would be taken for a new ack that ends the mute if nothing waited for it.
         awaiting = awaiting && status != Status.DONE,
     )
 }
@@ -325,20 +326,21 @@ enum class Verdict { IGNORE, ACK, RELEASE, CONFIRM, CLOSE }
 /**
  * What a message of the back channel does to this alert: [type] is "ack", "release" or "close". The stream is
  * the one history all phones read, so its order decides, and no clock does. What this phone did itself is
- * already applied; messages that come before its echo were sent before it and lose. A close is final for
+ * already applied; messages that come before its echo were sent before it and lose. Muting is no message: the
+ * echo of what came before it still counts as such, and leaves the mute alone. A close is final for
  * the round, whatever came before it on this phone.
  */
 fun Alert.judge(type: String, by: String): Verdict = when {
     status == Status.DONE -> Verdict.IGNORE
     type == "close" -> Verdict.CLOSE
     type == "release" -> when {
-        awaiting && status == Status.OPEN && by == releasedBy -> Verdict.CONFIRM
+        awaiting && status != Status.WORKING && by == releasedBy -> Verdict.CONFIRM
         awaiting -> Verdict.IGNORE
         // Only the current holder's release counts.
         status == Status.WORKING && by == ackBy -> Verdict.RELEASE
         else -> Verdict.IGNORE
     }
-    awaiting && status == Status.WORKING && by == ackBy -> Verdict.CONFIRM
+    awaiting && status != Status.OPEN && by == ackBy -> Verdict.CONFIRM
     awaiting -> Verdict.IGNORE
     // Nothing new to the one who holds it already.
     status == Status.WORKING && by == ackBy -> Verdict.IGNORE

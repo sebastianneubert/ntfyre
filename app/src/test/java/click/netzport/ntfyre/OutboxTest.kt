@@ -73,6 +73,22 @@ class OutboxTest {
         }
     }
 
+    /** Muted while its own messages are still under way: they come back and must not end the mute, nor be waited for ever after. */
+    @Test fun aMuteOutlastsTheEchoOfTheOwnMessages() {
+        val acked = alert("a").acknowledgedBy("Sam", 2_000, true)
+        val released = acked.handedBack("Sam", 2_100, 2_100, true)
+        val sent = listOf(message("ack", acked), message("release", acked))
+        listOf(FOREVER, 9_000L).forEach { until ->
+            listOf(acked to sent.take(1), released to sent, released to sent.drop(1)).forEach { (alert, stream) ->
+                val muted = alert.changedTo(Status.MUTED, until, "Sam", 2_200)
+                val after = muted.read(stream)
+                assertEquals("$until ${stream.size}", muted.copy(awaiting = false), after)
+                // Once it is open again, others can take it.
+                assertEquals(Verdict.ACK, after.woken(9_000).judge("ack", "Alex"))
+            }
+        }
+    }
+
     /** Everything one phone can do without a connection, up to six steps, whoever held the alert before. */
     @Test fun theOthersEndUpTheSameAsWithEveryMessageSent() {
         val fresh = alert("a")
