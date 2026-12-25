@@ -12,10 +12,12 @@ class AlertsNotificationsTest : DeviceTest() {
 
     private class Recorder : Notifications {
         val asked = mutableListOf<String>()
+        var beforeShow = {}
 
         override fun createChannels(context: Context) = Unit
 
         override fun show(context: Context, alert: Alert, silent: Boolean, alarm: Boolean) {
+            beforeShow()
             asked += "show ${alert.key}"
         }
 
@@ -63,6 +65,30 @@ class AlertsNotificationsTest : DeviceTest() {
         Alerts.switch(context, topic.id, on = false)
 
         assertEquals(listOf("cancel $key", "cancel summary ${topic.id}"), recorder.asked)
+    }
+
+    @Test fun removingATopicTakesEverythingOfItAway() {
+        val topic = topic()
+        use(topic)
+        Alerts.receive(context, topic, message("m1"))
+        val key = alert().key
+        recorder.asked.clear()
+
+        Alerts.remove(context, topic.id)
+
+        assertEquals(listOf("cancel $key", "cancel summary ${topic.id}"), recorder.asked)
+        assertEquals(emptyList<Alert>(), Store.state.value.alerts)
+    }
+
+    @Test fun anAlertShownWhileItsTopicIsBeingRemovedDoesNotStay() {
+        val topic = topic()
+        use(topic)
+        recorder.beforeShow = { Alerts.remove(context, topic.id) }
+
+        Alerts.receive(context, topic, message("m1"))
+
+        val key = "${topic.id}#Disk full"
+        assertEquals(listOf("show $key", "cancel $key", "cancel summary ${topic.id}"), recorder.asked.takeLast(3))
     }
 
     @Test fun receivingNothingForLongIsShownAsAnAlert() {

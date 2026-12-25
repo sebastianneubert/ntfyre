@@ -190,7 +190,7 @@ private fun SettingsPage(
                     onSignIn = onSignIn,
                     onRemove = {
                         onBack()
-                        change { list -> list.filterNot { it.id == topic.id } }
+                        Alerts.remove(context, topic.id)
                     },
                 )
                 Screen.LOOK -> if (topic != null) Look(topic, ::save)

@@ -140,6 +140,17 @@ fun State.switched(id: String, on: Boolean, now: Long): State {
     )
 }
 
+/**
+ * Without a topic, and without all that would still ring, show or be sent for it. Its history stays
+ * for the statistics.
+ */
+fun State.removed(id: String) = copy(
+    topics = topics.filterNot { it.id == id },
+    alerts = alerts.filterNot { it.topicId == id },
+    outbox = outbox.filterNot { it.key.startsWith("$id#") },
+    inbox = inbox.filterNot { it.topicId == id },
+)
+
 /** Whether a message has been dealt with before, even if its alert is gone by now. */
 fun State.isReplay(topicId: String, key: String, id: String) =
     alerts.any { it.key == key && it.lastId == id } || topics.any { it.id == topicId && id in it.seen }

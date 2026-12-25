@@ -280,7 +280,7 @@
     <string name="rate_minutes" tools:ignore="PluralsCandidate">%1$d minutes</string>
     <string name="rate_x">x minutes</string>
     <string name="remove_action">Remove</string>
-    <string name="remove_text">Its alerts no longer arrive on this phone.</string>
+    <string name="remove_text">Its alerts no longer arrive on this phone, and those already here are removed.</string>
     <string name="remove_title">Remove %1$s?</string>
     <string name="removed">removed</string>
     <string name="share_logs">Share logs</string>

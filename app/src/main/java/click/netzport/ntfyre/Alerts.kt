@@ -90,7 +90,13 @@ open class AlertActions(
         update(context) { state ->
             state.received(topic.id, received, now()).also { result = it }.state
         }
-        result?.let { it.ring?.let { alert -> notifications().show(context, alert, it.silent) } }
+        result?.let {
+            it.ring?.let { alert ->
+                notifications().show(context, alert, it.silent)
+                // The user removed the topic in between, too early to take this along.
+                if (state().topics.none { t -> t.id == topic.id }) takeAway(context, topic.id, listOf(alert))
+            }
+        }
         backChannel().apply(context, alertKey(topic.id, received))
     }
 
@@ -197,11 +203,27 @@ open class AlertActions(
             notifications().restore(context, own)
             schedule(context)
         } else {
-            own.forEach { notifications().cancel(context, it.key) }
-            notifications().cancelSummary(context, id)
+            takeAway(context, id, own)
         }
         resubscribe(context)
         lookAgain(context)
+    }
+
+    /** Removes a topic with its alerts, their notifications and siren. */
+    fun remove(context: Context, id: String) {
+        var gone = emptyList<Alert>()
+        update(context) { state ->
+            gone = state.alerts.filter { it.topicId == id }
+            state.removed(id)
+        }
+        takeAway(context, id, gone)
+        resubscribe(context)
+        lookAgain(context)
+    }
+
+    private fun takeAway(context: Context, id: String, alerts: List<Alert>) {
+        alerts.forEach { notifications().cancel(context, it.key) }
+        notifications().cancelSummary(context, id)
     }
 
     fun cleanClosed(context: Context) {
