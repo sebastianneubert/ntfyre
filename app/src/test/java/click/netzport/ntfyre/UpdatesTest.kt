@@ -55,6 +55,18 @@ class UpdatesTest {
         assertNull(State(checkUpdates = true).newsOver("0.10.0"))
     }
 
+    @Test fun askingOnceSaysWhatCameOfIt() {
+        assertEquals(Answer.Newer("0.10.1"), answerTo("v0.10.1", "0.10.0"))
+        assertEquals(Answer.Latest, answerTo("0.10.0", "0.10.0"))
+        assertEquals(Answer.Latest, answerTo("0.10.0", "0.10.0-3-gabc1234"))
+    }
+
+    @Test fun withoutAnAnswerNothingIsClaimed() {
+        assertEquals(Answer.Unknown, answerTo(null, "0.10.0"))
+        assertEquals(Answer.Unknown, answerTo("nightly", "0.10.0"))
+        assertEquals(Answer.Unknown, answerTo("0.10.1", ""))
+    }
+
     @Test fun aVersionSentAwayStaysAwayButNotTheNextOne() {
         val state = State(checkUpdates = true, newVersion = "0.10.1", updateDismissed = "0.10.1")
         assertNull(state.newsOver("0.10.0"))

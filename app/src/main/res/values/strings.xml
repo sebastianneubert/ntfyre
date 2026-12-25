@@ -76,7 +76,11 @@
     <string name="update_check">Tell me about new versions</string>
     <string name="update_check_help">Asks github.com once a day which release is the latest. Nothing else is sent. If you install with F-Droid, leave it off: F-Droid tells you.</string>
     <string name="version_available">Version %1$s is available</string>
-    <string name="version_available_help">Tap to see how to get it. Swipe to hide it.</string>
+    <string name="version_available_help">Tap to see how to get it.</string>
+    <string name="check_for_new_versions">Check for new versions</string>
+    <string name="version_latest">This is the latest version.</string>
+    <string name="version_unknown">The latest version could not be looked up. Try again later.</string>
+    <string name="version_get">How to get it</string>
     <string name="show_connection_notification">Show connection notification</string>
     <string name="shown_to_others_when_you_acknowledge_a">Shown to others when you acknowledge an alert.</string>
     <string name="sign_in">Sign in</string>
@@ -121,7 +125,7 @@
         <item quantity="other">%1$d messages silenced in the last 5 min</item>
     </plurals>
     <string name="about_license">Apache License 2.0, provided without any warranty. Do not rely on it as your only way to be alerted.\nIncludes AndroidX, Jetpack Compose, Kotlin and Google Material Symbols (all Apache License 2.0).\nThe alarm tones were made for Ntfyre.</string>
-    <string name="about_privacy">No ads, no tracking, no accounts with us. Ntfyre connects only to the ntfy servers of your topics and, if you switch on \"Tell me about new versions\", once a day to github.com for the number of the latest release. Alerts and settings stay on this phone, logins are stored encrypted. What you publish, such as your name on an acknowledgement, is stored by that server. \"Only reachable at home\" needs the location permission to read the Wi-Fi name; no position is read or sent.</string>
+    <string name="about_privacy">No ads, no tracking, no accounts with us. Ntfyre connects only to the ntfy servers of your topics, and to github.com if you want to know about new versions: when you tap \"Check for new versions\", or once a day if you switch on \"Tell me about new versions\". It asks for the number of the latest release and sends nothing else. Alerts and settings stay on this phone, logins are stored encrypted. What you publish, such as your name on an acknowledgement, is stored by that server. \"Only reachable at home\" needs the location permission to read the Wi-Fi name; no position is read or sent.</string>
     <string name="access_command_help">Run this on your server, then try again. With Docker, put \"docker exec CONTAINER\" in front.</string>
     <string name="action_mute_1h">Mute 1 h</string>
     <string name="activity_part">" · %1$d %2$s"</string>

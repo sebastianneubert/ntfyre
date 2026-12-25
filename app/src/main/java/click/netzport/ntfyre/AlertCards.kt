@@ -116,24 +116,25 @@ private fun ackLabel(alert: Alert, topic: Topic?): String? {
     }
 }
 
-/** A newer release exists. Tap for the page, swipe to hide this version. */
+/** A newer release exists. Tap for the page, swipe or close to hide this version. */
 @Composable
 internal fun UpdateCard(version: String) {
     val context = LocalContext.current
     val browser = LocalUriHandler.current
-    val dismiss = SwipeAction(stringResource(R.string.dismiss), R.drawable.sym_check, Color(0xFF475569)) {
-        Store.update(context) { it.copy(updateDismissed = version) }
-    }
+    val hide = { Store.update(context) { it.copy(updateDismissed = version) } }
+    val dismiss = SwipeAction(stringResource(R.string.dismiss), R.drawable.sym_check, Color(0xFF475569), hide)
     Swipeable(right = dismiss, left = dismiss) {
         val shape = RoundedCornerShape(24.dp)
         Box(Modifier.clip(shape).background(Ink)) {
             Panel(Modifier.fillMaxWidth().clickable { quietly { browser.openUri(Updates.PAGE) } }) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(painterResource(R.drawable.sym_security), null, tint = Color(0xFF34D399))
-                    Column {
+                    Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.version_available, version), fontWeight = FontWeight.SemiBold)
                         Text(stringResource(R.string.version_available_help), style = MaterialTheme.typography.labelMedium, color = Muted)
                     }
+                    // A swipe is nothing a screen reader can do.
+                    IconButton(onClick = hide) { Icon(painterResource(R.drawable.sym_close), stringResource(R.string.dismiss), tint = Muted) }
                 }
             }
         }

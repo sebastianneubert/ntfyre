@@ -1,12 +1,14 @@
 package click.netzport.ntfyre
 
 import android.content.Context
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.URL
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Where the user is told about a new release: asked once a day, and only if the user switched it on. */
+/** Where the user is told about a new release: asked when they tap for it, or once a day if they switched that on. */
 object Updates {
     private const val LATEST = "https://api.github.com/repos/sebastianneubert/ntfyre/releases/latest"
 
@@ -32,16 +34,28 @@ object Updates {
         if (!Store.state.value.checkUpdates || !running.compareAndSet(false, true)) return
         Background.scope.launch {
             try {
-                val tag = latestTag()
-                val now = Clock.now()
-                Store.update(app) {
-                    if (!it.checkUpdates) it
-                    else if (tag == null) it.copy(updateCheckedAt = now - EVERY_MILLIS + RETRY_MILLIS)
-                    else it.copy(newVersion = newerVersion(tag, versionOf(app)).orEmpty(), updateCheckedAt = now)
-                }
+                remember(app, latestTag())
             } finally {
                 running.set(false)
             }
+        }
+    }
+
+    /** Asks once because the user wants to know now, whether the daily check is on or not. */
+    suspend fun ask(context: Context): Answer = withContext(Dispatchers.IO) {
+        val app = context.applicationContext
+        val tag = latestTag()
+        remember(app, tag)
+        answerTo(tag, versionOf(app))
+    }
+
+    /** Keeps what was found for the notice on the home screen, which belongs to the daily check. */
+    private fun remember(app: Context, tag: String?) {
+        val now = Clock.now()
+        Store.update(app) {
+            if (!it.checkUpdates) it
+            else if (tag == null) it.copy(updateCheckedAt = now - EVERY_MILLIS + RETRY_MILLIS)
+            else it.copy(newVersion = newerVersion(tag, versionOf(app)).orEmpty(), updateCheckedAt = now)
         }
     }
 
@@ -60,6 +74,19 @@ object Updates {
             connection.disconnect()
         }
     }.getOrNull()
+}
+
+/** What came of asking for the latest release. */
+sealed interface Answer {
+    data object Latest : Answer
+    data class Newer(val version: String) : Answer
+    /** No answer, or one that names no version: nothing may be claimed then. */
+    data object Unknown : Answer
+}
+
+fun answerTo(tag: String?, installed: String): Answer = when {
+    tag == null || numbers(tag) == null || numbers(installed) == null -> Answer.Unknown
+    else -> newerVersion(tag, installed)?.let(Answer::Newer) ?: Answer.Latest
 }
 
 private val versionNumbers = Regex("""^v?(\d{1,9})\.(\d{1,9})\.(\d{1,9})""")
