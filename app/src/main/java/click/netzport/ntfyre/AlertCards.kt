@@ -261,7 +261,7 @@ private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = n
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(painterResource(R.drawable.sym_schedule), "Rings again in", Modifier.size(16.dp), tint = Color.White.copy(alpha = 0.8f))
+                Icon(painterResource(R.drawable.sym_schedule), stringResource(R.string.rings_again_in), Modifier.size(16.dp), tint = Color.White.copy(alpha = 0.8f))
                 Text(countdown(alert.mutedUntil - time), fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.8f))
             }
             // Up here: the row of actions below has no room for one more.
@@ -371,7 +371,7 @@ internal fun ClosedRow(alert: Alert, topic: Topic?, focused: Boolean = false) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(painterResource(alert.icon(topic)), null, Modifier.size(20.dp), tint = color)
             Text(alert.title, Modifier.weight(1f), maxLines = if (expanded) 3 else 1, overflow = TextOverflow.Ellipsis)
-            if (forever) Icon(painterResource(R.drawable.sym_notifications_off), "Muted forever", Modifier.size(16.dp), tint = Muted)
+            if (forever) Icon(painterResource(R.drawable.sym_notifications_off), stringResource(R.string.muted_forever), Modifier.size(16.dp), tint = Muted)
             Text(
                 ago(if (alert.closedAt > 0) alert.closedAt else alert.time),
                 style = MaterialTheme.typography.labelMedium,

@@ -218,7 +218,8 @@ private fun Menu(state: State, onOpen: (Page) -> Unit, onSetup: () -> Unit) {
         Entry(stringResource(R.string.general), stringResource(R.string.your_name_default_server_date_format), R.drawable.sym_tune, Color(0xFF8B5CF6)) { onOpen(Page(Screen.GENERAL)) }
         val count = state.topics.size
         Entry(
-            stringResource(R.string.topics), if (count == 0) "None yet" else "$count subscribed",
+            stringResource(R.string.topics),
+            if (count == 0) stringResource(R.string.topics_none) else pluralStringResource(R.plurals.topics_subscribed, count, count),
             R.drawable.sym_notifications_active, Color(0xFF3B82F6),
         ) { onOpen(Page(Screen.TOPICS)) }
         Entry(stringResource(R.string.maintenance), stringResource(R.string.statistics_closed_messages_test), R.drawable.sym_build, Color(0xFF14B8A6)) {

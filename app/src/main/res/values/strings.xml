@@ -95,6 +95,10 @@
     <string name="the_others_do_not_know_yet_still_tryin">The others do not know yet. Still trying to send.</string>
     <string name="the_others_do_not_know_refused">The others do not know yet: the server refuses what this phone sends to the response channel (%1$d). Trying again later.</string>
     <string name="time_to_ack">Time to ack</string>
+    <string name="needs_login">%1$s needs a login.</string>
+    <string name="receive_topic">Receive %1$s</string>
+    <string name="rings_again_in">Rings again in</string>
+    <string name="topics_none">None yet</string>
     <string name="topic">Topic</string>
     <string name="topic_for_acknowledgements">Topic for acknowledgements</string>
     <string name="topic_or_https_server_topic">Topic or https://server/topic</string>
@@ -121,6 +125,10 @@
     <plurals name="close_open_alerts">
         <item quantity="one">Close %1$d open alert?</item>
         <item quantity="other">Close %1$d open alerts?</item>
+    </plurals>
+    <plurals name="topics_subscribed">
+        <item quantity="one">%1$d subscribed</item>
+        <item quantity="other">%1$d subscribed</item>
     </plurals>
     <plurals name="messages_silenced">
         <item quantity="one">%1$d message silenced in the last 5 min</item>
