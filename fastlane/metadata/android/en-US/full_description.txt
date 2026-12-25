@@ -1,6 +1,6 @@
 An app for <a href="https://ntfy.sh">ntfy</a> alerts that you have to deal with. Unofficial, not part of the ntfy project. It works with ntfy.sh and with a server of your own.
 
-Every alert stays on the list until you close it. You can mute it for a while, and it rings again when the time is up. Priority 5 sets off a siren, even in Do Not Disturb. If a whole stack of messages arrives at once, only the first few make noise.
+Every alert stays on the list until you close it. You can mute it for a while, and it rings again when the time is up. Priority 5 sets off a siren, even in Do Not Disturb, as long as alarms are allowed there. If a whole stack of messages arrives at once, only the first few make noise.
 
 <b>What you get</b>
 <ul>
