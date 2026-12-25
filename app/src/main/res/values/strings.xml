@@ -78,6 +78,7 @@
     <string name="version_available">Version %1$s is available</string>
     <string name="version_available_help">Tap to see how to get it.</string>
     <string name="check_for_new_versions">Check for new versions</string>
+    <string name="version_ask_help">Asks github.com for the latest release.</string>
     <string name="version_latest">This is the latest version.</string>
     <string name="version_unknown">The latest version could not be looked up. Try again later.</string>
     <string name="version_get">How to get it</string>
