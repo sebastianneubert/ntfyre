@@ -63,8 +63,10 @@ open class ResponseChannel(
         scope.launch { send(context.applicationContext) }
     }
 
-    @Synchronized
-    private fun send(context: Context) {
+    /** Held while sending, which may take as long as the network does. [apply] must not wait for that: every alert passes it. */
+    private val sending = Any()
+
+    private fun send(context: Context) = synchronized(sending) {
         // After a failure the rest for that topic waits, which also keeps the order.
         val failed = mutableSetOf<Pair<String, String>>()
         state().outbox.forEach { message ->
