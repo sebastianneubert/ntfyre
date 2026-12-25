@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-25
+
 ### Fixed
 
 - A response channel that does not answer no longer delays the alerts of all topics.
