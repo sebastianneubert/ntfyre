@@ -1,0 +1,5 @@
+- "About Ntfyre" can check for new versions; a daily check is off until you switch it on.
+- A muted alert that rises to priority 5 rings, unless muted forever.
+- Removing a topic removes its alerts and stops its siren.
+- A response channel that does not answer no longer delays alerts.
+- The setup assistant adds the topic with "Next", also after signing in.
