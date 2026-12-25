@@ -402,7 +402,7 @@ footer p{max-width:none;border-top:1px solid var(--line);padding-top:24px}
         <h3>Build from source</h3>
         <p class="soft">JDK 17 and the Android SDK (platform 37.1).</p>
       </div>
-<pre class="code">git clone https://github.com/sebastianneubert/ntfyre
+<pre class="code" role="region" tabindex="0" aria-label="Commands to build the app">git clone https://github.com/sebastianneubert/ntfyre
 cd ntfyre
 ./gradlew :app:assembleDebug</pre>
     </div>
@@ -492,8 +492,11 @@ function deliver(a){
   }
   if (a.resolve) setTimeout(() => {
     if (!box.isConnected) return;
-    show({title:`[RESOLVED] ${a.resolve}`, msg:'back to normal', p:3}, false);
-    $('#does').textContent = '“[RESOLVED]” arrived and closed the alert.';
+    // Whoever has picked another alert by now keeps its command.
+    if (chosen === a){
+      show({title:`[RESOLVED] ${a.resolve}`, msg:'back to normal', p:3}, false);
+      $('#does').textContent = '“[RESOLVED]” arrived and closed the alert.';
+    }
     act(box, 'close');
   }, 4500);
 }
