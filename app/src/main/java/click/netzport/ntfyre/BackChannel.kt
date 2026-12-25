@@ -22,7 +22,9 @@ private fun publishOverHttp(server: String, topic: String, body: String, headers
         it.setRequestProperty("Priority", "1")
         headers.forEach(it::setRequestProperty)
     })
-    Reply(connection.responseCode, connection.getHeaderField("Retry-After")?.trim()?.toLongOrNull())
+    // The server's own time, if it tells: the clock of the phone may differ.
+    val now = connection.date.takeIf { it > 0 } ?: Clock.now()
+    Reply(connection.responseCode, secondsToWait(connection.getHeaderField("Retry-After"), now))
 }.getOrNull()
 
 /**
@@ -63,7 +65,10 @@ open class ResponseChannel(
     private fun publish(context: Context, type: String, topic: Topic, alert: Alert, by: String, at: Long) {
         val body = JSONObject().put("ntfyre", type).put("incident", incident(topic, alert.key))
             .put("by", by).put("at", at).put("round", alert.openedAt).put("fresh", alert.reopened)
-        change(context) { it.copy(outbox = (it.outbox + Outgoing(topic.ackHost, topic.ackTopic, body.toString(), alert.key)).takeLast(OUTBOX_LIMIT)) }
+        val message = Outgoing(topic.ackHost, topic.ackTopic, body.toString(), alert.key)
+        var lost = 0
+        change(context) { state -> state.queued(message).also { lost = it.lost }.state }
+        if (lost > 0) History.add(context, "gave up sending $lost over a response channel: too many waiting")
         flush(context)
     }
 
@@ -83,7 +88,8 @@ open class ResponseChannel(
         val waiting = mutableSetOf<Pair<String, String>>()
         state().outbox.forEach { message ->
             val target = message.server to message.topic
-            if (target in waiting) return@forEach
+            // Replaced by a later one, or gone with its topic, while others were being sent.
+            if (target in waiting || message !in state().outbox) return@forEach
             val login = state().logins[message.server].hashCode()
             val before = refused.value[target]
             if (before?.holds(elapsed(), login) == true) {
