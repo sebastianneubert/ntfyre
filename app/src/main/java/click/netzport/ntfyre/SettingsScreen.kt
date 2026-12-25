@@ -243,6 +243,7 @@ private fun General(state: State) {
             ?.importance != NotificationManager.IMPORTANCE_NONE
     }
     val server = serverUrl(state.defaultServer)
+    FillInDefaultServer()
     Inset {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             OutlinedTextField(
@@ -258,7 +259,7 @@ private fun General(state: State) {
                 value = state.defaultServer,
                 onValueChange = { typed -> Store.update(context) { it.copy(defaultServer = typed.trim()) } },
                 label = { Text(stringResource(R.string.default_server)) },
-                placeholder = { Text("ntfy.sh") },
+                placeholder = { Text(hostOf(PUBLIC_SERVER)) },
                 supportingText = {
                     Text(stringResource(if (server == null) R.string.not_a_server else R.string.default_server_help))
                 },

@@ -388,7 +388,7 @@
     <string name="setup_server_title">Server</string>
     <string name="setup_server_intro">Where your alerts come from: ntfy.sh, or a server of your own.</string>
     <string name="setup_check_server">Check server</string>
-    <string name="setup_server_ok">The server answers.</string>
+    <string name="setup_server_ok">The server answers. Tap \"Next\" to go on.</string>
     <string name="setup_login_needed">The server asks for a login (%1$d).</string>
     <string name="setup_topics_title">Topics</string>
     <string name="setup_topics_intro">A topic is a channel your alerts are sent to. Add one, or several.</string>

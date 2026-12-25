@@ -242,9 +242,19 @@ private fun Outcome(code: Int?, server: String, onSignIn: (String) -> Unit) {
     if (needsLogin(code)) OutlinedButton(onClick = { onSignIn(server) }) { Text(stringResource(R.string.sign_in)) }
 }
 
+/** Shows what an empty default server means. Only when the page opens: the user may be clearing the field to type another. */
+@Composable
+internal fun FillInDefaultServer() {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        Store.update(context) { if (it.defaultServer.isEmpty()) it.copy(defaultServer = hostOf(PUBLIC_SERVER)) else it }
+    }
+}
+
 @Composable
 private fun ServerStep(state: State, onSignIn: (String) -> Unit) {
     val context = LocalContext.current
+    FillInDefaultServer()
     val scope = rememberCoroutineScope()
     val server = serverUrl(state.defaultServer)
     var checking by remember { mutableStateOf(false) }
@@ -255,7 +265,7 @@ private fun ServerStep(state: State, onSignIn: (String) -> Unit) {
         value = state.defaultServer,
         onValueChange = { typed -> Store.update(context) { it.copy(defaultServer = typed.trim()) } },
         label = { Text(stringResource(R.string.default_server)) },
-        placeholder = { Text("ntfy.sh") },
+        placeholder = { Text(hostOf(PUBLIC_SERVER)) },
         supportingText = { if (server == null) Text(stringResource(R.string.not_a_server)) },
         isError = server == null,
         singleLine = true,
