@@ -22,8 +22,8 @@ ntfy is great at getting a message from a server to a phone. What I was missing 
 Is this important? Then someone should take it. If not, it should shut up for a while.
 
 So every alert here stays on the list until you close it. You can mute it for a bit, and it rings
-again when the time is up. Priority 5 sets off a siren, even in Do Not Disturb. If a whole stack of
-messages arrives at once, only the first few make noise.
+again when the time is up. Priority 5 sets off a siren, even in Do Not Disturb, as long as alarms are
+allowed there. If a whole stack of messages arrives at once, only the first few make noise.
 
 There is not much to set up. On the first start an assistant leads to a topic and tries it out; add a topic and you are done. Name, color, icon and alarm tone per topic are there if you want them
 (thirty colors in six rows of shades, a good number of icons, and eleven tones, all of them made for Ntfyre).
