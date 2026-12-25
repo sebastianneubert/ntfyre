@@ -182,7 +182,7 @@ fun App() {
                         items(refused) { server ->
                             Panel(Modifier.fillMaxWidth()) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("${server.removePrefix("https://")} needs a login.", Modifier.weight(1f))
+                                    Text(stringResource(R.string.needs_login, server.removePrefix("https://")), Modifier.weight(1f))
                                     Button(onClick = { signIn = server }) { Text(stringResource(R.string.sign_in)) }
                                 }
                             }

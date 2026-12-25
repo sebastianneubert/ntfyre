@@ -6,10 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A response channel that does not answer no longer delays the alerts of all topics.
+- What a server refuses to take for a response channel (no permission, too many messages) is no longer sent again every 30 seconds without end. The pauses grow up to an hour, a new login is tried at once, and the alert says that the server refused.
+- Removing a topic removes its alerts and notifications too, and stops its siren. Before, a muted alert of a removed topic could ring again.
+- A muted alert that rises to priority 5 rings, unless it is muted forever. Before, it stayed silent until the mute ended.
+- The setup assistant no longer loses the topic: "Next" checks and adds the one in the field, also after you had to sign in.
+
 ### Added
 
 - A notice on the home screen when a newer release exists. Off until you switch on "Tell me about new versions" in the settings; it then asks github.com once a day for the latest release and sends nothing else. Close the notice or swipe it away to hide that version.
 - "Check for new versions" under "About Ntfyre" asks once, whether the daily check is on or not.
+
+### Changed
+
+- The default server is filled in with ntfy.sh, and the setup assistant says how to go on once the server has answered.
+- In the setup assistant, name, color and icon of the topic have a step of their own.
 
 ## [0.10.0] - 2026-12-21
 

@@ -62,6 +62,32 @@ class AlertsAlarmTest : DeviceTest() {
         assertEquals(emptySet<String>(), Siren.ringing.value)
     }
 
+    // Reported as #117: the siren went on, and a mute that ended made it ring again.
+    @Test fun aRemovedTopicFallsSilentAndStaysSo() {
+        val key = receive(priority = 5)
+        Alerts.mute(context, key, now + 5 * minute)
+        now += 5 * minute + 1_000
+        Alerts.wake(context)
+        assertEquals(setOf(key), silent.ringing.value)
+
+        Alerts.remove(context, topic().id)
+
+        assertEquals(emptySet<String>(), silent.ringing.value)
+        assertEquals(emptyList<Alert>(), Store.state.value.alerts)
+    }
+
+    @Test fun aMuteOfARemovedTopicEndsWithoutASound() {
+        val key = receive(priority = 5)
+        Alerts.mute(context, key, now + 5 * minute)
+        silent.started.clear()
+
+        Alerts.remove(context, topic().id)
+        now += 5 * minute + 1_000
+        Alerts.wake(context)
+
+        assertEquals(emptyList<Pair<String, Int>>(), silent.started)
+    }
+
     @Test fun aMutedAlertRingsAgainWhenTheTimeIsUp() {
         val key = receive(priority = 5)
         Alerts.mute(context, key, now + 5 * minute)

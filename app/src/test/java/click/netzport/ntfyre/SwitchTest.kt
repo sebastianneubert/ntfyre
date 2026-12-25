@@ -18,6 +18,20 @@ class SwitchTest {
     )
     private val off = state.switched(topic.id, false, 5_000)
 
+    @Test fun aRemovedTopicTakesAllThatIsLeftToDoForItAlong() {
+        val message = Outgoing("https://ntfy.sh", "back", "{}", "${topic.id}#open")
+        val kept = message.copy(key = "${other.id}#kept")
+        val left = state.copy(
+            outbox = listOf(message, kept),
+            inbox = listOf(Incoming(topic.id, "open", "{}"), Incoming(other.id, "kept", "{}")),
+        ).removed(topic.id)
+        assertEquals(listOf(other), left.topics)
+        assertEquals(listOf("kept"), left.alerts.map { it.title })
+        assertEquals(listOf(kept), left.outbox)
+        assertEquals(listOf(other.id), left.inbox.map { it.topicId })
+        assertEquals(state.history, left.history)
+    }
+
     @Test fun nothingOfASwitchedOffTopicIsSeen() {
         val active = off.active()
         assertEquals(listOf(other), active.topics)

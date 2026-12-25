@@ -1,7 +1,11 @@
 package click.netzport.ntfyre
 
 import android.content.Context
+import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.net.URL
@@ -9,15 +13,16 @@ import java.net.URL
 /** The back channel of the app. */
 object BackChannel : ResponseChannel()
 
-/** Publishes to a topic on a server; HTTP status, or null if the server cannot be reached. */
-private fun publishOverHttp(server: String, topic: String, body: String, headers: Map<String, String>): Int? = runCatching {
-    Http.open(URL("$server/$topic"), Store.state.value.logins[server], body.toByteArray(), setup = {
+/** Publishes to a topic on a server; what it answered, or null if it cannot be reached. */
+private fun publishOverHttp(server: String, topic: String, body: String, headers: Map<String, String>): Reply? = runCatching {
+    val connection = Http.open(URL("$server/$topic"), Store.state.value.logins[server], body.toByteArray(), setup = {
         it.connectTimeout = 10_000
         it.readTimeout = 10_000
         it.requestMethod = "POST"
         it.setRequestProperty("Priority", "1")
         headers.forEach(it::setRequestProperty)
-    }).responseCode
+    })
+    Reply(connection.responseCode, connection.getHeaderField("Retry-After")?.trim()?.toLongOrNull())
 }.getOrNull()
 
 /**
@@ -27,13 +32,20 @@ private fun publishOverHttp(server: String, topic: String, body: String, headers
  * one, [BackChannel].
  */
 open class ResponseChannel(
-    private val network: (server: String, topic: String, body: String, headers: Map<String, String>) -> Int? = ::publishOverHttp,
+    private val network: (server: String, topic: String, body: String, headers: Map<String, String>) -> Reply? = ::publishOverHttp,
     private val state: () -> State = { Store.state.value },
     private val change: (Context, (State) -> State) -> Unit = { context, edit -> Store.update(context, change = edit) },
     private val scope: CoroutineScope = Background.scope,
     /** Takes the test messages that come back. */
     private val pinged: (Context, Topic, String) -> Unit = { context, topic, nonce -> Pinger.returned(context, topic, nonce) },
+    /** Runs on while the phone sleeps, and nobody can set it. */
+    private val elapsed: () -> Long = SystemClock::elapsedRealtime,
 ) {
+    private val refused = MutableStateFlow(emptyMap<Pair<String, String>, Refusal>())
+
+    /** Server and topic -> why nothing is sent there for now. Kept in memory: after a restart it is simply tried again. */
+    val refusals = refused.asStateFlow()
+
     fun ack(context: Context, topic: Topic, alert: Alert, by: String, at: Long) = publish(context, "ack", topic, alert, by, at)
 
     /** Offers the back channel to everybody reading the alerts. Returns like [post]. */
@@ -51,7 +63,7 @@ open class ResponseChannel(
     private fun publish(context: Context, type: String, topic: Topic, alert: Alert, by: String, at: Long) {
         val body = JSONObject().put("ntfyre", type).put("incident", incident(topic, alert.key))
             .put("by", by).put("at", at).put("round", alert.openedAt).put("fresh", alert.reopened)
-        change(context) { it.copy(outbox = it.outbox + Outgoing(topic.ackHost, topic.ackTopic, body.toString(), alert.key)) }
+        change(context) { it.copy(outbox = (it.outbox + Outgoing(topic.ackHost, topic.ackTopic, body.toString(), alert.key)).takeLast(OUTBOX_LIMIT)) }
         flush(context)
     }
 
@@ -63,16 +75,28 @@ open class ResponseChannel(
         scope.launch { send(context.applicationContext) }
     }
 
-    @Synchronized
-    private fun send(context: Context) {
+    /** Held while sending, which may take as long as the network does. [apply] must not wait for that: every alert passes it. */
+    private val sending = Any()
+
+    private fun send(context: Context) = synchronized(sending) {
         // After a failure the rest for that topic waits, which also keeps the order.
-        val failed = mutableSetOf<Pair<String, String>>()
+        val waiting = mutableSetOf<Pair<String, String>>()
         state().outbox.forEach { message ->
             val target = message.server to message.topic
-            if (target in failed) return@forEach
-            val code = post(message.server, message.topic, message.body)
-            if (code == 200) change(context) { it.copy(outbox = it.outbox - message) }
-            else failed += target
+            if (target in waiting) return@forEach
+            val login = state().logins[message.server].hashCode()
+            val before = refused.value[target]
+            if (before?.holds(elapsed(), login) == true) {
+                waiting += target
+                return@forEach
+            }
+            val reply = publishTo(message.server, message.topic, message.body)
+            if (reply?.code == 200) change(context) { it.copy(outbox = it.outbox - message) }
+            else {
+                waiting += target
+                // No answer and an error of the server pass by themselves: tried again as soon as there is a chance.
+                if (reply != null && reply.code in 400..499) refused.update { it + (target to refusal(before, reply, login, elapsed())) }
+            }
         }
     }
 
@@ -81,7 +105,11 @@ open class ResponseChannel(
 
     /** HTTP status of publishing to a topic, or null if the server cannot be reached. */
     fun post(server: String, topic: String, body: String, headers: Map<String, String> = emptyMap()): Int? =
-        network(server, topic, body, headers)
+        publishTo(server, topic, body, headers)?.code
+
+    /** Whatever gets through, also a test, shows that the channel takes messages again. */
+    private fun publishTo(server: String, topic: String, body: String, headers: Map<String, String> = emptyMap()): Reply? =
+        network(server, topic, body, headers).also { if (it?.code == 200) refused.update { all -> all - (server to topic) } }
 
     /** A message from the back channel, possibly our own echoed back. */
     fun receive(context: Context, topic: Topic, json: JSONObject) {

@@ -140,6 +140,17 @@ fun State.switched(id: String, on: Boolean, now: Long): State {
     )
 }
 
+/**
+ * Without a topic, and without all that would still ring, show or be sent for it. Its history stays
+ * for the statistics.
+ */
+fun State.removed(id: String) = copy(
+    topics = topics.filterNot { it.id == id },
+    alerts = alerts.filterNot { it.topicId == id },
+    outbox = outbox.filterNot { it.key.startsWith("$id#") },
+    inbox = inbox.filterNot { it.topicId == id },
+)
+
 /** Whether a message has been dealt with before, even if its alert is gone by now. */
 fun State.isReplay(topicId: String, key: String, id: String) =
     alerts.any { it.key == key && it.lastId == id } || topics.any { it.id == topicId && id in it.seen }
@@ -247,7 +258,9 @@ fun State.received(topicId: String, message: Message, now: Long): Received {
     val time = message.time * 1000
     val title = message.title.ifEmpty { topic.shownName }
     val old = alerts.find { it.key == key }
-    val muted = old?.status == Status.MUTED && old.mutedUntil > now
+    // Muted was the lesser problem, for a while: that it has become urgent is news. Forever means forever.
+    val urgent = old != null && message.priority == 5 && old.priority < 5 && old.mutedUntil != FOREVER
+    val muted = old?.status == Status.MUTED && old.mutedUntil > now && !urgent
     val status = when {
         muted -> Status.MUTED
         old?.status == Status.WORKING -> Status.WORKING
@@ -365,6 +378,30 @@ const val OWN_TOPIC = "ntfyre"
 
 /** Messages of back channels kept for alerts that are not there yet; the oldest go first. */
 const val INBOX_LIMIT = 200
+
+/** Messages kept for back channels that do not take them; the oldest go first. */
+const val OUTBOX_LIMIT = 200
+
+/** What a server answered to a message; [retryAfter] in seconds, if it said when to come back. */
+data class Reply(val code: Int, val retryAfter: Long? = null)
+
+/**
+ * A back channel that refused a message with [code]: nothing is sent there before [until], unless the
+ * login has changed since. Of that only the hash code is kept.
+ */
+data class Refusal(val code: Int, val login: Int, val wait: Long, val until: Long) {
+    fun holds(now: Long, login: Int) = now < until && login == this.login
+}
+
+private const val FIRST_REFUSAL_MILLIS = 60_000L
+private const val LONGEST_REFUSAL_MILLIS = 60 * 60_000L
+
+/** Waits twice as long after every refusal, up to an hour; longer than that not even if the server asks for it. */
+fun refusal(before: Refusal?, reply: Reply, login: Int, now: Long): Refusal {
+    val wait = before?.takeIf { it.login == login }?.let { (it.wait * 2).coerceAtMost(LONGEST_REFUSAL_MILLIS) } ?: FIRST_REFUSAL_MILLIS
+    val asked = (reply.retryAfter ?: 0).coerceIn(0, LONGEST_REFUSAL_MILLIS / 1000) * 1000
+    return Refusal(reply.code, login, wait, now + maxOf(wait, asked))
+}
 
 /** Without the letters and digits that are easily mistaken for each other. */
 private const val UNMISTAKABLE = "abcdefghjkmnpqrstuvwxyz23456789"

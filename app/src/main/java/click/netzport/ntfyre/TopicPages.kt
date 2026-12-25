@@ -75,9 +75,10 @@ fun TopicList(
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         signInButton(errors[topic.id]) { onSignIn(topic.server) }?.invoke()
+                        val receive = stringResource(R.string.receive_topic, topic.shownName)
                         Switch(
                             topic.enabled, { onSwitch(topic, it) },
-                            Modifier.semantics { contentDescription = "Receive ${topic.shownName}" },
+                            Modifier.semantics { contentDescription = receive },
                         )
                     }
                 },

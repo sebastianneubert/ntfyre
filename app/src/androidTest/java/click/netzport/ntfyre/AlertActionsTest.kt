@@ -11,7 +11,7 @@ class AlertActionsTest : DeviceTest() {
     private val wakes = mutableListOf<Long>()
     private val sent = mutableListOf<String>()
     private val back = ResponseChannel(
-        network = { _, _, body, _ -> sent += body; 200 },
+        network = { _, _, body, _ -> sent += body; Reply(200) },
         state = { own },
         change = { _, edit -> own = edit(own) },
         scope = CoroutineScope(Dispatchers.Unconfined),
