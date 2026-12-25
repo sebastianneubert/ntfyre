@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A notice on the home screen when a newer release exists. Off until you switch on "Tell me about new versions" in the settings; it then asks github.com once a day for the latest release and sends nothing else. Close the notice or swipe it away to hide that version.
+- "Check for new versions" under "About Ntfyre" asks once, whether the daily check is on or not.
+
 ## [0.10.0] - 2026-12-21
 
 ### Fixed

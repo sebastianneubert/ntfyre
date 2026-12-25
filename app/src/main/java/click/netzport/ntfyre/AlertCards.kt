@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -112,6 +113,31 @@ private fun ackLabel(alert: Alert, topic: Topic?): String? {
         alert.status != Status.WORKING -> stringResource(R.string.ack)
         !alert.mine && alert.ackBy != state.userName(topic) -> stringResource(R.string.take_over)
         else -> null
+    }
+}
+
+/** A newer release exists. Tap for the page, swipe or close to hide this version. */
+@Composable
+internal fun UpdateCard(version: String) {
+    val context = LocalContext.current
+    val browser = LocalUriHandler.current
+    val hide = { Store.update(context) { it.copy(updateDismissed = version) } }
+    val dismiss = SwipeAction(stringResource(R.string.dismiss), R.drawable.sym_check, Color(0xFF475569), hide)
+    Swipeable(right = dismiss, left = dismiss) {
+        val shape = RoundedCornerShape(24.dp)
+        Box(Modifier.clip(shape).background(Ink)) {
+            Panel(Modifier.fillMaxWidth().clickable { quietly { browser.openUri(Updates.PAGE) } }) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(painterResource(R.drawable.sym_security), null, tint = Color(0xFF34D399))
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.version_available, version), fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.version_available_help), style = MaterialTheme.typography.labelMedium, color = Muted)
+                    }
+                    // A swipe is nothing a screen reader can do.
+                    IconButton(onClick = hide) { Icon(painterResource(R.drawable.sym_close), stringResource(R.string.dismiss), tint = Muted) }
+                }
+            }
+        }
     }
 }
 
