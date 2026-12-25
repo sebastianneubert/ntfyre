@@ -258,7 +258,9 @@ fun State.received(topicId: String, message: Message, now: Long): Received {
     val time = message.time * 1000
     val title = message.title.ifEmpty { topic.shownName }
     val old = alerts.find { it.key == key }
-    val muted = old?.status == Status.MUTED && old.mutedUntil > now
+    // Muted was the lesser problem, for a while: that it has become urgent is news. Forever means forever.
+    val urgent = old != null && message.priority == 5 && old.priority < 5 && old.mutedUntil != FOREVER
+    val muted = old?.status == Status.MUTED && old.mutedUntil > now && !urgent
     val status = when {
         muted -> Status.MUTED
         old?.status == Status.WORKING -> Status.WORKING
