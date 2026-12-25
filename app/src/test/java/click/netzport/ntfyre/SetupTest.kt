@@ -17,14 +17,15 @@ class SetupTest {
         assertNotEquals(suggestedTopicName(), suggestedTopicName())
     }
 
-    // Reported as #105: "Next" dropped a topic that was typed but not added.
-    @Test fun aTypedTopicIsNoticedUntilItIsAdded() {
+    // Reported as #105: "Next" dropped a topic that was not added. Now it adds what is in the field.
+    @Test fun whatIsInTheFieldCanBeAddedUnlessItIsThereAlready() {
         val state = State(topics = listOf(Topic("https://ntfy.sh", "disk", 0, 0, since = 0, ackTopic = "back")), defaultServer = "my.server")
-        assertEquals("https://my.server" to "door", state.unsubscribed("door", "alerts-abc"))
-        assertEquals("https://ntfy.sh" to "door", state.unsubscribed("https://ntfy.sh/door", "alerts-abc"))
-        // Never touched, not a topic, there already, a response channel.
-        listOf("alerts-abc", "", "no topic", "https://ntfy.sh/disk", "https://ntfy.sh/back").forEach {
-            assertEquals(null, state.unsubscribed(it, "alerts-abc"))
+        assertEquals("https://my.server" to "door", state.addable("door"))
+        assertEquals("https://ntfy.sh" to "door", state.addable("https://ntfy.sh/door"))
+        assertEquals(17, state.addable(suggestedTopicName())?.second?.length)
+        // Not a topic, there already, a response channel.
+        listOf("", "no topic", "https://ntfy.sh/disk", "https://ntfy.sh/back").forEach {
+            assertEquals(null, state.addable(it))
         }
     }
 

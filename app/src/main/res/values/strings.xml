@@ -391,13 +391,13 @@
     <string name="setup_server_ok">The server answers. Tap \"Next\" to go on.</string>
     <string name="setup_login_needed">The server asks for a login (%1$d).</string>
     <string name="setup_topics_title">Topics</string>
-    <string name="setup_topics_intro">A topic is a channel your alerts are sent to. Add one, or several.</string>
+    <string name="setup_topics_intro">A topic is a channel your alerts are sent to. Keep the suggested name or type your own; \"Next\" adds it.</string>
     <string name="setup_topic_invalid">Letters, digits, - and _, or https://server/topic</string>
     <string name="setup_public_warning">Everybody who knows the name of a topic on a public server can read and write it. Keep the suggested name, or choose one nobody guesses.</string>
     <string name="setup_add_anyway">Add without the check</string>
-    <string name="setup_topic_left_title">Subscribe to this topic?</string>
-    <string name="setup_topic_left_text">%1$s is not added yet.</string>
-    <string name="setup_topic_left_without">Go on without it</string>
+    <string name="setup_add_another">Add another topic</string>
+    <string name="setup_look_intro">How alerts of this topic look on your phone. Change what you like, or go on.</string>
+    <string name="setup_topic_blank">Empty goes on without a topic. You can add one later.</string>
     <string name="setup_needs_topic">Add a topic first, in step 2. You can also go on and do this later.</string>
     <string name="setup_back_channel_intro">Optional. With a response channel you can acknowledge alerts, and others see who has taken one.</string>
     <string name="setup_heartbeat_intro">Optional. If your monitoring sends a sign of life regularly, the app warns you when it stops.</string>

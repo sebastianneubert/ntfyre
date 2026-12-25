@@ -12,9 +12,9 @@ fun suggestedTopicName(random: Random = SecureRandom().asKotlinRandom()): String
 /** Whether a topic can not be added, as it is there already or is a response channel. */
 fun State.isTaken(server: String, name: String) = topics.any { it.id == topicId(server, name) } || isBackChannel(server, name)
 
-/** Server and name of a topic that is typed but not added yet; the [suggestion] the field came with is nobody's wish. */
-fun State.unsubscribed(input: String, suggestion: String): Pair<String, String>? =
-    if (input == suggestion) null else parseTopic(input, defaultServer)?.takeUnless { (server, name) -> isTaken(server, name) }
+/** Server and name of the topic in [input], or null if it is none or there already. */
+fun State.addable(input: String): Pair<String, String>? =
+    parseTopic(input, defaultServer)?.takeUnless { (server, name) -> isTaken(server, name) }
 
 /** What the assistant sends to try a topic; the [nonce] tells it apart from earlier tries. */
 fun setupTestText(nonce: String) = "It works. Sent by the Ntfyre setup, $nonce."
