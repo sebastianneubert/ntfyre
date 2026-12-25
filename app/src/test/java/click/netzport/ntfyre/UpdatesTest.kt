@@ -32,6 +32,7 @@ class UpdatesTest {
     @Test fun somethingThatIsNotAVersionIsNotNews() {
         assertNull(newerVersion("nightly", "0.10.0"))
         assertNull(newerVersion("0.10.1", "unknown"))
+        assertNull(newerVersion("99999999999999999999.0.0", "0.10.0"))
     }
 
     @Test fun askedOnlyIfSwitchedOnAndOnceADay() {
@@ -39,5 +40,25 @@ class UpdatesTest {
         assertFalse(Updates.due(State(updateCheckedAt = 0), 10 * Updates.EVERY_MILLIS))
         assertFalse(Updates.due(on, 1_000 + Updates.EVERY_MILLIS - 1))
         assertTrue(Updates.due(on, 1_000 + Updates.EVERY_MILLIS))
+    }
+
+    @Test fun aClockSetBackDoesNotStopTheAsking() {
+        assertTrue(Updates.due(State(checkUpdates = true, updateCheckedAt = 5_000), 4_999))
+        assertFalse(Updates.due(State(updateCheckedAt = 5_000), 4_999))
+    }
+
+    @Test fun theNoticeIsGoneOnceTheVersionIsInstalled() {
+        val state = State(checkUpdates = true, newVersion = "0.10.1")
+        assertEquals("0.10.1", state.newsOver("0.10.0"))
+        assertNull(state.newsOver("0.10.1"))
+        assertNull(state.newsOver("0.11.0"))
+        assertNull(State(checkUpdates = true).newsOver("0.10.0"))
+    }
+
+    @Test fun aVersionSentAwayStaysAwayButNotTheNextOne() {
+        val state = State(checkUpdates = true, newVersion = "0.10.1", updateDismissed = "0.10.1")
+        assertNull(state.newsOver("0.10.0"))
+        assertEquals("0.10.2", state.copy(newVersion = "0.10.2").newsOver("0.10.0"))
+        assertNull(state.copy(checkUpdates = false, updateDismissed = "").newsOver("0.10.0"))
     }
 }

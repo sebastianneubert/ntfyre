@@ -20,7 +20,9 @@ object Updates {
 
     private val running = AtomicBoolean(false)
 
-    fun due(state: State, now: Long) = state.checkUpdates && now - state.updateCheckedAt >= EVERY_MILLIS
+    /** Also if the clock was set back since: the last check would lie in the future for as long. */
+    fun due(state: State, now: Long) =
+        state.checkUpdates && (now < state.updateCheckedAt || now - state.updateCheckedAt >= EVERY_MILLIS)
 
     fun versionOf(context: Context) = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
 
@@ -60,9 +62,16 @@ object Updates {
     }.getOrNull()
 }
 
-private val versionNumbers = Regex("""^v?(\d+)\.(\d+)\.(\d+)""")
+private val versionNumbers = Regex("""^v?(\d{1,9})\.(\d{1,9})\.(\d{1,9})""")
 
 private fun numbers(version: String) = versionNumbers.find(version)?.destructured?.toList()?.map { it.toLong() }
+
+/**
+ * The version to tell the user about, or null. Compared with the [installed] one again, which may have caught
+ * up since the last check: right after an update the notice must be gone.
+ */
+fun State.newsOver(installed: String): String? =
+    newerVersion(newVersion, installed)?.takeIf { checkUpdates && it != updateDismissed }
 
 /** [tag] without its "v", if it names a version later than [current]; a development build counts by its numbers. */
 fun newerVersion(tag: String, current: String): String? {

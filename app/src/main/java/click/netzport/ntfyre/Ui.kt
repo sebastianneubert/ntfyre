@@ -74,9 +74,10 @@ fun App() {
         val shown = shownAlerts(state.alerts, wanted)
 
         val listState = rememberLazyListState()
-        // Items above the first alert: health card, flood card, login prompts, headline. Counted from
-        // what is drawn (unsaid), or the list would scroll one alert too far.
-        val update = state.newVersion.takeIf { it.isNotEmpty() && it != state.updateDismissed }
+        val installed = remember { Updates.versionOf(context) }
+        val update = state.newsOver(installed)
+        // Items above the first alert: health card, flood card, login prompts, new version, headline. Counted
+        // from what is drawn (unsaid), or the list would scroll one alert too far.
         val above = (if (update != null) 1 else 0) + (if (Flood.silenced(state.history, time, after = state.floodDismissedAt).isNotEmpty()) 1 else 0) +
             refused.size + (if (unsaid.isEmpty()) 0 else 1) + 1
 
@@ -172,7 +173,6 @@ fun App() {
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 130.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        if (update != null) item(key = "update") { UpdateCard(update) }
                         if (unsaid.isNotEmpty()) item(key = "health") {
                             // A problem of one topic is solved there, not in the list.
                             HealthCard(unsaid) { reason -> openTopic(reason.topics.singleOrNull()) }
@@ -187,6 +187,8 @@ fun App() {
                                 }
                             }
                         }
+                        // Below whatever keeps alerts from coming in.
+                        if (update != null) item(key = "update") { UpdateCard(update) }
                         if (state.topics.isEmpty()) item {
                             Box(Modifier.fillMaxWidth().padding(top = 80.dp), contentAlignment = Alignment.Center) {
                                 Button(onClick = openTopics) { Text(stringResource(if (all.topics.isEmpty()) R.string.subscribe_to_a_topic else R.string.switch_on_a_topic)) }
