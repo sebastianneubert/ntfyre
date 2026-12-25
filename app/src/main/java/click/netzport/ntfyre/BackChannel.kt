@@ -22,7 +22,9 @@ private fun publishOverHttp(server: String, topic: String, body: String, headers
         it.setRequestProperty("Priority", "1")
         headers.forEach(it::setRequestProperty)
     })
-    Reply(connection.responseCode, connection.getHeaderField("Retry-After")?.trim()?.toLongOrNull())
+    // The server's own time, if it tells: the clock of the phone may differ.
+    val now = connection.date.takeIf { it > 0 } ?: Clock.now()
+    Reply(connection.responseCode, secondsToWait(connection.getHeaderField("Retry-After"), now))
 }.getOrNull()
 
 /**

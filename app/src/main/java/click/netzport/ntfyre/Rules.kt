@@ -3,6 +3,8 @@ package click.netzport.ntfyre
 import org.json.JSONObject
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Random
 
 /*
@@ -413,6 +415,14 @@ fun State.queued(message: Outgoing): Queued {
 
 /** What a server answered to a message; [retryAfter] in seconds, if it said when to come back. */
 data class Reply(val code: Int, val retryAfter: Long? = null)
+
+/** What "Retry-After" asks for, which is a number of seconds or a date; null if it is neither. [now] in milliseconds. */
+fun secondsToWait(retryAfter: String?, now: Long): Long? {
+    val text = retryAfter?.trim() ?: return null
+    text.toLongOrNull()?.let { return it }
+    val date = runCatching { ZonedDateTime.parse(text, DateTimeFormatter.RFC_1123_DATE_TIME) }.getOrNull() ?: return null
+    return date.toEpochSecond() - now / 1000
+}
 
 /**
  * A back channel that refused a message with [code]: nothing is sent there before [until], unless the
