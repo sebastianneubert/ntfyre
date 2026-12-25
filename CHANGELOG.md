@@ -26,6 +26,7 @@ All notable changes to this project are documented here. The format follows
 
 - The default server is filled in with ntfy.sh, and the setup assistant says how to go on once the server has answered.
 - In the setup assistant, name, color and icon of the topic have a step of their own.
+- "About Ntfyre" is laid out anew, in groups like the rest of the settings.
 
 ## [0.10.0] - 2026-12-21
 
