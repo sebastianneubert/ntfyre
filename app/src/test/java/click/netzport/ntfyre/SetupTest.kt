@@ -17,6 +17,17 @@ class SetupTest {
         assertNotEquals(suggestedTopicName(), suggestedTopicName())
     }
 
+    // Reported as #105: "Next" dropped a topic that was typed but not added.
+    @Test fun aTypedTopicIsNoticedUntilItIsAdded() {
+        val state = State(topics = listOf(Topic("https://ntfy.sh", "disk", 0, 0, since = 0, ackTopic = "back")), defaultServer = "my.server")
+        assertEquals("https://my.server" to "door", state.unsubscribed("door", "alerts-abc"))
+        assertEquals("https://ntfy.sh" to "door", state.unsubscribed("https://ntfy.sh/door", "alerts-abc"))
+        // Never touched, not a topic, there already, a response channel.
+        listOf("alerts-abc", "", "no topic", "https://ntfy.sh/disk", "https://ntfy.sh/back").forEach {
+            assertEquals(null, state.unsubscribed(it, "alerts-abc"))
+        }
+    }
+
     @Test fun theTestIsRecognisedByItsNonceInItsOwnTopicOnly() {
         val alert = outageAlert(null, 3, setupTestText("abc12345"), 0).copy(topicId = "t")
         val state = State(alerts = listOf(alert))

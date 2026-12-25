@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +58,36 @@ private enum class Step(@param:StringRes val title: Int, @param:StringRes val in
     TEST(R.string.setup_test_title, R.string.setup_test_intro),
 }
 
+/** A topic the server did not let us read, and the [login] it was asked with. */
+private class Unread(val server: String, val name: String, val code: Int?, val login: String?)
+
+/** What the topics step knows. It outlives the step, as "Next" has to look at what is typed there. */
+private class TopicDraft(suggestion: String, input: String, looking: String) {
+    /** The name the field was filled with, as long as the user has typed nothing. */
+    var suggestion by mutableStateOf(suggestion)
+        private set
+    var input by mutableStateOf(input)
+        private set
+    /** Which topic has its name, color and icon open; a new one opens its own if it is the first. */
+    var looking by mutableStateOf(looking)
+    var checking by mutableStateOf(false)
+    var failed by mutableStateOf<Unread?>(null)
+
+    fun type(text: String) {
+        input = text
+        failed = null
+    }
+
+    fun startOver() {
+        suggestion = suggestedTopicName()
+        type(suggestion)
+    }
+
+    companion object {
+        val Saver = listSaver<TopicDraft, String>({ listOf(it.suggestion, it.input, it.looking) }, { TopicDraft(it[0], it[1], it[2]) })
+    }
+}
+
 private val plain = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri)
 
 private fun save(context: Context, next: Topic) {
@@ -70,6 +101,40 @@ fun SetupAssistant(state: State, onSignIn: (String) -> Unit, onClose: () -> Unit
     val context = LocalContext.current
     var index by rememberSaveable { mutableIntStateOf(0) }
     val step = Step.entries[index]
+    val scope = rememberCoroutineScope()
+    val draft = rememberSaveable(saver = TopicDraft.Saver) {
+        suggestedTopicName().let { TopicDraft(it, it, state.topics.firstOrNull()?.id.orEmpty()) }
+    }
+    // The topic "Next" was about to leave behind, server and name.
+    var left by remember { mutableStateOf<Pair<String, String>?>(null) }
+    fun add(server: String, name: String) {
+        val id = topicId(server, name)
+        if (Store.state.value.topics.isEmpty()) draft.looking = id
+        Store.update(context) {
+            if (it.topics.any { topic -> topic.id == id }) it
+            else it.copy(topics = it.topics + Topic(server, name, DEFAULT_COLOR, DEFAULT_ICON, Clock.now() / 1000, tone = DEFAULT_TONE))
+        }
+        ListenService.sync(context)
+        draft.startOver()
+    }
+    fun subscribe(server: String, name: String, then: () -> Unit = {}) {
+        if (draft.checking) return
+        val typed = draft.input
+        draft.checking = true
+        draft.failed = null
+        scope.launch {
+            val login = Store.state.value.logins[server]
+            val code = withContext(Dispatchers.IO) { topicStatus(server, name, login) }
+            draft.checking = false
+            if (code == 200) {
+                add(server, name)
+                then()
+            } else if (draft.input == typed) draft.failed = Unread(server, name, code, login)
+        }
+    }
+    fun next() {
+        if (index < Step.entries.lastIndex) index++ else onClose()
+    }
     BackHandler { if (index > 0) index-- else onClose() }
     Surface(color = Ink, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
@@ -87,7 +152,7 @@ fun SetupAssistant(state: State, onSignIn: (String) -> Unit, onClose: () -> Unit
                     Text(stringResource(step.intro), color = Muted)
                     when (step) {
                         Step.SERVER -> ServerStep(state, onSignIn)
-                        Step.TOPICS -> TopicsStep(state, onSignIn)
+                        Step.TOPICS -> TopicsStep(state, draft, onSignIn, ::add) { server, name -> subscribe(server, name) }
                         Step.BACK_CHANNEL -> {
                             YourName(state)
                             EachTopic(state) { BackChannelSetting(it) { next -> save(context, next) } }
@@ -100,11 +165,35 @@ fun SetupAssistant(state: State, onSignIn: (String) -> Unit, onClose: () -> Unit
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(enabled = index > 0, onClick = { index-- }) { Text(stringResource(R.string.back)) }
-                Button(onClick = { if (index < Step.entries.lastIndex) index++ else onClose() }) {
+                Button(enabled = step != Step.TOPICS || !draft.checking, onClick = {
+                    val typed = if (step == Step.TOPICS) state.unsubscribed(draft.input, draft.suggestion) else null
+                    if (typed == null) next() else left = typed
+                }) {
                     Text(stringResource(if (index < Step.entries.lastIndex) R.string.setup_next else R.string.setup_finish))
                 }
             }
         }
+    }
+    left?.let { (server, name) ->
+        AlertDialog(
+            onDismissRequest = { left = null },
+            title = { Text(stringResource(R.string.setup_topic_left_title)) },
+            text = { Text(stringResource(R.string.setup_topic_left_text, "${hostOf(server)}/$name")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    left = null
+                    // Only from here: the user may have gone back while the server was asked.
+                    subscribe(server, name) { if (index == Step.TOPICS.ordinal) next() }
+                }) { Text(stringResource(R.string.subscribe)) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    left = null
+                    draft.startOver()
+                    next()
+                }) { Text(stringResource(R.string.setup_topic_left_without)) }
+            },
+        )
     }
 }
 
@@ -191,40 +280,30 @@ private fun ServerStep(state: State, onSignIn: (String) -> Unit) {
 }
 
 @Composable
-private fun TopicsStep(state: State, onSignIn: (String) -> Unit) {
+private fun TopicsStep(
+    state: State, draft: TopicDraft, onSignIn: (String) -> Unit, onAdd: (String, String) -> Unit, onSubscribe: (String, String) -> Unit,
+) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var input by rememberSaveable { mutableStateOf(suggestedTopicName()) }
-    var checking by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf<Triple<String, String, Int?>?>(null) }
-    val parsed = parseTopic(input, state.defaultServer)
-    val taken = parsed != null && (state.topics.any { it.id == topicId(parsed.first, parsed.second) } || state.isBackChannel(parsed.first, parsed.second))
-    // Which topic has its name, color and icon open; a new one opens its own if it is the first.
-    var looking by rememberSaveable { mutableStateOf(state.topics.firstOrNull()?.id.orEmpty()) }
-    fun add(server: String, name: String) {
-        Store.update(context) {
-            it.copy(topics = it.topics + Topic(server, name, DEFAULT_COLOR, DEFAULT_ICON, Clock.now() / 1000, tone = DEFAULT_TONE))
-        }
-        ListenService.sync(context)
-        if (state.topics.isEmpty()) looking = topicId(server, name)
-        failed = null
-        input = suggestedTopicName()
-    }
+    val parsed = parseTopic(draft.input, state.defaultServer)
+    val taken = parsed != null && state.isTaken(parsed.first, parsed.second)
+    // Refused for want of a login, and there is another one now: that is what the user signed in for.
+    val again = draft.failed?.takeIf { needsLogin(it.code) && state.logins[it.server] != it.login }
+    LaunchedEffect(again) { if (again != null) onSubscribe(again.server, again.name) }
     state.topics.forEach { topic ->
         key(topic.id) {
-            val open = looking == topic.id
+            val open = draft.looking == topic.id
             Group {
                 Entry(
                     topic.shownName, "${hostOf(topic.server)}/${topic.name}", leading = { Badge(topic) },
                     note = if (open) null else R.drawable.sym_tune to stringResource(R.string.screen_look),
-                ) { looking = if (open) "" else topic.id }
+                ) { draft.looking = if (open) "" else topic.id }
             }
             if (open) Look(topic) { save(context, it) }
         }
     }
     OutlinedTextField(
-        value = input,
-        onValueChange = { input = it; failed = null },
+        value = draft.input,
+        onValueChange = draft::type,
         label = { Text(stringResource(R.string.topic_or_https_server_topic)) },
         supportingText = {
             Text(
@@ -241,20 +320,13 @@ private fun TopicsStep(state: State, onSignIn: (String) -> Unit) {
         modifier = Modifier.fillMaxWidth(),
     )
     if (parsed != null && isPublic(parsed.first)) Text(stringResource(R.string.setup_public_warning), style = MaterialTheme.typography.bodySmall, color = Muted)
-    Button(enabled = parsed != null && !taken && !checking, onClick = {
-        val (server, name) = parsed ?: return@Button
-        checking = true
-        failed = null
-        scope.launch {
-            val code = withContext(Dispatchers.IO) { topicStatus(server, name, Store.state.value.logins[server]) }
-            checking = false
-            if (code == 200) add(server, name) else failed = Triple(server, name, code)
-        }
-    }) { Text(stringResource(if (checking) R.string.checking else R.string.subscribe)) }
-    failed?.let { (server, name, code) ->
-        Outcome(code, server, onSignIn)
+    Button(enabled = parsed != null && !taken && !draft.checking, onClick = { parsed?.let { (server, name) -> onSubscribe(server, name) } }) {
+        Text(stringResource(if (draft.checking) R.string.checking else R.string.subscribe))
+    }
+    draft.failed?.let {
+        Outcome(it.code, it.server, onSignIn)
         // Somebody setting up away from the server must not be stuck.
-        TextButton(onClick = { add(server, name) }) { Text(stringResource(R.string.setup_add_anyway)) }
+        TextButton(onClick = { onAdd(it.server, it.name) }) { Text(stringResource(R.string.setup_add_anyway)) }
     }
 }
 
