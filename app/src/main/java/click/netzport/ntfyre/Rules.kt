@@ -1,5 +1,6 @@
 package click.netzport.ntfyre
 
+import org.json.JSONObject
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Random
@@ -44,7 +45,11 @@ fun Alert.confirmed() = copy(awaiting = false)
 /** Closing and muting; muting forever counts as closing. */
 fun Alert.changedTo(status: Status, mutedUntil: Long, by: String, now: Long): Alert {
     val closes = status == Status.DONE || mutedUntil == FOREVER
-    return copy(status = status, mutedUntil = mutedUntil, closedAt = if (closes) now else 0, closedBy = if (closes) by else "")
+    return copy(
+        status = status, mutedUntil = mutedUntil, closedAt = if (closes) now else 0, closedBy = if (closes) by else "",
+        // Done is final for the round: no message of this phone that comes back changes it any more.
+        awaiting = awaiting && status != Status.DONE,
+    )
 }
 
 /** A mute has run out. */
@@ -362,7 +367,7 @@ fun Alert.roundOf(round: Long, fresh: Boolean, sentAt: Long) = when {
 }
 
 /** Closed by another phone: final, so nothing is awaited any more. */
-fun Alert.closedByOther(by: String, now: Long) = changedTo(Status.DONE, 0, by, now).copy(awaiting = false)
+fun Alert.closedByOther(by: String, now: Long) = changedTo(Status.DONE, 0, by, now)
 
 /**
  * How an alert is named on the back channel. [id] is derived from the title or sequence id,
@@ -379,8 +384,32 @@ const val OWN_TOPIC = "ntfyre"
 /** Messages of back channels kept for alerts that are not there yet; the oldest go first. */
 const val INBOX_LIMIT = 200
 
-/** Messages kept for back channels that do not take them; the oldest go first. */
+/** Messages kept that no alert waits for any more, see [queued]; the oldest go first. */
 const val OUTBOX_LIMIT = 200
+
+/** The state with a message in its outbox, and how many others had to go for it without being sent. */
+data class Queued(val state: State, val lost: Int)
+
+private fun Outgoing.type() = runCatching { JSONObject(body).optString("ntfyre") }.getOrDefault("")
+
+/**
+ * Puts [message] into the outbox. It takes the place of what still waits there about the same alert, as the
+ * others end up the same without it: an ack holds whatever came before, and a release or a close needs only
+ * what came since the last ack. That leaves three messages for an alert at the most. What tells about an alert that is not closed
+ * is never dropped, or this phone would show, and wait for, what the others never hear of. The limit
+ * is for the rest: alerts that are closed or gone, and channels no longer in use.
+ */
+fun State.queued(message: Outgoing): Queued {
+    val (same, others) = outbox.partition { it.key == message.key && it.server == message.server && it.topic == message.topic }
+    val before = if (message.type() == "ack") emptyList() else same.drop(same.indexOfLast { it.type() == "ack" }.coerceAtLeast(0))
+    val waiting = others + before + message
+    val pending = alerts.filter { it.status != Status.DONE }.associateBy { it.key }
+    val channels = topics.associate { it.id to (it.ackHost to it.ackTopic) }
+    fun needed(entry: Outgoing) = pending[entry.key]?.let { channels[it.topicId] == entry.server to entry.topic } == true
+    var surplus = waiting.count { !needed(it) } - OUTBOX_LIMIT
+    val kept = waiting.filter { needed(it) || surplus-- <= 0 }
+    return Queued(copy(outbox = kept), waiting.size - kept.size)
+}
 
 /** What a server answered to a message; [retryAfter] in seconds, if it said when to come back. */
 data class Reply(val code: Int, val retryAfter: Long? = null)

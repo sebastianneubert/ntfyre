@@ -83,6 +83,25 @@ class ResponseChannelTest : DeviceTest() {
         assertEquals(emptyList<Outgoing>(), own.outbox)
     }
 
+    @Test fun manyAcksOutlastAServerThatRefusesThem() {
+        val topic = topic(ackTopic = "back")
+        val alerts = List(OUTBOX_LIMIT + 1) {
+            outageAlert(null, 3, "", now).copy(key = "${topic.id}#a$it", topicId = topic.id).acknowledgedBy("Sam", now, mine = true)
+        }
+        own = State(topics = listOf(topic), alerts = alerts)
+        reply = Reply(403)
+        alerts.forEach { channel.ack(context, topic, it, "Sam", now) }
+        assertEquals(alerts.size, own.outbox.size)
+        sent.clear()
+
+        uptime += 60 * 60_000
+        reply = Reply(200)
+        channel.flush(context)
+
+        assertEquals(alerts.map { it.key.substringAfter('#') }, sent.map { JSONObject(it).getString("incident") })
+        assertEquals(emptyList<Outgoing>(), own.outbox)
+    }
+
     @Test fun aNewLoginIsTriedAtOnce() {
         own = State(outbox = listOf(Outgoing(server, "x", "1")))
         reply = Reply(401)
