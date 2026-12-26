@@ -281,6 +281,8 @@ fun HomeWifiSetting(server: String) {
             }
             delay(1_000)
         }
+        // Nothing is in the way, so there is no name to get. Later the phone may be on a Wi-Fi that is not home.
+        filling = false
     }
     val background = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         looked++
@@ -322,7 +324,9 @@ fun HomeWifiSetting(server: String) {
             home, { filling = false; save(it) }, singleLine = true, label = { Text(stringResource(R.string.name_of_the_home_wi_fi)) },
             modifier = Modifier.fillMaxWidth(),
         )
-        val problem = remember(looked, home, asked) {
+        // Follows the looks of the service too: a new Wi-Fi may have no name at first.
+        val health by Watch.health.collectAsStateWithLifecycle()
+        val problem = remember(looked, home, asked, health) {
             if (home == null) access.problem().takeIf { asked }
             else wifiProblem(listOf(home), access, Wifi.connected(context), Wifi.name(context))
         }
