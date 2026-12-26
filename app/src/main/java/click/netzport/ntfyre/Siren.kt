@@ -8,7 +8,12 @@ import android.content.IntentFilter
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.VolumeProvider
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.os.VibrationAttributes
@@ -93,18 +98,21 @@ object Siren : Alarm {
         AudioManager.STREAM_SYSTEM, AudioManager.STREAM_ALARM, AudioManager.STREAM_VOICE_CALL,
     )
     private var silence: MediaPlayer? = null
+    private var session: MediaSession? = null
     private val receivers = mutableListOf<BroadcastReceiver>()
     private var watched: Context? = null
 
     /**
-     * Android gives apps in the background no key events, only their effects. Volume keys show as a
-     * volume change, but with a dark screen Android only acts on them while media plays, so a silent
-     * track plays along. The power button only counts while the alarm screen holds the display on:
+     * Android gives apps in the background no key events. What it does hand on are the volume keys, to
+     * the media session that plays: see [volumeKeys]. Another app that plays may get them instead; then
+     * they show as a volume change, but with a dark screen Android only acts on them while media plays,
+     * so a silent track plays along. The power button only counts while the alarm screen holds the display on:
      * otherwise a timeout or another app waking the screen would look just like it.
      */
     private fun watchKeys(context: Context, tone: Int) {
         val audio = context.getSystemService(AudioManager::class.java)
         watched = context
+        session = runCatching { volumeKeys(context) }.getOrNull()
         val volumes = volumeStreams.associateWith(audio::getStreamVolume)
         listen(context, Intent.ACTION_SCREEN_OFF) {
             if (SystemClock.elapsedRealtime() < screenHeldUntil) muteRinging(context)
@@ -135,6 +143,23 @@ object Siren : Alarm {
         }.getOrNull()
     }
 
+    /**
+     * Gets the presses themselves, whatever the volume is. A volume that is at zero already does not
+     * change when it is turned down, so waiting for a change missed exactly that press.
+     */
+    private fun volumeKeys(context: Context) = MediaSession(context, "siren").apply {
+        // Without a callback Android drops the presses. The siren starts on any thread, hence the looper.
+        setCallback(object : MediaSession.Callback() {}, Handler(Looper.getMainLooper()))
+        setPlaybackToRemote(object : VolumeProvider(VOLUME_CONTROL_RELATIVE, 1, 0) {
+            override fun onAdjustVolume(direction: Int) {
+                // Letting go of the key is reported too, as 0.
+                if (direction != 0) muteRinging(context)
+            }
+        })
+        setPlaybackState(PlaybackState.Builder().setState(PlaybackState.STATE_PLAYING, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f).build())
+        isActive = true
+    }
+
     private fun listen(context: Context, action: String, onReceive: (Intent) -> Unit) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context, intent: Intent) = onReceive(intent)
@@ -146,6 +171,8 @@ object Siren : Alarm {
     private fun unwatchKeys() {
         receivers.forEach { watched?.unregisterReceiver(it) }
         receivers.clear()
+        session?.release()
+        session = null
         silence?.release()
         silence = null
     }

@@ -67,6 +67,7 @@
     <string name="reset_stats">Reset stats</string>
     <string name="response_channel">Response channel</string>
     <string name="rings_for_priority_5_also_in_do_not_di">Rings for priority 5, also in Do Not Disturb.</string>
+    <string name="app_label" translatable="false">Ntfyre</string>
     <string name="save">Save</string>
     <string name="sebastian_neubert">Sebastian Neubert</string>
     <string name="send_test_messages">Send test messages</string>
@@ -303,6 +304,9 @@
     <string name="reset_action">Reset</string>
     <string name="reset_text">History and response times start again. Alerts and topics stay.</string>
     <string name="reset_title">Reset stats?</string>
+    <string name="ringing_from">Siren: %1$s</string>
+    <string name="ringing_own">Siren: Ntfyre itself</string>
+    <string name="stop_siren">Stop siren</string>
     <string name="screen_about">About</string>
     <string name="screen_back_channel">Response channel</string>
     <string name="screen_general">General</string>
@@ -410,7 +414,7 @@
     <string name="setup_phone_title">This phone</string>
     <string name="setup_phone_intro">What Android has to allow so that an alert reaches you.</string>
     <string name="setup_notifications">Notifications</string>
-    <string name="setup_notifications_why">Without them no alert can show up or ring.</string>
+    <string name="setup_notifications_why">Without them no alert shows up. Only the siren still sounds, and you have to open the app to see why.</string>
     <string name="setup_battery">No battery optimisation</string>
     <string name="setup_allow">Allow</string>
     <string name="setup_allowed">Allowed</string>

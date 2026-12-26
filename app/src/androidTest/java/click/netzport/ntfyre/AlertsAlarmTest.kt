@@ -62,6 +62,16 @@ class AlertsAlarmTest : DeviceTest() {
         assertEquals(emptySet<String>(), Siren.ringing.value)
     }
 
+    @Test fun theAppsOwnAlertRingsWithTheToneOfTheAppUnlessItIsAboutOneTopic() {
+        val topic = topic().copy(tone = 3)
+        use(topic)
+
+        Alerts.raise(context, 5, "Not receiving alerts", "No connection")
+        Alerts.raise(context, 5, "No heartbeat", "No heartbeat", about = topic.id)
+
+        assertEquals(listOf(Alerts.CONNECTION to DEFAULT_TONE, Alerts.CONNECTION to 3), silent.started)
+    }
+
     // Reported as #117: the siren went on, and a mute that ended made it ring again.
     @Test fun aRemovedTopicFallsSilentAndStaysSo() {
         val key = receive(priority = 5)

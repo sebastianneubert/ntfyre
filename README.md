@@ -37,7 +37,7 @@ A topic you do not want for a while can be switched off in the list under "Setti
   A link shows where it really leads. The notification itself stays plain.
 - **Open and Closed.** Swipe between the two lists. When nothing is open you see "All quiet" and a pale line with the numbers.
 - **Statistics.** Activity by topic in the colors of the topics, per-topic bars split by priority, and how fast alerts are acknowledged and closed.
-- **Calm by default.** A tap on a ringing card stops the siren. The connection notification Android requires can be hidden under "General".
+- **Calm by default.** While the siren sounds, the app says on every page who it is and why, with a button to stop it; a tap on the ringing card does the same. Either volume key silences it for five minutes, also from outside the app. The connection notification Android requires can be hidden under "General".
 
 ## Install
 
