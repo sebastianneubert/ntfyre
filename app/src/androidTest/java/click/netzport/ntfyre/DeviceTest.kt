@@ -73,8 +73,8 @@ abstract class DeviceTest {
     protected fun posted(tag: String): StatusBarNotification? = notifications.activeNotifications.find { it.tag == tag && it.id == 1 }
 
     /** Android posts and removes notifications a moment after it was asked to. */
-    protected fun await(what: String, condition: () -> Boolean) {
-        val until = System.currentTimeMillis() + 5_000
+    protected fun await(what: String, millis: Long = 5_000, condition: () -> Boolean) {
+        val until = System.currentTimeMillis() + millis
         while (!condition() && System.currentTimeMillis() < until) Thread.sleep(50)
         assertTrue(what, condition())
     }

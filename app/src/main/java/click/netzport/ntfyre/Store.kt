@@ -94,6 +94,8 @@ data class Alert(
     val markdown: Boolean = false,
     /** The sender gave the alert a title; otherwise it is called after the topic. */
     val titled: Boolean = true,
+    /** The siren goes for it, or did when the app was stopped: nobody has silenced or handled it since it last rang. */
+    val rings: Boolean = false,
 ) {
     /** The topic whose icon, color and name this alert shows. */
     val look get() = about.ifEmpty { topicId }

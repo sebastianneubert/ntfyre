@@ -25,12 +25,13 @@ fun Alert.acknowledgedBy(by: String, at: Long, mine: Boolean) = copy(
     awaiting = mine,
     mine = mine,
     takenFrom = if (status == Status.WORKING && ackBy != by) ackBy else "",
+    rings = false,
 )
 
 /** Nobody is on it any more. [rang] is when this phone made that heard. */
 fun Alert.handedBack(by: String, at: Long, rang: Long, mine: Boolean = false) = copy(
     status = Status.OPEN, ackBy = "", ackAt = 0, takenFrom = "", releasedAt = at, releasedBy = by, rangAt = rang,
-    awaiting = mine,
+    awaiting = mine, rings = priority == 5,
 )
 
 /**
@@ -52,11 +53,15 @@ fun Alert.changedTo(status: Status, mutedUntil: Long, by: String, now: Long): Al
         // Done is final for the round: no message of this phone that comes back changes it any more. Muted forever is
         // not: the echo is still to come, and would be taken for a new ack that ends the mute if nothing waited for it.
         awaiting = awaiting && status != Status.DONE,
+        rings = false,
     )
 }
 
 /** A mute has run out. */
-fun Alert.woken(now: Long) = copy(status = Status.OPEN, mutedUntil = 0, rangAt = now)
+fun Alert.woken(now: Long) = copy(status = Status.OPEN, mutedUntil = 0, rangAt = now, rings = priority == 5)
+
+/** What the siren went for when the app was stopped, by a restart of the phone or an update, and still has to go for. */
+fun State.interrupted(): List<Alert> = active().alerts.filter { it.rings && it.status == Status.OPEN }
 
 /** A mute that ended longer ago than this is not news: the alert opens again, but nothing rings. */
 const val LATE_WAKE_MILLIS = 5 * 60_000L
@@ -75,7 +80,7 @@ fun State.waking(now: Long, lateAfter: Long = Long.MAX_VALUE): List<Waking> =
         .map {
             val late = now - it.mutedUntil > lateAfter
             // What did not ring has not rung: the flood rules count only real sounds.
-            Waking(if (late) it.woken(now).copy(rangAt = it.rangAt) else it.woken(now), late)
+            Waking(if (late) it.woken(now).copy(rangAt = it.rangAt, rings = false) else it.woken(now), late)
         }
 
 /**
@@ -135,15 +140,20 @@ fun State.active(): State {
 
 /**
  * Switches a topic off or on again, at [now] in milliseconds. What was sent while it was off is
- * not fetched. Alerts are kept, and mutes that ran out meanwhile end without a sound.
+ * not fetched. Alerts are kept, and mutes that ran out meanwhile end without a sound. A siren that
+ * went when it was switched off is over.
  */
 fun State.switched(id: String, on: Boolean, now: Long): State {
     val old = topics.find { it.id == id }?.takeIf { it.enabled != on } ?: return this
     val next = if (on) old.copy(enabled = true, since = now / 1000, seen = emptyMap(), lastBeat = 0, prevBeat = 0, beats = 0, firstBeat = 0) else old.copy(enabled = false)
     return copy(
         topics = topics.map { if (it.id == id) next else it },
-        alerts = if (!on) alerts else alerts.map {
-            if (it.topicId == id && it.status == Status.MUTED && it.mutedUntil <= now) it.woken(now) else it
+        alerts = alerts.map {
+            when {
+                it.topicId != id -> it
+                on && it.status == Status.MUTED && it.mutedUntil <= now -> it.woken(now).copy(rings = false)
+                else -> it.copy(rings = false)
+            }
         },
     )
 }
@@ -312,6 +322,7 @@ fun State.received(topicId: String, message: Message, now: Long): Received {
         uncounted = !reopened && old?.uncounted == true,
         markdown = message.markdown,
         titled = message.title.isNotEmpty(),
+        rings = status == Status.OPEN && message.priority == 5,
     )
     val next = copy(
         alerts = others + alert,
@@ -463,8 +474,8 @@ fun outageAlert(
     if (old == null || old.status == Status.DONE) Alert(
         key = Alerts.CONNECTION, topicId = OWN_TOPIC, title = title, message = message,
         priority = priority, time = now, count = 1, status = Status.OPEN, mutedUntil = 0, lastId = "",
-        rangAt = now, openedAt = now, about = about,
-    ) else old.copy(title = title, priority = priority, message = message, time = now, rangAt = now, about = about)
+        rangAt = now, openedAt = now, about = about, rings = priority == 5,
+    ) else old.copy(title = title, priority = priority, message = message, time = now, rangAt = now, about = about, rings = priority == 5)
 
 /**
  * A sign of life: tagged "heartbeat" and of the lowest priority. It raises no alert and counts

@@ -224,7 +224,7 @@ private fun AlertCard(alert: Alert, topic: Topic?, onCollapse: (() -> Unit)? = n
             )
             .then(if (ring > 0f) Modifier.border(3.dp, Color.White.copy(alpha = ring), shape) else Modifier)
             // While the siren rings for this alert, a tap on the card stops it, without muting the alert.
-            .clickable { if (ringing) Alarm.current.stop(alert.key) else if (onCollapse != null) onCollapse() else expanded = !expanded }
+            .clickable { if (ringing) Alerts.silence(context, alert.key) else if (onCollapse != null) onCollapse() else expanded = !expanded }
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

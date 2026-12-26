@@ -88,6 +88,41 @@ class AlertsAlarmTest : DeviceTest() {
         assertEquals(emptyList<Pair<String, Int>>(), silent.started)
     }
 
+    /** What is left of the alarm after the process has ended: nothing. */
+    private fun restart() {
+        silent.ringing.value = emptySet()
+        silent.started.clear()
+    }
+
+    @Test fun anAlertThatRangRingsOnAfterARestart() {
+        val key = receive(priority = 5)
+        restart()
+
+        Alerts.ringOn(context)
+
+        assertEquals(listOf(key to 3), silent.started)
+    }
+
+    @Test fun whatRingsAlreadyIsNotStartedAgain() {
+        val key = receive(priority = 5)
+
+        Alerts.ringOn(context)
+
+        assertEquals(listOf(key to 3), silent.started)
+    }
+
+    @Test fun aSilencedAlertStaysOpenAndQuietAfterARestart() {
+        val key = receive(priority = 5)
+        Alerts.silence(context, key)
+        assertEquals(emptySet<String>(), silent.ringing.value)
+        assertEquals(Status.OPEN, alert().status)
+        restart()
+
+        Alerts.ringOn(context)
+
+        assertEquals(emptyList<Pair<String, Int>>(), silent.started)
+    }
+
     @Test fun aMutedAlertRingsAgainWhenTheTimeIsUp() {
         val key = receive(priority = 5)
         Alerts.mute(context, key, now + 5 * minute)

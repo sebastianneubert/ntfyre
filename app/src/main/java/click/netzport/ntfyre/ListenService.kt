@@ -131,7 +131,31 @@ class ListenService : Service() {
         follow()
         Watch.schedule(this)
         Watch.evaluate(this)
+        if (intent?.getBooleanExtra(RESTARTED, false) == true && Store.state.value.interrupted().isNotEmpty()) {
+            stayAwake()
+            scope.launch { ringOn() }
+        }
         return START_STICKY
+    }
+
+    /**
+     * After a restart, the siren goes on for what it went for before. Somebody may have taken or closed
+     * that meanwhile, so what waited on the server comes first; a server that cannot be reached
+     * does not hold it up for long.
+     */
+    private suspend fun ringOn() {
+        val until = SystemClock.elapsedRealtime() + RECONNECT_GRACE_MILLIS
+        while (!heardAll(Store.state.value) && SystemClock.elapsedRealtime() < until) delay(250)
+        delay(CATCH_UP_MILLIS)
+        Alerts.ringOn(this)
+    }
+
+    /** Whether the streams that can tell about the interrupted alerts are open. The app's own alert is about all of them. */
+    private fun heardAll(state: State): Boolean {
+        val about = state.interrupted().map { it.topicId }.toSet()
+        return state.active().topics.filter { it.id in about || OWN_TOPIC in about }.all {
+            it.id in connected.value && (it.ackTopic.isEmpty() || it.id in backConnected.value)
+        }
     }
 
     private fun drop(job: String) {
@@ -285,6 +309,9 @@ class ListenService : Service() {
         /** How many pauses make one while the server is out of reach: about five minutes at the longest. */
         private const val AWAY_PAUSES = 5
         private const val BACKLOG_MILLIS = 2_000L
+        /** Longer than [BACKLOG_MILLIS], after which the app closes its own alert; with [RECONNECT_GRACE_MILLIS] shorter than [AWAKE_MILLIS]. */
+        private const val CATCH_UP_MILLIS = 3_000L
+        private const val RESTARTED = "restarted"
         /** A little more than the timeout for connecting; shorter than [AWAKE_MILLIS]. */
         private const val RECONNECT_GRACE_MILLIS = 20_000L
         private val reconnecting = java.util.concurrent.ConcurrentHashMap<Pair<String, Boolean>, Long>()
@@ -310,9 +337,10 @@ class ListenService : Service() {
         /** Topic id -> HTTP status of the last refused connection. */
         val errors = MutableStateFlow(emptyMap<String, Int>())
 
-        fun sync(context: Context) {
+        /** [restarted]: the phone or the app has just started anew, which ended the siren. */
+        fun sync(context: Context, restarted: Boolean = false) {
             Store.load(context)
-            val intent = Intent(context, ListenService::class.java)
+            val intent = Intent(context, ListenService::class.java).putExtra(RESTARTED, restarted)
             if (Store.state.value.active().topics.isEmpty()) {
                 context.stopService(intent)
                 Watch.stop(context)
