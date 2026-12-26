@@ -10,8 +10,8 @@ class WifiNameTest {
     private var now = 1_800_000_000_000L
     private val minute = 60_000L
 
-    private fun name(vararg networks: Long, fresh: Boolean = false) =
-        cache.get(networks.toSet(), now, fresh) { reads++; answer }
+    private fun name(vararg networks: Long, fresh: Boolean = false, locationOn: Boolean = true) =
+        cache.get(networks.toSet(), now, fresh, locationOn) { reads++; answer }
 
     @Test fun theNameIsReadOnceForAConnectionHoweverOftenItIsAskedFor() {
         repeat(1000) { assertEquals("home", name(1)); now += 30_000 }
@@ -53,6 +53,36 @@ class WifiNameTest {
         now += 10_000
         name(2)
         assertEquals(before + 1, reads)
+    }
+
+    @Test fun whenLocationComesBackTheNameIsReadAtOnce() {
+        answer = null
+        name(1, locationOn = false)
+        now += 60 * minute
+        name(1, locationOn = false)
+        now += 1_000
+        answer = "home"
+        assertEquals(null, name(1, locationOn = false))
+        assertEquals("home", name(1, locationOn = true))
+    }
+
+    @Test fun ifItIsNotThereYetThenItIsTriedAgainSoon() {
+        answer = null
+        name(1, locationOn = false)
+        now += 60 * minute
+        name(1, locationOn = true)
+        answer = "home"
+        now += 10_000
+        assertEquals("home", name(1, locationOn = true))
+    }
+
+    @Test fun aKnownNameOutlastsLocationBeingSwitchedOff() {
+        name(1)
+        answer = null
+        now += 60 * minute
+        assertEquals("home", name(1, locationOn = false))
+        assertEquals("home", name(1, locationOn = true))
+        assertEquals(1, reads)
     }
 
     @Test fun theButtonForTheCurrentNetworkReadsAnew() {

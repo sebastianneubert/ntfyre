@@ -55,6 +55,9 @@ class ListenService : Service() {
         }
     }
 
+    /** Stops listening for the location switch of the device. */
+    private var forgetLocation = {}
+
     private var wakeLock: PowerManager.WakeLock? = null
 
     /**
@@ -96,6 +99,9 @@ class ListenService : Service() {
         History.add(this, "service started")
         since = Clock.now()
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(networks, Handler(mainLooper))
+        forgetLocation = Wifi.watchLocation(this) {
+            if (Store.state.value.homeWifi.isNotEmpty()) Watch.evaluate(this)
+        }
         scope.launch {
             Watch.health.map { it.level }.distinctUntilChanged().drop(1).collect { foreground() }
         }
@@ -295,6 +301,7 @@ class ListenService : Service() {
         reconnecting.clear()
         wakeLock?.takeIf { it.isHeld }?.release()
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networks)
+        forgetLocation()
         scope.cancel()
         val open = connections.all()
         // Closing a connection may touch the network, which the main thread must not do.

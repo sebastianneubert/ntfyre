@@ -12,6 +12,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -25,9 +26,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -245,19 +248,48 @@ fun HomeWifiSetting(server: String) {
     val context = LocalContext.current
     val state by Store.state.collectAsStateWithLifecycle()
     val home = state.homeWifi[server]
-    // Permissions are granted elsewhere; bumping this reads them again.
-    var asked by remember { mutableIntStateOf(0) }
+    // Permissions and location are changed elsewhere; bumping this looks at them again.
+    var looked by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) { looked++; onPauseOrDispose {} }
+    DisposableEffect(Unit) {
+        val forget = Wifi.watchLocation(context) { looked++ }
+        onDispose { forget() }
+    }
+    val access = remember(looked) { Wifi.access(context) }
+    // Asked for the permission: from then on it is said what is missing.
+    var asked by rememberSaveable(server) { mutableStateOf(false) }
+    // Switched on while the name could not be read: it is filled in as soon as it can.
+    var filling by rememberSaveable(server) { mutableStateOf(false) }
     fun save(name: String?) {
         Store.update(context) { it.copy(homeWifi = if (name == null) it.homeWifi - server else it.homeWifi + (server to name)) }
         Watch.evaluate(context)
     }
+    fun takeCurrent() {
+        val name = Wifi.name(context, fresh = true)
+        filling = name == null
+        save(name.orEmpty())
+    }
+    LaunchedEffect(looked, filling) {
+        if (!filling || !access.precise || !access.locationOn) return@LaunchedEffect
+        // The name comes a moment after location is switched on.
+        repeat(5) {
+            val name = Wifi.name(context, fresh = true)
+            if (name != null) {
+                filling = false
+                if (Store.state.value.homeWifi[server]?.isBlank() == true) save(name)
+                return@LaunchedEffect
+            }
+            delay(1_000)
+        }
+    }
     val background = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        asked++
+        looked++
         Watch.evaluate(context)
     }
     val location = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        asked++
-        if (it[Manifest.permission.ACCESS_FINE_LOCATION] == true) save(Wifi.name(context, fresh = true).orEmpty())
+        looked++
+        asked = true
+        if (it[Manifest.permission.ACCESS_FINE_LOCATION] == true) takeCurrent()
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -265,8 +297,11 @@ fun HomeWifiSetting(server: String) {
             Text(stringResource(R.string.only_reachable_at_home), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
             Switch(checked = home != null, onCheckedChange = { on ->
                 when {
-                    !on -> save(null)
-                    Wifi.granted(context, Manifest.permission.ACCESS_FINE_LOCATION) -> save(Wifi.name(context, fresh = true).orEmpty())
+                    !on -> {
+                        filling = false
+                        save(null)
+                    }
+                    Wifi.granted(context, Manifest.permission.ACCESS_FINE_LOCATION) -> takeCurrent()
                     else -> location.launch(
                         arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
                     )
@@ -278,19 +313,29 @@ fun HomeWifiSetting(server: String) {
             style = MaterialTheme.typography.bodySmall,
             color = Muted,
         )
-        if (home == null || !Wifi.allowedAlways(context)) Text(
+        if (home == null || !access.precise || !access.always) Text(
             stringResource(R.string.wifi_permission_help),
             style = MaterialTheme.typography.bodySmall,
             color = Muted,
         )
-        if (home != null) {
-            OutlinedTextField(
-                home, { save(it) }, singleLine = true, label = { Text(stringResource(R.string.name_of_the_home_wi_fi)) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (asked >= 0 && !Wifi.allowedAlways(context)) Button(onClick = {
+        if (home != null) OutlinedTextField(
+            home, { filling = false; save(it) }, singleLine = true, label = { Text(stringResource(R.string.name_of_the_home_wi_fi)) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        val problem = remember(looked, home, asked) {
+            if (home == null) access.problem().takeIf { asked }
+            else wifiProblem(listOf(home), access, Wifi.connected(context), Wifi.name(context))
+        }
+        if (problem != null) {
+            Text(Watch.text(context, Reason(problem)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+            val fix = Watch.fix(context, problem)
+            // The one permission that is still to be asked for; everything else is changed in the settings.
+            if (problem == Cause.WIFI_NAME && access.precise) Button(onClick = {
                 background.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
             }) { Text(stringResource(R.string.allow_location_all_the_time)) }
+            else if (fix != null) Button(onClick = { quietly { context.startActivity(fix) } }) {
+                Text(stringResource(if (problem == Cause.LOCATION_OFF) R.string.open_location_settings else R.string.open_app_settings))
+            }
         }
     }
 }

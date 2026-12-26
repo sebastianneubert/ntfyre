@@ -3,6 +3,7 @@ package click.netzport.ntfyre
 import android.app.NotificationManager
 import android.content.Context
 import android.os.ParcelFileDescriptor
+import android.provider.Settings
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -27,10 +28,10 @@ class WatchTest : DeviceTest() {
     private fun outage() = Store.state.value.alerts.find { it.key == Alerts.CONNECTION }
 
     /** A phone that is on the Wi-Fi [on], or on none. */
-    private class Phone(var on: String?, var mayRead: Boolean = true) : HomeNetwork {
+    private class Phone(var on: String?, var mayRead: Boolean = true, var locationOn: Boolean = true) : HomeNetwork {
         override fun connected(context: Context) = on != null
         override fun name(context: Context, fresh: Boolean) = on.takeIf { mayRead }
-        override fun allowedAlways(context: Context) = mayRead
+        override fun access(context: Context) = WifiAccess(precise = mayRead, approximate = mayRead, always = mayRead, locationOn = locationOn)
     }
 
     @After fun realNetwork() {
@@ -74,6 +75,32 @@ class WatchTest : DeviceTest() {
 
         assertTrue(health.away.isEmpty())
         assertTrue(health.reasons.any { it.cause == Cause.WIFI_NAME })
+    }
+
+    @Test fun locationSwitchedOffIsReportedOnlyWhileAServerIsAtHome() {
+        val phone = Phone(on = "home", locationOn = false)
+        homeOnly(phone)
+        fun causes() = Watch.evaluate(context, listeningSince = now).reasons.map { it.cause }
+
+        assertTrue(Cause.LOCATION_OFF in causes())
+        assertEquals(Settings.ACTION_LOCATION_SOURCE_SETTINGS, Watch.fix(context, Cause.LOCATION_OFF)!!.action)
+
+        phone.locationOn = true
+        assertTrue(Cause.LOCATION_OFF !in causes())
+
+        phone.locationOn = false
+        // The server is remembered, but no topic is on it any more.
+        Store.state.value = Store.state.value.copy(topics = listOf(Topic("https://other.invalid", "t", 0, 0, since = 0)))
+        assertTrue(Cause.LOCATION_OFF !in causes())
+    }
+
+    @Test fun aHomeWithoutANameIsReportedWithItsTopic() {
+        homeOnly(Phone(on = "cafe"))
+        Store.state.value = Store.state.value.let { it.copy(homeWifi = it.homeWifi.mapValues { "" }) }
+
+        val health = Watch.evaluate(context, listeningSince = now)
+
+        assertTrue(Reason(Cause.WIFI_UNSET, listOf(topic().id)) in health.reasons)
     }
 
     @Test fun theAlertAboutReceivingNothingComesAfterTheGraceTimeAndNotBefore() {

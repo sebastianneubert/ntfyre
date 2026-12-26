@@ -94,10 +94,14 @@ object Watch {
         val streams = topics.flatMap { topic ->
             listOfNotNull(read(topic, false), if (topic.ackTopic.isEmpty()) null else read(topic, true))
         }
-        val wifiName = home.isEmpty() || (network.allowedAlways(context) && (!onWifi || ssid != null))
+        // A server without a topic in use needs no home.
+        val homes = topics.flatMap { topic -> listOf(topic.server, topic.ackHost).mapNotNull(home::get).map { topic.id to it } }
+        val wifi = if (homes.isEmpty()) null else wifiProblem(homes.map { it.second }, network.access(context), onWifi, ssid)?.let { cause ->
+            Reason(cause, if (cause == Cause.WIFI_UNSET) homes.filter { it.second.isBlank() }.map { it.first }.distinct() else emptyList())
+        }
         forget(context, streams.map { stream(it.topic, it.back) }.toSet(), topics.map { it.id }.toSet())
         // Without topics there is nothing that could get lost.
-        val result = if (topics.isEmpty()) Health() else Health.assess(streams, device(context).copy(wifiName = wifiName), now, listeningSince)
+        val result = if (topics.isEmpty()) Health() else Health.assess(streams, device(context).copy(wifi = wifi), now, listeningSince)
         health.value = result
         note(context, result)
         notify(context, result)
@@ -178,6 +182,10 @@ object Watch {
             Cause.FULL_SCREEN -> context.getString(R.string.why_full_screen)
             Cause.PING -> context.getString(R.string.why_ping, names)
             Cause.WIFI_NAME -> context.getString(R.string.why_wifi_name)
+            Cause.WIFI_APPROXIMATE -> context.getString(R.string.why_wifi_approximate)
+            Cause.LOCATION_OFF -> context.getString(R.string.why_location_off)
+            Cause.WIFI_UNREADABLE -> context.getString(R.string.why_wifi_unreadable)
+            Cause.WIFI_UNSET -> context.getString(R.string.why_wifi_unset)
             Cause.BATTERY -> context.getString(R.string.why_battery)
             Cause.BACKGROUND -> context.getString(R.string.why_background)
         }
@@ -197,8 +205,9 @@ object Watch {
             Cause.FULL_SCREEN ->
                 if (Build.VERSION.SDK_INT >= 34) Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, own) else null
             Cause.BATTERY -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, own)
-            Cause.BACKGROUND, Cause.WIFI_NAME -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, own)
-            Cause.REFUSED, Cause.BACK_CHANNEL, Cause.PING, Cause.SENDER_QUIET -> null
+            Cause.BACKGROUND, Cause.WIFI_NAME, Cause.WIFI_APPROXIMATE -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, own)
+            Cause.LOCATION_OFF -> Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+            Cause.REFUSED, Cause.BACK_CHANNEL, Cause.PING, Cause.SENDER_QUIET, Cause.WIFI_UNREADABLE, Cause.WIFI_UNSET -> null
         }
     }
 

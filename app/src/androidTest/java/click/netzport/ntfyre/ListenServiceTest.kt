@@ -2,6 +2,7 @@ package click.netzport.ntfyre
 
 import android.content.Context
 import android.content.Intent
+import android.location.LocationManager
 import android.os.ParcelFileDescriptor
 import org.json.JSONObject
 import org.junit.After
@@ -25,10 +26,18 @@ class ListenServiceTest : DeviceTest() {
         ntfy.close()
     }
 
+    private fun shell(command: String) =
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { String(it.readBytes()) }
+
+    /** The switch for the whole device. */
+    private fun switchLocation(on: Boolean) {
+        val said = shell("cmd location set-location-enabled $on")
+        await("location switched to $on: $said") { context.getSystemService(LocationManager::class.java).isLocationEnabled == on }
+    }
+
     private fun listen(start: () -> Unit = { ListenService.sync(context) }, change: (State) -> State = { it }) {
         // Exempt from battery saving, an app may start its service from the background, as on a set up phone.
-        val command = instrumentation.uiAutomation.executeShellCommand("dumpsys deviceidle whitelist +${context.packageName}")
-        ParcelFileDescriptor.AutoCloseInputStream(command).use { it.readBytes() }
+        shell("dumpsys deviceidle whitelist +${context.packageName}")
         use(topic)
         Store.state.value = change(Store.state.value)
         started = true
@@ -76,7 +85,7 @@ class ListenServiceTest : DeviceTest() {
         Watch.network = object : HomeNetwork {
             override fun connected(context: Context) = wifi != null
             override fun name(context: Context, fresh: Boolean) = wifi
-            override fun allowedAlways(context: Context) = true
+            override fun access(context: Context) = WifiAccess()
         }
         ntfy.answer = { LocalServer.Answer(500) }
         listen { it.copy(homeWifi = mapOf(topic.server to "home")) }
@@ -88,6 +97,34 @@ class ListenServiceTest : DeviceTest() {
 
         wifi = "home"
         await("tried again at home") { ntfy.requests.size >= 2 }
+    }
+
+    @Test fun switchingLocationOffAndOnIsNoticedAtOnce() {
+        val before = context.getSystemService(LocationManager::class.java).isLocationEnabled
+        try {
+            switchLocation(true)
+            Watch.network = object : HomeNetwork {
+                override fun connected(context: Context) = true
+                override fun name(context: Context, fresh: Boolean) = "home"
+                // Only the switch is the real one.
+                override fun access(context: Context) = WifiAccess(locationOn = Wifi.access(context).locationOn)
+            }
+            ntfy.answer = { LocalServer.Answer(keepOpen = true) }
+            listen { it.copy(homeWifi = mapOf(topic.server to "home")) }
+            await("connected") { connected() }
+            // The looks that follow a new connection are over; the next one by itself comes after half a minute.
+            Thread.sleep(3_000)
+            fun reported() = Watch.health.value.reasons.any { it.cause == Cause.LOCATION_OFF }
+            assertTrue(!reported())
+
+            switchLocation(false)
+            await("reported") { reported() }
+
+            switchLocation(true)
+            await("solved") { !reported() }
+        } finally {
+            switchLocation(before)
+        }
     }
 
     /** The app starts after an update, with an alert that rang before it. */

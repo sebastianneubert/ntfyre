@@ -13,7 +13,16 @@ enum class Cause(val level: Level) {
     BATTERY(Level.DEGRADED),
     BACKGROUND(Level.DEGRADED),
     BACK_CHANNEL(Level.DEGRADED),
+    /** The app may not read the name of the Wi-Fi, or not in the background. */
     WIFI_NAME(Level.DEGRADED),
+    /** It may only know roughly where the phone is, which is not enough for the name. */
+    WIFI_APPROXIMATE(Level.DEGRADED),
+    /** Location is off for the whole device, so that nobody gets the name. */
+    LOCATION_OFF(Level.DEGRADED),
+    /** Nothing is in the way, and there is still no name. */
+    WIFI_UNREADABLE(Level.DEGRADED),
+    /** "Only reachable at home" is on, but not where that is. */
+    WIFI_UNSET(Level.DEGRADED),
     PING(Level.DEGRADED),
     NOTIFICATIONS_OFF(Level.SILENT),
     CHANNEL_BLOCKED(Level.SILENT),
@@ -80,6 +89,35 @@ data class Stream(
 /** [ssid] is null if the name of the current Wi-Fi cannot be read; then assume the worst: at home. */
 fun isAway(home: String, onWifi: Boolean, ssid: String?) = home.isNotBlank() && (!onWifi || (ssid != null && ssid != home))
 
+/** What Android wants before it tells the name of the Wi-Fi. */
+data class WifiAccess(
+    val precise: Boolean = true,
+    val approximate: Boolean = true,
+    /** Also in the background, which is when it matters. */
+    val always: Boolean = true,
+    /** The switch for the whole device. */
+    val locationOn: Boolean = true,
+) {
+    fun problem(): Cause? = when {
+        !precise && approximate -> Cause.WIFI_APPROXIMATE
+        !precise || !always -> Cause.WIFI_NAME
+        !locationOn -> Cause.LOCATION_OFF
+        else -> null
+    }
+}
+
+/**
+ * What keeps "only reachable at home" from working, given the names of the home Wi-Fis in use. Without
+ * a name [isAway] assumes that the phone is at home, so nothing else would tell.
+ */
+fun wifiProblem(homes: Collection<String>, access: WifiAccess, onWifi: Boolean, ssid: String?): Cause? = when {
+    homes.isEmpty() -> null
+    access.problem() != null -> access.problem()
+    homes.any { it.isBlank() } -> Cause.WIFI_UNSET
+    onWifi && ssid == null -> Cause.WIFI_UNREADABLE
+    else -> null
+}
+
 /**
  * The connections of [jobs] that have been silent for longer than a living one ever is. A job is
  * named by its topic, followed by "alerts" or "ack:" for the back channel.
@@ -96,8 +134,8 @@ data class Device(
     val fullScreen: Boolean = true,
     val batteryExempt: Boolean = true,
     val backgroundFree: Boolean = true,
-    /** False if a home Wi-Fi is set but its name cannot be read. */
-    val wifiName: Boolean = true,
+    /** What keeps the app from telling whether it is at home, see [wifiProblem]. */
+    val wifi: Reason? = null,
 )
 
 data class Reason(val cause: Cause, val topics: List<String> = emptyList())
@@ -137,7 +175,7 @@ data class Health(
                     reason(Cause.TOTAL_SILENCE, device.totalSilence),
                     reason(Cause.BACK_CHANNEL, judged.filter { it.back }),
                     reason(Cause.PING, here.filter { it.back && it.echoLost && it !in judged }),
-                    reason(Cause.WIFI_NAME, !device.wifiName),
+                    device.wifi,
                     reason(Cause.FULL_SCREEN, !device.fullScreen),
                     reason(Cause.BATTERY, !device.batteryExempt),
                     reason(Cause.BACKGROUND, !device.backgroundFree),
