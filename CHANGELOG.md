@@ -6,12 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-26
+
 ### Fixed
 
 - A priority 5 alert that was ringing rings again after the phone restarts or the app is updated. Before, it stayed open without a sound. What was silenced, muted, acknowledged or closed stays quiet; the app first asks the servers, for up to 25 seconds, whether somebody has dealt with it meanwhile.
 - "Only reachable at home" no longer fails without a word. The app says what is missing: location is switched off on the device, only the approximate location is allowed, or the Wi-Fi has no name yet. A button leads to the right setting, and the name is filled in once it can be read.
 - Location that is switched on again is noticed at once. Before, the app could take up to ten minutes to read the name of the Wi-Fi.
 - Before the app says for the first time that it receives nothing, it tries once more to connect, for half a minute and without a word. A connection that is just coming back no longer raises an alert.
+- Turning the volume down silences the siren for five minutes also when the volume is at zero already. Before, only turning it up did.
+- While the siren sounds, the app shows on every page which alert it is, where it comes from and why, with a button to stop it. Before, nothing said so if notifications were not allowed.
+- The app's own alert rings with the tone "Ntfyre", like a new topic, and no longer with "Siren". If it is about the missing heartbeat of a single topic, it keeps the tone of that topic.
+- The setup assistant no longer claims that nothing rings without notifications: the siren does, but nothing shows why.
 
 ### Changed
 
@@ -32,10 +38,6 @@ All notable changes to this project are documented here. The format follows
 
 - A notice on the home screen when a newer release exists. Off until you switch on "Tell me about new versions" in the settings; it then asks github.com once a day for the latest release and sends nothing else. Close the notice or swipe it away to hide that version.
 - "Check for new versions" under "About Ntfyre" asks once, whether the daily check is on or not.
-- Turning the volume down silences the siren for five minutes also when the volume is at zero already. Before, only turning it up did.
-- While the siren sounds, the app shows on every page which alert it is, where it comes from and why, with a button to stop it. Before, nothing said so if notifications were not allowed.
-- The app's own alert rings with the tone "Ntfyre", like a new topic, and no longer with "Siren". If it is about the missing heartbeat of a single topic, it keeps the tone of that topic.
-- The setup assistant no longer claims that nothing rings without notifications: the siren does, but nothing shows why.
 
 ### Changed
 
