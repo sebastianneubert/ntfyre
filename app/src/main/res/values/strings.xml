@@ -414,7 +414,7 @@
     <string name="setup_phone_title">This phone</string>
     <string name="setup_phone_intro">What Android has to allow so that an alert reaches you.</string>
     <string name="setup_notifications">Notifications</string>
-    <string name="setup_notifications_why">Without them no alert shows up. Only the siren still sounds, and nothing on the screen says why.</string>
+    <string name="setup_notifications_why">Without them no alert shows up. Only the siren still sounds, and you have to open the app to see why.</string>
     <string name="setup_battery">No battery optimisation</string>
     <string name="setup_allow">Allow</string>
     <string name="setup_allowed">Allowed</string>

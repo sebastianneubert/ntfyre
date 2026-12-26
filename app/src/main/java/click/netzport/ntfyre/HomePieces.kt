@@ -153,7 +153,8 @@ internal fun RingingBanner(state: State) {
         CompositionLocalProvider(LocalContentColor provides Color.White) {
             Column(Modifier.weight(1f)) {
                 Text(from, style = MaterialTheme.typography.labelMedium)
-                Text(alert.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                // Cut short: the sender decides how long it is, and the button has to stay in view.
+                Text(alert.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 val message = Notifier.notificationText(alert)
                 if (message.isNotEmpty()) Text(message, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
                 if (alerts.size > 1) Text(stringResource(R.string.alarm_more_ringing, alerts.size - 1), style = MaterialTheme.typography.bodyMedium)
