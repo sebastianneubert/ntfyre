@@ -17,6 +17,12 @@ class FailureKindTest {
         assertNotEquals(failureKind(timeout(38132)), failureKind(timeout(38132, serverPort = 8443)))
     }
 
+    @Test fun anotherCauseIsAnotherFailure() {
+        val error = "java.net.ConnectException: Failed to connect to ntfy.example/192.168.1.2:443"
+        assertNotEquals(failureKind("$error (ECONNREFUSED)"), failureKind("$error (ENETUNREACH)"))
+        assertEquals(failureKind("$error (ECONNREFUSED)"), failureKind("$error (ECONNREFUSED)"))
+    }
+
     @Test fun anotherErrorStaysOne() {
         assertNotEquals(failureKind(timeout(38132)), failureKind("java.net.UnknownHostException: ntfy.example"))
     }

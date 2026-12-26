@@ -11,6 +11,11 @@ All notable changes to this project are documented here. The format follows
 - A priority 5 alert that was ringing rings again after the phone restarts or the app is updated. Before, it stayed open without a sound. What was silenced, muted, acknowledged or closed stays quiet; the app first asks the servers, for up to 25 seconds, whether somebody has dealt with it meanwhile.
 - "Only reachable at home" no longer fails without a word. The app says what is missing: location is switched off on the device, only the approximate location is allowed, or the Wi-Fi has no name yet. A button leads to the right setting, and the name is filled in once it can be read.
 - Location that is switched on again is noticed at once. Before, the app could take up to ten minutes to read the name of the Wi-Fi.
+- Before the app says for the first time that it receives nothing, it tries once more to connect, for half a minute and without a word. A connection that is just coming back no longer raises an alert.
+
+### Changed
+
+- The logs say why a server could not be connected to, for example ECONNREFUSED (nothing listens there) or ENETUNREACH (no way to it).
 
 ## [0.11.0] - 2026-12-25
 
