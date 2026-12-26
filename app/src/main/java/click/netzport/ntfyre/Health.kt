@@ -43,6 +43,8 @@ data class Timing(
     val grace: Long = 60_000,
     /** From one step of the escalation to the next. */
     val step: Long = 10 * 60_000,
+    /** What a last, silent attempt to connect gets before the first alert of an outage. */
+    val lastTry: Long = 30_000,
     /** How often a test message goes over a back channel; ntfy.sh allows 250 messages a day. */
     val pingEvery: Long = 60 * 60_000,
     /** How long it may take to come back. */
@@ -60,7 +62,7 @@ data class Timing(
          * server, or every healthy stream would count as lost.
          */
         val FAST = Timing(
-            stale = 50_000, gone = 60_000, grace = 10_000, step = 20_000, pingEvery = 120_000,
+            stale = 50_000, gone = 60_000, grace = 10_000, step = 20_000, lastTry = 10_000, pingEvery = 120_000,
             pingTimeout = 10_000, minute = 3_000, check = 5_000, watchdog = 60_000,
         )
 
@@ -221,12 +223,31 @@ data class Outage(
     val escalation: Escalation,
     /** Every failure seen during this outage, as "cause:topic". */
     val covers: Set<String> = emptySet(),
+    /** Since when the last attempt before the first alert is under way; 0 if there is none. */
+    val trying: Long = 0,
 ) {
-    /** What to do after looking again: keep [outage], announce [raise], [settle] the alert, look again at [wakeAt]. */
-    data class Next(val outage: Outage?, val raise: Int? = null, val settle: Boolean = false, val wakeAt: Long? = null)
+    /**
+     * What to do after looking again: keep [outage], announce [raise], [settle] the alert, look again at
+     * [wakeAt], open the connections of the topics in [retry] anew.
+     */
+    data class Next(
+        val outage: Outage?, val raise: Int? = null, val settle: Boolean = false, val wakeAt: Long? = null,
+        val retry: Set<String> = emptySet(),
+    )
 
     companion object {
-        fun next(current: Outage?, health: Health, streams: List<Stream>, alert: Alert?, now: Long, timing: Timing = Timing.current): Next {
+        /** The end of the last attempt is noticed by the running service; the alarm is only there in case that is gone. */
+        private const val LATE_LOOK_MILLIS = 15_000L
+
+        /**
+         * With [canRetry], an outage that is about to be announced for the first time gets one more
+         * attempt to connect, as the connection may just be coming back. Only a missing connection does:
+         * a refused login or a quiet sender does not change by trying again.
+         */
+        fun next(
+            current: Outage?, health: Health, streams: List<Stream>, alert: Alert?, now: Long, timing: Timing = Timing.current,
+            canRetry: Boolean = false,
+        ): Next {
             val failures = health.reasons.filter { it.cause.level == Level.BLIND }
             val blind = failures.flatMap { it.topics }.toSet()
             val covers = failures.flatMap { reason -> reason.topics.map { "${reason.cause}:$it" } }.toSet()
@@ -243,6 +264,18 @@ data class Outage(
             val start = current?.start ?: streams.filter { !it.back && it.topic in blind }.minOf { it.lastSeen }
             val before = current?.escalation ?: Escalation(0, start)
             val after = before.next(alert?.status, alert?.closedAt ?: 0, alert?.rangAt ?: 0, now, timing.step)
+            if (canRetry && before.stage == 0 && after.stage > 0 && failures.all { it.cause == Cause.OFFLINE }) {
+                val trying = current?.trying ?: 0
+                val begins = trying == 0L
+                // A clock that was set back must not hold up the alert.
+                if (begins || now - trying in 0 until timing.lastTry) {
+                    val since = if (begins) now else trying
+                    return Next(
+                        Outage(start, before, current?.covers.orEmpty() + covers, since),
+                        wakeAt = since + timing.lastTry + LATE_LOOK_MILLIS, retry = if (begins) blind else emptySet(),
+                    )
+                }
+            }
             // Only for a step still to come: a time in the past would fire at once, over and over.
             val wakeAt = (after.since + timing.step).takeIf { after.stage < Escalation.TOP && it > now }
             return Next(Outage(start, after, current?.covers.orEmpty() + covers), after.stage.takeIf { it > before.stage }, wakeAt = wakeAt)

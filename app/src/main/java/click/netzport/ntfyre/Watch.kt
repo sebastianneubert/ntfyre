@@ -248,16 +248,18 @@ object Watch {
         val current = saved.getLong("outage.start", 0).takeIf { it > 0 }?.let { start ->
             Outage(
                 start, Escalation(saved.getInt("outage.stage", 0), saved.getLong("outage.since", start)),
-                saved.getStringSet("outage.covers", null).orEmpty(),
+                saved.getStringSet("outage.covers", null).orEmpty(), saved.getLong("outage.trying", 0),
             )
         }
         val alert = Store.state.value.alerts.find { it.key == Alerts.CONNECTION }
-        val next = Outage.next(current, health, streams, alert, now)
+        // Without the service there is nobody to try again.
+        val next = Outage.next(current, health, streams, alert, now, canRetry = ListenService.since > 0)
         val outage = next.outage
         saved.edit {
-            if (outage == null) remove("outage.start").remove("outage.stage").remove("outage.since").remove("outage.covers")
+            if (outage == null) remove("outage.start").remove("outage.stage").remove("outage.since").remove("outage.covers").remove("outage.trying")
             else putLong("outage.start", outage.start).putInt("outage.stage", outage.escalation.stage)
                 .putLong("outage.since", outage.escalation.since).putStringSet("outage.covers", outage.covers)
+                .putLong("outage.trying", outage.trying)
         }
 
         next.raise?.let { priority ->
@@ -279,6 +281,7 @@ object Watch {
             )
         }
         next.wakeAt?.let { setAlarm(context, "escalate", it) }
+        if (next.retry.isNotEmpty()) ListenService.tryOnceMore(next.retry)
         if (next.settle) {
             if (outage == null) context.getSystemService(AlarmManager::class.java).cancel(alarm(context, "escalate"))
             if (alert != null && alert.status != Status.DONE) {

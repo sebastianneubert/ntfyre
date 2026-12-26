@@ -1,7 +1,13 @@
 package click.netzport.ntfyre
 
+import android.system.ErrnoException
+import android.system.OsConstants
 import java.io.IOException
+import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.net.URL
 
 /**
@@ -51,6 +57,26 @@ object Http {
             target = next
         }
         throw IOException("Too many redirects")
+    }
+
+    private const val WHY_TIMEOUT_MILLIS = 5_000
+
+    private fun errno(error: Throwable): String? =
+        generateSequence(error) { it.cause }.filterIsInstance<ErrnoException>().firstOrNull()?.let { OsConstants.errnoName(it.errno) }
+
+    /**
+     * Why the server of [url] could not be connected to, such as ECONNREFUSED (nothing listens there) or
+     * ENETUNREACH (no way to it). Android's HTTP client puts an exception without the cause in place of
+     * the real one, so that is asked for once more, by a plain connection over which nothing is sent.
+     * Null if that connection works.
+     */
+    fun whyNotConnected(url: URL, error: ConnectException): String? = errno(error) ?: try {
+        // The client tries all addresses and reports the last.
+        val address = InetAddress.getAllByName(url.host).last()
+        Socket().use { it.connect(InetSocketAddress(address, port(url)), WHY_TIMEOUT_MILLIS) }
+        null
+    } catch (e: IOException) {
+        errno(e) ?: e.javaClass.simpleName
     }
 }
 

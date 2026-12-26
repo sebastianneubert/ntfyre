@@ -173,6 +173,49 @@ class ListenServiceTest : DeviceTest() {
         assertTrue(!connected())
     }
 
+    private fun outage() = Store.state.value.alerts.find { it.key == Alerts.CONNECTION }
+
+    /** Fails until ten minutes have passed, which is when the app would say that it receives nothing. */
+    private fun failForTenMinutes() {
+        Timing.current = Timing(lastTry = 4_000)
+        ntfy.answer = { LocalServer.Answer(500) }
+        listen()
+        // By now the pause between two attempts is longer than the last one gets.
+        await("four attempts", 20_000) { ntfy.requests.size >= 4 }
+        now += 11 * 60_000
+    }
+
+    @Test fun aConnectionThatComesBackAtTheLastAttemptRaisesNoAlert() {
+        try {
+            failForTenMinutes()
+            ntfy.answer = { LocalServer.Answer(body = JSONObject().put("event", "open").toString() + "\n", keepOpen = true) }
+
+            Watch.evaluate(context)
+
+            // Sooner than the pause would have allowed.
+            await("connected", 3_000) { connected() }
+            Thread.sleep(6_000)
+            assertEquals(null, outage())
+        } finally {
+            Timing.current = Timing()
+        }
+    }
+
+    @Test fun ifTheLastAttemptFailsTooTheAlertComes() {
+        try {
+            failForTenMinutes()
+
+            Watch.evaluate(context)
+
+            assertEquals("raised before the last attempt", null, outage())
+            // The clock of the app stands still in a test.
+            now += 5_000
+            await("alert", 15_000) { outage()?.priority == 1 }
+        } finally {
+            Timing.current = Timing()
+        }
+    }
+
     @Test fun aTopicSwitchedOffIsNotConnectedAnyMore() {
         ntfy.answer = { LocalServer.Answer(body = JSONObject().put("event", "open").toString() + "\n", keepOpen = true) }
         listen()

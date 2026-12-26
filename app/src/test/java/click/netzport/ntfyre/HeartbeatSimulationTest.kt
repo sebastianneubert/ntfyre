@@ -8,7 +8,7 @@ import org.junit.Test
  * the app's own (Health, Outage, the rules for alerts); only Android is played.
  */
 class HeartbeatSimulationTest {
-    private val timing = Timing(stale = 200, gone = 500, grace = 100, step = 1_000, minute = 100)
+    private val timing = Timing(stale = 200, gone = 500, grace = 100, step = 1_000, minute = 100, lastTry = 300)
 
     private class Phone(val timing: Timing) {
         var now = 1_000_000L
@@ -16,6 +16,10 @@ class HeartbeatSimulationTest {
         var network = true
         var backChannelUp = true
         var refused = false
+        /** Whether the service runs and can try once more. */
+        var retries = false
+        /** The connection comes back when it is tried anew. */
+        var retryHelps = false
         var away = false
         /** How often the sender signs in; 0 expects nothing. */
         var period = 0L
@@ -44,8 +48,12 @@ class HeartbeatSimulationTest {
                 Stream("t", true, lastSeenBack, away = away),
             )
             health = Health.assess(streams, Device(), now, listeningSince, timing)
-            val next = Outage.next(outage, health, streams, alert, now, timing)
+            val next = Outage.next(outage, health, streams, alert, now, timing, canRetry = retries)
             outage = next.outage
+            if (next.retry.isNotEmpty()) {
+                note("tries ${next.retry.joinToString()}")
+                if (retryHelps) network = true
+            }
             next.raise?.let { alert = outageAlert(alert, it, "", now); note("priority $it") }
             if (next.settle && alert?.status != Status.DONE) {
                 alert = alert?.changedTo(Status.DONE, 0, "Ntfyre", now)
@@ -131,6 +139,35 @@ class HeartbeatSimulationTest {
         emptyList<String>(),
         simulate { backChannelUp = false; run(10.0); assertEquals(Level.DEGRADED, health.level) },
     )
+
+    @Test fun beforeTheFirstAlertItIsTriedOnceMore() = assertEquals(
+        // Only before the first one, and the steps that follow count from it.
+        listOf("1.0 tries t", "1.3 priority 1", "2.3 priority 2", "3.3 priority 3"),
+        simulate { retries = true; network = false; run(3.5) },
+    )
+
+    @Test fun ifThatHelpsThereIsNoAlert() = assertEquals(
+        listOf("1.0 tries t"),
+        simulate { retries = true; retryHelps = true; network = false; run(5.0) },
+    )
+
+    @Test fun theNextOutageGetsAnAttemptOfItsOwn() = assertEquals(
+        listOf("1.0 tries t", "4.0 tries t", "4.3 priority 1"),
+        simulate { retries = true; retryHelps = true; network = false; run(3.0); retryHelps = false; network = false; run(1.5) },
+    )
+
+    @Test fun closingTheAlertBringsAnotherAttemptBeforeItReturns() = assertEquals(
+        listOf("1.0 tries t", "1.3 priority 1", "1.5 close", "2.5 tries t", "2.8 priority 1"),
+        simulate { retries = true; network = false; run(1.5); close(); run(1.5) },
+    )
+
+    @Test fun aRefusedLoginOrAQuietSenderIsAnnouncedAtOnce() {
+        assertEquals(listOf("1.0 priority 1"), simulate { retries = true; refused = true; run(1.5) })
+        assertEquals(
+            listOf("9.4 priority 1"),
+            simulate { retries = true; period = 2_000; run(5.0); sending = false; run(4.8) },
+        )
+    }
 
     @Test fun aRestartedServiceKeepsTheStep() = assertEquals(
         listOf("1.0 priority 1", "2.0 priority 2", "3.0 priority 3"),

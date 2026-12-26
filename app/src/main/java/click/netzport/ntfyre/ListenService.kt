@@ -9,6 +9,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
@@ -59,17 +60,21 @@ class ListenService : Service() {
     private var forgetLocation = {}
 
     private var wakeLock: PowerManager.WakeLock? = null
+    private var awakeUntil = 0L
 
     /**
      * Keeps the phone awake long enough to connect. While it sleeps, neither the pause between
      * two attempts nor the timeout of a dead connection runs on.
      */
-    private fun stayAwake() {
+    private fun stayAwake(millis: Long = AWAKE_MILLIS) {
         val lock = wakeLock ?: getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ntfyre:reconnect")
             .apply { setReferenceCounted(false) }
             .also { wakeLock = it }
-        lock.acquire(AWAKE_MILLIS)
+        val now = SystemClock.elapsedRealtime()
+        // Asking again must not cut short what somebody else still needs.
+        awakeUntil = maxOf(awakeUntil, now + millis)
+        lock.acquire(awakeUntil - now)
     }
 
     private fun label(id: String, ack: Boolean) = if (ack) "$id (response channel)" else id
@@ -91,6 +96,24 @@ class ListenService : Service() {
         }
         follow()
         Handler(mainLooper).postDelayed({ Watch.evaluate(applicationContext) }, RECONNECT_GRACE_MILLIS + 500)
+    }
+
+    /**
+     * The last attempt before the app says that it receives nothing: opens the alerts of [topics] anew, without
+     * waiting for the pause between two attempts to end, and looks again when that has had its time.
+     */
+    private fun lastTry(topics: Set<String>) {
+        val time = Timing.current.lastTry
+        stayAwake(time + 5_000)
+        jobs.keys.filter { " alerts " in it && it.substringBefore(' ') in topics }
+            // Opened anew just now, see [reconnect]: it goes on trying by itself.
+            .filter { Clock.now() - (reconnecting[it.substringBefore(' ') to false] ?: 0) > time }
+            .forEach {
+                History.add(this, "trying once more before the alert: ${it.substringBefore(' ')}")
+                drop(it)
+            }
+        follow()
+        Handler(mainLooper).postDelayed({ Watch.evaluate(applicationContext) }, time + 500)
     }
 
     override fun onCreate() {
@@ -258,8 +281,11 @@ class ListenService : Service() {
                 android.util.Log.w("Ntfyre", "connection to $job failed: ${e.message}")
                 // A dropped connection fails too, which is no news.
                 ensureActive()
-                val kind = failureKind(e.toString())
-                if (kind != failure) History.add(this@ListenService, "failed: ${label(id, ack)}: $e")
+                val why = (e as? java.net.ConnectException)?.let { Http.whyNotConnected(URL(server), it) }
+                ensureActive()
+                val error = if (why == null) "$e" else "$e ($why)"
+                val kind = failureKind(error)
+                if (kind != failure) History.add(this@ListenService, "failed: ${label(id, ack)}: $error")
                 failure = kind
             }
             ensureActive()
@@ -330,6 +356,11 @@ class ListenService : Service() {
         /** For an alarm that woke the phone, see [reconnect]. */
         fun revive() {
             running?.reconnect()
+        }
+
+        /** See [lastTry]. May be called from any thread. */
+        fun tryOnceMore(topics: Set<String>) {
+            Handler(Looper.getMainLooper()).post { running?.lastTry(topics) }
         }
 
         /** When the running service started, 0 if it is not running. */
