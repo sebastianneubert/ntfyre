@@ -1,0 +1,5 @@
+- While the siren sounds, the app says which alert it is and why, with a button to stop it.
+- Volume down silences the siren also when the volume is at zero.
+- A siren rings on after a restart or an update.
+- "Only reachable at home" says what keeps it from working.
+- One more try to connect before the app warns that it receives nothing.
