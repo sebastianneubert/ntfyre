@@ -1,0 +1,4 @@
+<!-- So that the launcher and the settings of Android tell the second copy from the real one. -->
+<resources>
+    <string name="app_label" translatable="false">Ntfyre Demo</string>
+</resources>

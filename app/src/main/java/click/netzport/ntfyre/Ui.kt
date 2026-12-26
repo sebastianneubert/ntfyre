@@ -234,6 +234,8 @@ fun App() {
                 setup = false
             }
         }
+        // Above every page: whoever opens the app because of the noise must not have to look for the alert.
+        RingingBanner(all)
         if (showStats) Sheet(stringResource(R.string.statistics), onClose = { showStats = false }) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp)) {
                 Statistics(state.history, state.topics, state.alerts)

@@ -27,6 +27,9 @@ All notable changes to this project are documented here. The format follows
 
 - A notice on the home screen when a newer release exists. Off until you switch on "Tell me about new versions" in the settings; it then asks github.com once a day for the latest release and sends nothing else. Close the notice or swipe it away to hide that version.
 - "Check for new versions" under "About Ntfyre" asks once, whether the daily check is on or not.
+- Turning the volume down silences the siren for five minutes also when the volume is at zero already. Before, only turning it up did.
+- While the siren sounds, the app shows on every page which alert it is, where it comes from and why, with a button to stop it. Before, nothing said so if notifications were not allowed.
+- The setup assistant no longer claims that nothing rings without notifications: the siren does, but nothing shows why.
 
 ### Changed
 

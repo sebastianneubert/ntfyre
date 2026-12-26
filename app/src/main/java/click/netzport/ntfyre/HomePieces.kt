@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material3.FilterChip
 import androidx.compose.runtime.*
@@ -21,6 +22,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.abs
@@ -123,6 +125,43 @@ internal fun HealthCard(reasons: List<Reason>, onFix: (Reason) -> Unit) {
                     }) { Text(stringResource(R.string.fix)) }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Who makes the noise, why, and how to end it. Without the permission for notifications this is the
+ * only place that says so: Android then shows neither the notification nor the alarm screen.
+ */
+@Composable
+internal fun RingingBanner(state: State) {
+    val context = LocalContext.current
+    val ringing by Alarm.current.ringing.collectAsStateWithLifecycle()
+    val alerts = state.alerts.filter { it.key in ringing }
+    val alert = alerts.firstOrNull() ?: return
+    val from = if (alert.topicId == OWN_TOPIC) stringResource(R.string.ringing_own)
+    else stringResource(R.string.ringing_from, state.topics.find { it.id == alert.topicId }?.shownName ?: alert.topicId)
+    val shape = RoundedCornerShape(24.dp)
+    Row(
+        Modifier.statusBarsPadding().padding(8.dp).fillMaxWidth().clip(shape).background(Color(0xFFB91C1C))
+            .border(1.dp, Color.White.copy(alpha = 0.5f), shape)
+            // Also keeps a tap from reaching what lies behind.
+            .clickable { MainActivity.focus.value = alert.key }.padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        CompositionLocalProvider(LocalContentColor provides Color.White) {
+            Column(Modifier.weight(1f)) {
+                Text(from, style = MaterialTheme.typography.labelMedium)
+                Text(alert.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                val message = Notifier.notificationText(alert)
+                if (message.isNotEmpty()) Text(message, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                if (alerts.size > 1) Text(stringResource(R.string.alarm_more_ringing, alerts.size - 1), style = MaterialTheme.typography.bodyMedium)
+            }
+            Button(
+                onClick = { alerts.forEach { Alerts.silence(context, it.key) } },
+                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Ink),
+            ) { Text(stringResource(R.string.stop_siren), fontWeight = FontWeight.Bold) }
         }
     }
 }

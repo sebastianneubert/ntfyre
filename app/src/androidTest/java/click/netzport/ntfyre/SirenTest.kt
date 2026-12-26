@@ -5,8 +5,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioManager
+import android.os.ParcelFileDescriptor
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.content.ContextCompat
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -55,5 +58,60 @@ class SirenTest : DeviceTest() {
         Thread.sleep(1_000)
         context.unregisterReceiver(recorder)
         assertEquals("volume put back, reported: $reported", before, audio.getStreamVolume(AudioManager.STREAM_MUSIC))
+    }
+
+    private fun shell(command: String) =
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { String(it.readBytes()) }
+
+    @Test fun turningDownAVolumeThatIsAtZeroMutesToo() {
+        val audio = context.getSystemService(AudioManager::class.java)
+        val before = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        try {
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0)
+            await("volume at zero") { audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0 }
+            Thread.sleep(1_000)
+            use(topic())
+            Alerts.receive(context, Store.state.value.topics.single(), message("m1", priority = 5))
+            Thread.sleep(1_000)
+            assertEquals("muted before any key", Status.OPEN, alert().status)
+
+            shell("input keyevent KEYCODE_VOLUME_DOWN")
+
+            await("muted and silent") { alert().status == Status.MUTED && Siren.ringing.value.isEmpty() }
+            assertEquals(0, audio.getStreamVolume(AudioManager.STREAM_MUSIC))
+        } finally {
+            Siren.ringing.value.toList().forEach(Siren::stop)
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, before, 0)
+        }
+    }
+
+    /** As without the permission for notifications: it rings, and Android shows nothing. */
+    @Test fun theAppSaysWhatRingsAndStopsIt() {
+        val key = Alerts.CONNECTION
+        val alert = Alert(key, OWN_TOPIC, "Not receiving alerts", "No heartbeat from: backup", 5, now, 1, Status.OPEN, 0, "own", rings = true)
+        Store.state.value = State(alerts = listOf(alert), name = "Sam")
+        Siren.start(context, key, 0)
+        fun shown(text: String) = instrumentation.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(text).orEmpty()
+        val stop = context.getString(R.string.stop_siren)
+        val monitor = instrumentation.addMonitor(MainActivity::class.java.name, null, false)
+        context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val activity = instrumentation.waitForMonitorWithTimeout(monitor, 10_000)
+        try {
+            await("who and why", 10_000) {
+                shown(context.getString(R.string.ringing_own)).isNotEmpty() && shown("No heartbeat from: backup").isNotEmpty()
+            }
+
+            // The text lies inside the button, which is what takes the click.
+            var node = shown(stop).firstOrNull()
+            while (node != null && !node.isClickable) node = node.parent
+            assertTrue("clicked", node?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
+
+            await("silent") { Siren.ringing.value.isEmpty() }
+            await("banner gone") { shown(stop).isEmpty() }
+            assertEquals(Status.OPEN, alert().status)
+        } finally {
+            instrumentation.removeMonitor(monitor)
+            instrumentation.runOnMainSync { activity?.finish() }
+        }
     }
 }
