@@ -1,11 +1,16 @@
 package click.netzport.ntfyre
 
 import android.Manifest
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
+import androidx.core.content.ContextCompat
 
 /** What has to be known about the network to tell whether the phone is at home. */
 interface HomeNetwork {
@@ -17,8 +22,8 @@ interface HomeNetwork {
      */
     fun name(context: Context, fresh: Boolean = false): String?
 
-    /** Enough to read the name while the app is in the background, which is when it matters. */
-    fun allowedAlways(context: Context): Boolean
+    /** What the app may know about the Wi-Fi. */
+    fun access(context: Context): WifiAccess
 }
 
 /** The current Wi-Fi. Its name counts as location data, so Android wants that permission. */
@@ -26,8 +31,23 @@ object Wifi : HomeNetwork {
     fun granted(context: Context, permission: String) =
         context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
-    override fun allowedAlways(context: Context) = granted(context, Manifest.permission.ACCESS_FINE_LOCATION) &&
-        granted(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+    override fun access(context: Context) = WifiAccess(
+        precise = granted(context, Manifest.permission.ACCESS_FINE_LOCATION),
+        approximate = granted(context, Manifest.permission.ACCESS_COARSE_LOCATION),
+        always = granted(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION),
+        locationOn = context.getSystemService(LocationManager::class.java).isLocationEnabled,
+    )
+
+    /** Calls [changed] whenever location is switched on or off for the device, until the result is called. */
+    fun watchLocation(context: Context, changed: () -> Unit): () -> Unit {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) = changed()
+        }
+        ContextCompat.registerReceiver(
+            context, receiver, IntentFilter(LocationManager.MODE_CHANGED_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        return { context.unregisterReceiver(receiver) }
+    }
 
     @Suppress("DEPRECATION")
     override fun connected(context: Context): Boolean {
@@ -43,7 +63,7 @@ object Wifi : HomeNetwork {
      * Null without the permission, or with location switched off. Android counts every reading of the
      * name as a location access, so it is read once per Wi-Fi connection and remembered: a connection
      * to another network is another [android.net.Network], and so is a change of what the app may
-     * read.
+     * read. Switching location off does not take away a name that is known already.
      */
     @Suppress("DEPRECATION")
     override fun name(context: Context, fresh: Boolean): String? {
@@ -51,7 +71,8 @@ object Wifi : HomeNetwork {
         val networks = connectivity.allNetworks.filter {
             connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
         }.map { it.networkHandle }.toSet()
-        return cache.get(networks to allowedAlways(context), Clock.now(), fresh) {
+        val access = access(context)
+        return cache.get(networks to access.copy(locationOn = true), Clock.now(), fresh, access.locationOn) {
             context.getSystemService(WifiManager::class.java).connectionInfo?.ssid
                 ?.removeSurrounding("\"")
                 ?.takeIf { it.isNotEmpty() && it != WifiManager.UNKNOWN_SSID }
@@ -74,10 +95,13 @@ class NameCache {
     private var name: String? = null
     private var since = 0L
     private var readAt = 0L
+    private var couldRead = true
 
+    /** [locationOn]: once that comes back, a name that could not be read is tried again at once. */
     @Synchronized
-    fun get(connection: Any, now: Long, fresh: Boolean, read: () -> String?): String? {
-        val changed = connection != this.connection
+    fun get(connection: Any, now: Long, fresh: Boolean, locationOn: Boolean = true, read: () -> String?): String? {
+        val changed = connection != this.connection || (name == null && locationOn && !couldRead)
+        couldRead = locationOn
         if (changed) since = now
         val wait = if (now - since < SETTLING_MILLIS) SETTLING_RETRY_MILLIS else UNREADABLE_NAME_MILLIS
         if (fresh || changed || (name == null && now - readAt >= wait)) {

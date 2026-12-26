@@ -118,7 +118,7 @@ first, the siren after fifty. Acknowledge or mute it to make it wait.
 
 For a server of your own that only exists in your home network (not ntfy.sh), switch on "Only reachable at home" under "Home Wi-Fi" in the topic.
 Away from that Wi-Fi the app stays calm. Android hands out Wi-Fi names only with the location
-permission, set to "all the time".
+permission, set to "precise" and "all the time", and only while location is switched on. The app says so if one of them is missing.
 The app uses it for nothing but that name, which it reads once when the phone joins a Wi-Fi (or
 every ten minutes while it cannot be read). Without "Only reachable at home" it reads nothing.
 
