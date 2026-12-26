@@ -29,6 +29,7 @@ All notable changes to this project are documented here. The format follows
 - "Check for new versions" under "About Ntfyre" asks once, whether the daily check is on or not.
 - Turning the volume down silences the siren for five minutes also when the volume is at zero already. Before, only turning it up did.
 - While the siren sounds, the app shows on every page which alert it is, where it comes from and why, with a button to stop it. Before, nothing said so if notifications were not allowed.
+- The app's own alert rings with the tone "Ntfyre", like a new topic, and no longer with "Siren". If it is about the missing heartbeat of a single topic, it keeps the tone of that topic.
 - The setup assistant no longer claims that nothing rings without notifications: the siren does, but nothing shows why.
 
 ### Changed

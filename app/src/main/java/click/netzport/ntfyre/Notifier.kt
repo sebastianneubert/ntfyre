@@ -54,7 +54,7 @@ object Notifier : Notifications {
         val body = notificationText(alert)
         val open = openAlert(context, alert.key)
         // Ringing starts first, so that the alarm screen finds the alert.
-        if (alert.priority == 5 && alarm) Alarm.current.start(context, alert.key, topic?.tone ?: 0)
+        if (alert.priority == 5 && alarm) Alarm.current.start(context, alert.key, topic?.tone ?: DEFAULT_TONE)
         val alarmScreen = PendingIntent.getActivity(
             context, 1, Intent(context, AlarmActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
