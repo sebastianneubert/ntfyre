@@ -85,29 +85,40 @@ class SirenTest : DeviceTest() {
         }
     }
 
+    /** All that is on the screen. Compose does not answer Android's own search for a text. */
+    private fun onScreen(): List<AccessibilityNodeInfo> {
+        fun below(node: AccessibilityNodeInfo): List<AccessibilityNodeInfo> =
+            listOf(node) + (0 until node.childCount).mapNotNull(node::getChild).flatMap(::below)
+        return instrumentation.uiAutomation.rootInActiveWindow?.let(::below).orEmpty()
+    }
+
+    private fun List<AccessibilityNodeInfo>.saying(text: String) = filter { it.text?.contains(text) == true }
+
     /** As without the permission for notifications: it rings, and Android shows nothing. */
     @Test fun theAppSaysWhatRingsAndStopsIt() {
         val key = Alerts.CONNECTION
         val alert = Alert(key, OWN_TOPIC, "Not receiving alerts", "No heartbeat from: backup", 5, now, 1, Status.OPEN, 0, "own", rings = true)
         Store.state.value = State(alerts = listOf(alert), name = "Sam")
         Siren.start(context, key, 0)
-        fun shown(text: String) = instrumentation.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(text).orEmpty()
         val stop = context.getString(R.string.stop_siren)
         val monitor = instrumentation.addMonitor(MainActivity::class.java.name, null, false)
         context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         val activity = instrumentation.waitForMonitorWithTimeout(monitor, 10_000)
         try {
-            await("who and why", 10_000) {
-                shown(context.getString(R.string.ringing_own)).isNotEmpty() && shown("No heartbeat from: backup").isNotEmpty()
+            val wanted = listOf(context.getString(R.string.ringing_own), alert.title, alert.message, stop)
+            try {
+                await("who and why", 10_000) { onScreen().let { screen -> wanted.all { screen.saying(it).isNotEmpty() } } }
+            } catch (e: AssertionError) {
+                throw AssertionError("${e.message}, on the screen: ${onScreen().mapNotNull { it.text }}", e)
             }
 
             // The text lies inside the button, which is what takes the click.
-            var node = shown(stop).firstOrNull()
+            var node = onScreen().saying(stop).firstOrNull()
             while (node != null && !node.isClickable) node = node.parent
             assertTrue("clicked", node?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
 
             await("silent") { Siren.ringing.value.isEmpty() }
-            await("banner gone") { shown(stop).isEmpty() }
+            await("banner gone") { onScreen().let { it.any { node -> node.text != null } && it.saying(stop).isEmpty() } }
             assertEquals(Status.OPEN, alert().status)
         } finally {
             instrumentation.removeMonitor(monitor)
