@@ -26,6 +26,28 @@ class RingOnTest {
         assertTrue(State(topics = listOf(topic)).with("m1", priority = 4).interrupted().isEmpty())
     }
 
+    /** Flood protection takes the sound of lower priorities only, so a priority 5 alert that rings on has always rung. */
+    @Test fun floodProtectionSilencesPriority4ButNeverWhatRingsOn() {
+        fun flood(priority: Int) = (1..10).runningFold(Received(State(topics = listOf(topic)))) { last, n ->
+            last.state.received(topic.id, message("m$n", priority).copy(title = "Disk $n"), now)
+        }.drop(1)
+        assertEquals("the flood is one", 5, flood(4).count { it.silent })
+
+        val urgent = flood(5)
+
+        assertEquals(0, urgent.count { it.silent })
+        assertEquals(10, urgent.last().state.interrupted().size)
+    }
+
+    @Test fun aRepeatWithinMinutesIsNotSilencedAtPriority5() {
+        val again = ringing.received(topic.id, message("m2"), now + 1_000)
+        assertFalse(again.silent)
+        assertEquals(1, again.state.interrupted().size)
+        // The same at priority 4 is, so the rule was at work.
+        val lower = State(topics = listOf(topic)).with("m1", priority = 4)
+        assertTrue(lower.received(topic.id, message("m2", priority = 4), now + 1_000).silent)
+    }
+
     @Test fun whatWasHandledStaysQuiet() {
         assertTrue(ringing.changed { it.acknowledgedBy("Kim", now, mine = false) }.interrupted().isEmpty())
         assertTrue(ringing.changed { it.closedByOther("Kim", now) }.interrupted().isEmpty())
