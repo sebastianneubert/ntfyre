@@ -1,6 +1,7 @@
 package click.netzport.ntfyre
 
 import android.content.Context
+import android.content.Intent
 import android.os.ParcelFileDescriptor
 import org.json.JSONObject
 import org.junit.After
@@ -24,14 +25,14 @@ class ListenServiceTest : DeviceTest() {
         ntfy.close()
     }
 
-    private fun listen(change: (State) -> State = { it }) {
+    private fun listen(start: () -> Unit = { ListenService.sync(context) }, change: (State) -> State = { it }) {
         // Exempt from battery saving, an app may start its service from the background, as on a set up phone.
         val command = instrumentation.uiAutomation.executeShellCommand("dumpsys deviceidle whitelist +${context.packageName}")
         ParcelFileDescriptor.AutoCloseInputStream(command).use { it.readBytes() }
         use(topic)
         Store.state.value = change(Store.state.value)
         started = true
-        ListenService.sync(context)
+        start()
     }
 
     private fun connected() = topic.id in ListenService.connected.value
@@ -87,6 +88,52 @@ class ListenServiceTest : DeviceTest() {
 
         wifi = "home"
         await("tried again at home") { ntfy.requests.size >= 2 }
+    }
+
+    /** The app starts after an update, with an alert that rang before it. */
+    private fun startAfterUpdate(): String {
+        val shared = topic.copy(ackTopic = "back")
+        val alert = Alert("${topic.id}#Disk full", topic.id, "Disk full", "92 %", 5, now, 1, Status.OPEN, 0, "m1", rings = true)
+        listen({ BootReceiver().onReceive(context, Intent(Intent.ACTION_MY_PACKAGE_REPLACED)) }) {
+            it.copy(topics = listOf(shared), alerts = listOf(alert))
+        }
+        await("shown") { posted(alert.key) != null }
+        assertEquals("rings before anything was asked", emptySet<String>(), Siren.ringing.value)
+        return alert.key
+    }
+
+    @Test fun anAlertThatRangRingsOnAfterAnUpdate() {
+        ntfy.answer = { LocalServer.Answer(keepOpen = true) }
+
+        val key = startAfterUpdate()
+
+        await("rings", 15_000) { Siren.ringing.value == setOf(key) }
+        await("still shown") { posted(key) != null }
+    }
+
+    @Test fun anAlertSomebodyTookDuringTheUpdateStaysQuiet() {
+        val ack = JSONObject().put("ntfyre", "ack").put("incident", "Disk full").put("by", "Kim").put("at", now).put("round", now)
+        val line = JSONObject().put("event", "message").put("id", "a1").put("time", now / 1000).put("message", ack.toString()).toString() + "\n"
+        ntfy.answer = { LocalServer.Answer(body = if (it.path.startsWith("/back/")) line else "", keepOpen = true) }
+
+        startAfterUpdate()
+
+        await("taken", 15_000) { alert().status == Status.WORKING }
+        // Longer than the service waits once it is connected.
+        val until = System.currentTimeMillis() + 6_000
+        while (System.currentTimeMillis() < until) {
+            assertEquals(emptySet<String>(), Siren.ringing.value)
+            Thread.sleep(50)
+        }
+    }
+
+    @Test fun aServerThatCannotBeReachedDoesNotKeepAnAlertFromRingingOn() {
+        ntfy.answer = { LocalServer.Answer(500) }
+
+        val key = startAfterUpdate()
+
+        await("rings", 40_000) { Siren.ringing.value == setOf(key) }
+        assertTrue(!connected())
     }
 
     @Test fun aTopicSwitchedOffIsNotConnectedAnyMore() {

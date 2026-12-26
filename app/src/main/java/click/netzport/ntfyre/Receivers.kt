@@ -31,7 +31,7 @@ class ActionReceiver : BroadcastReceiver() {
         when (intent.action) {
             "work" -> Alerts.work(context, key)
             "done" -> Alerts.done(context, key)
-            "silence" -> Alarm.current.stop(key)
+            "silence" -> Alerts.silence(context, key)
             "mute" -> Alerts.mute(context, key, Clock.now() + 3_600_000)
         }
     }
@@ -44,6 +44,7 @@ class BootReceiver : BroadcastReceiver() {
         History.add(context, "after ${intent.action?.substringAfterLast('.')}")
         Watch.repost(context)
         Notifications.current.restore(context)
-        ListenService.sync(context)
+        // What rang before rings on, but only once the service has heard whether that still holds.
+        ListenService.sync(context, restarted = true)
     }
 }

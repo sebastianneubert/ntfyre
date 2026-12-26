@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A priority 5 alert that was ringing rings again after the phone restarts or the app is updated. Before, it stayed open without a sound. What was silenced, muted, acknowledged or closed stays quiet; the app first asks the servers, for up to 25 seconds, whether somebody has dealt with it meanwhile.
+
 ## [0.11.0] - 2026-12-25
 
 ### Fixed

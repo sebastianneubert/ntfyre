@@ -181,6 +181,27 @@ open class AlertActions(
         schedule(context)
     }
 
+    /** Stops the siren for an alert, which stays open. It rings again only when there is news of it. */
+    fun silence(context: Context, key: String) {
+        alarm().stop(key)
+        change(context, key) { it.copy(rings = false) }
+    }
+
+    /** Takes up the siren where a restart of the phone or an update of the app ended it. */
+    fun ringOn(context: Context) {
+        val sounding = alarm().ringing.value
+        val again = state().interrupted().filter { it.key !in sounding }
+        if (again.isEmpty()) return
+        History.add(context, "ringing on after a restart: ${again.size}")
+        again.forEach { alert ->
+            // Taken away first: Android opens the alarm screen for a new notification, not for a changed one.
+            notifications().cancel(context, alert.key)
+            notifications().show(context, alert)
+            // Somebody took or closed it in between, too early to stop this.
+            if (state().interrupted().none { it.key == alert.key }) notifications().cancel(context, alert.key)
+        }
+    }
+
     /** Subscribes a topic elsewhere. Notifications carry the old keys, so they are raised anew. */
     fun move(context: Context, id: String, server: String, name: String) {
         // The key changes with the topic, so remember which alarms were ringing under the new one.

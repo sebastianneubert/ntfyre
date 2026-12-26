@@ -80,7 +80,7 @@ class StorageTest {
             Alert(
                 "k1", topicId("https://ntfy.example", "disks"), "Disk full", "92 %", 5, 1_000, 3, Status.WORKING, 2_000, "m1", rangAt = 1_100, reopened = true, ackBy = "Anna", openedAt = 900,
                 ackAt = 1_200, closedAt = 1_300, closedBy = "Ben", firstAckAt = 1_150, takenFrom = "Cleo", releasedAt = 1_250, releasedBy = "Dan",
-                awaiting = true, mine = true, uncounted = true, about = "t2", markdown = true, titled = false,
+                awaiting = true, mine = true, uncounted = true, about = "t2", markdown = true, titled = false, rings = true,
             ),
             alert("k2"),
         ),

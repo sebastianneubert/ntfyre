@@ -31,7 +31,7 @@ object Codec {
         .put("closedAt", it.closedAt).put("closedBy", it.closedBy)
         .put("firstAckAt", it.firstAckAt).put("takenFrom", it.takenFrom)
         .put("releasedAt", it.releasedAt).put("releasedBy", it.releasedBy).put("awaiting", it.awaiting).put("mine", it.mine).put("uncounted", it.uncounted)
-        .put("markdown", it.markdown).put("titled", it.titled)
+        .put("markdown", it.markdown).put("titled", it.titled).put("rings", it.rings)
 
     fun alert(o: JSONObject) = Alert(
         key = o.getString("key"), topicId = o.getString("topicId"), title = o.getString("title"), message = o.getString("message"),
@@ -44,7 +44,7 @@ object Codec {
         releasedAt = o.optLong("releasedAt"), releasedBy = o.optString("releasedBy"), awaiting = o.optBoolean("awaiting"),
         mine = o.optBoolean("mine"),
         uncounted = o.optBoolean("uncounted"), about = o.optString("about"), markdown = o.optBoolean("markdown"),
-        titled = o.optBoolean("titled", true),
+        titled = o.optBoolean("titled", true), rings = o.optBoolean("rings"),
     )
 
     fun event(it: Event): JSONObject =

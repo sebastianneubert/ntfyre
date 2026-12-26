@@ -10,7 +10,8 @@ interface Notifications {
     fun show(context: Context, alert: Alert, silent: Boolean = false, alarm: Boolean = true)
 
     /**
-     * Shows the open alerts again, without sound or siren: a reboot takes all notifications.
+     * Shows the open alerts again, without sound or siren: a reboot takes all notifications. The
+     * siren follows with [AlertActions.ringOn].
      * Not all of them, as Android drops new ones from an app that already shows too many.
      */
     fun restore(context: Context, alerts: List<Alert> = Store.state.value.active().alerts)
